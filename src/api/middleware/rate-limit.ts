@@ -1,7 +1,7 @@
 import { isIPv4, isIPv6 } from "node:net";
 
-import rateLimit from "express-rate-limit";
-import type { Request, Response, NextFunction } from "express";
+import rateLimit, { type Options } from "express-rate-limit";
+import type { Request, Response, NextFunction, RequestHandler } from "express";
 import type { Redis } from "ioredis";
 
 import { getRequestLogger } from "./logger-accessor.js";
@@ -102,13 +102,19 @@ const API_LIMITER_WINDOW_MS = 60 * 1000;
 // (`telegram-launch-limits.ts`), by what a launch PROVES rather than by where
 // it came from.
 
-export const apiLimiter = rateLimit({
+const apiLimiterOptions = {
   windowMs: API_LIMITER_WINDOW_MS,
-  max: 120,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Rate limit exceeded" },
   handler: createGenericLimitHandler(API_LIMITER_WINDOW_MS),
+  keyGenerator: (req: Request): string => {
+    const { userId } = resolveUserIdentity(req);
+    return userId !== undefined
+      ? `account:${userId}`
+      : ipRateBucket(req.ip ?? req.socket.remoteAddress ?? "unknown");
+  },
+  validate: { keyGeneratorIpFallback: false },
   // The realtime SSE endpoint holds a single long-lived connection per
   // tab and auto-reconnects via `EventSource`. Counting each reconnect
   // against the generic 120/min budget lets a flaky network lock the
@@ -130,7 +136,7 @@ export const apiLimiter = rateLimit({
   //   real calls got 429 (review R2a-10).
   // - The Mini App launch (POST): a launch signed by Telegram must not be
   //   refused for what other customers on the same address did, and this budget
-  //   is exactly that - 120 a minute per address, spent by every page of every
+  //   is exactly that - a minute's allowance per address, spent by every page of every
   //   customer behind it. The launch has its own meter, which counts what a
   //   signature does not prove (`createTelegramLaunchLimiter`).
   skip: (req) =>
@@ -139,7 +145,25 @@ export const apiLimiter = rateLimit({
     (req.method === "GET" && OAUTH_NAVIGATION_PATH.test(req.originalUrl)) ||
     (req.method === "GET" && CONFIG_VERSIONS_PATH.test(req.originalUrl)) ||
     (req.method === "POST" && TELEGRAM_LAUNCH_PATH.test(req.originalUrl)),
-});
+} satisfies Partial<Options>;
+
+export const API_LIMIT_PER_MINUTE_DEFAULT = 600;
+
+export function createApiLimiter(perMinute: number = API_LIMIT_PER_MINUTE_DEFAULT): RequestHandler {
+  if (perMinute === 0) return (_req, _res, next) => next();
+  const limit = Number.isFinite(perMinute) && perMinute > 0 ? perMinute : API_LIMIT_PER_MINUTE_DEFAULT;
+  return rateLimit({ ...apiLimiterOptions, limit });
+}
+
+export const apiLimiter = createApiLimiter();
+
+export function parseTrustProxy(raw: string | undefined): boolean | number | string {
+  const value = raw?.trim() ?? "";
+  if (value === "") return 1;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === "true" || value === "false") return value === "true";
+  return value;
+}
 
 /**
  * An in-memory budget counted per signed-in ACCOUNT instead of per address.
@@ -421,6 +445,20 @@ export const RATE_LIMITS = {
 
 export type RateLimitEndpoint = keyof typeof RATE_LIMITS;
 
+let rateLimitMultiplier = 1;
+
+export function setRateLimitMultiplier(multiplier: number | undefined): void {
+  rateLimitMultiplier =
+    multiplier !== undefined && Number.isFinite(multiplier) && multiplier >= 1 ? multiplier : 1;
+}
+
+export function rateLimitConfigFor(endpoint: RateLimitEndpoint): RateLimitConfig {
+  const base: RateLimitConfig = RATE_LIMITS[endpoint];
+  return rateLimitMultiplier === 1
+    ? base
+    : { ...base, maxAttempts: Math.ceil(base.maxAttempts * rateLimitMultiplier) };
+}
+
 /**
  * The unit an address budget counts in.
  *
@@ -510,7 +548,7 @@ export function createRedisRateLimiter(
   redis: Redis | null,
   endpoint: RateLimitEndpoint,
 ) {
-  const config: RateLimitConfig = RATE_LIMITS[endpoint];
+  const config: RateLimitConfig = rateLimitConfigFor(endpoint);
 
   const reject = (req: Request, res: Response, retryAfter: number, message: string): void => {
     // `originalUrl` is always populated by Express. Keeping this guard also

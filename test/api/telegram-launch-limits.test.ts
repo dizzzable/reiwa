@@ -28,7 +28,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { describe, expect, it, vi } from 'vitest';
 
-import { apiLimiter } from '../../src/api/middleware/rate-limit.js';
+import { createApiLimiter } from '../../src/api/middleware/rate-limit.js';
 import {
   createTelegramLaunchLimiter,
   FixedWindowCounter,
@@ -488,7 +488,7 @@ describe('the wiring: the real auth router and the /api budget', () => {
       req.destroyWebSession = vi.fn(async () => undefined);
       next();
     });
-    app.use('/api', apiLimiter);
+    app.use('/api', createApiLimiter(120));
     app.use(
       '/api/v1',
       createAuthRouter({

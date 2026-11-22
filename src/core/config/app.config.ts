@@ -252,6 +252,9 @@ const schema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   REIWA_CORS_ORIGIN: optionalCorsOrigin,
+  REIWA_TRUST_PROXY: z.string().trim().min(1).optional(),
+  REIWA_RATE_LIMIT_API_PER_MINUTE: z.coerce.number().int().min(0).default(600),
+  REIWA_RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(100).default(1),
 
   /**
    * Shared secret used to verify inbound webhooks FROM rezeis-admin
