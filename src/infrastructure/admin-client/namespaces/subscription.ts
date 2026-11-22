@@ -217,4 +217,20 @@ export class SubscriptionNamespace {
       subscriptionId,
     });
   }
+
+  /**
+   * The merged subscription of a plan of two parts, as the customer's app asks
+   * for it: the panel reads both Remnawave profiles with that User-Agent.
+   */
+  readMergedSubscription(
+    token: string,
+    userAgent: string | null,
+  ): Promise<{ readonly body: string; readonly headers: Readonly<Record<string, string>> }> {
+    return this.transport.request(
+      'GET',
+      `/api/internal/subscriptions/merged/${encodeURIComponent(token)}`,
+      undefined,
+      userAgent ? { 'x-client-user-agent': userAgent } : undefined,
+    );
+  }
 }

@@ -45,6 +45,7 @@ import { createSessionRevocationCheck, isRevocationCheckedPath } from "./lib/ses
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { readBodyRefusal } from "./middleware/body-parser-refusal.js";
 import { apiLimiter } from "./middleware/rate-limit.js";
+import { createMergedSubscriptionHandler } from "./routes/merged-subscription.js";
 import { createCsrfProtection } from "./middleware/csrf-protection.js";
 import { createContextDetectionMiddleware } from "./middleware/context-detection.js";
 import { createAdCaptureMiddleware } from "./middleware/ad-capture.js";
@@ -636,6 +637,9 @@ export function createApp(deps: CreateAppDeps) {
       res.status(502).end();
     }
   });
+
+  // ── Merged subscription of a plan of two parts ────────────────────────────
+  app.get("/sub/m/:token", createMergedSubscriptionHandler(deps.adminClient?.subscription ?? null));
 
   // ── Branding assets proxy + disk cache ────────────────────────────────────
   // Operator logo / PWA icon live on the admin host under
