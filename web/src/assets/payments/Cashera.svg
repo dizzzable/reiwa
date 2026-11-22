@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="cashera-base" cx="0.28" cy="0.78" r="0.95">
+      <stop offset="0" stop-color="#0c665d"/>
+      <stop offset="0.5" stop-color="#063f3a"/>
+      <stop offset="1" stop-color="#021a17"/>
+    </radialGradient>
+    <linearGradient id="cashera-middle" x1="0.35" y1="0.3" x2="0.95" y2="1">
+      <stop offset="0" stop-color="#0f7d6f"/>
+      <stop offset="0.55" stop-color="#095247"/>
+      <stop offset="1" stop-color="#032722"/>
+    </linearGradient>
+    <linearGradient id="cashera-ribbon" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#2bd2c0"/>
+      <stop offset="0.45" stop-color="#11978a"/>
+      <stop offset="1" stop-color="#0a6b62"/>
+    </linearGradient>
+    <linearGradient id="cashera-light" x1="0.3" y1="0" x2="0.95" y2="0.7">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.38" stop-color="#cdf8e9"/>
+      <stop offset="0.72" stop-color="#55e2bb"/>
+      <stop offset="1" stop-color="#12c994"/>
+    </linearGradient>
+    <clipPath id="cashera-disc">
+      <circle cx="32" cy="32" r="31"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#cashera-disc)">
+    <rect width="64" height="64" fill="url(#cashera-base)"/>
+    <path d="M26 0C18 9 17 22 26 32C33 40 43 49 48 64H64V0Z" fill="url(#cashera-middle)"/>
+    <path d="M21 0C12 10 11 25 22 35C30 43 39 52 42 64H48C43 49 33 40 26 32C17 22 18 9 26 0Z" fill="url(#cashera-ribbon)"/>
+    <path d="M29 0C24 6 23 14 27 19C32 25 42 23 50 25C57 29 61 38 64 50V0Z" fill="url(#cashera-light)"/>
+    <path d="M27 19C32 25 42 23 50 25C57 29 61 38 64 50" stroke="#e8fff6" stroke-opacity="0.5" stroke-width="0.6"/>
+  </g>
+</svg>
