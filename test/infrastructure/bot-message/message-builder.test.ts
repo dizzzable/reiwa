@@ -140,6 +140,47 @@ describe('buildProfileSummary', () => {
     expect(out.text).not.toContain('0%');
   });
 
+  it('draws the unlimited traffic dot as the operator\'s premium emoji when one is set', () => {
+    const out = buildProfileSummary({
+      firstName: 'A',
+      subscriptions: [{ ...ACTIVE_SUB, trafficLimit: null }],
+      welcomeTemplate: 'Hi',
+      botEmojis: { TRAFFIC_OK: { unicode: '🟢', tgEmojiId: '5368324170671202286' } },
+      translator,
+      lang: 'ru',
+    });
+    const dot = out.entities.find((entity) => entity.custom_emoji_id === '5368324170671202286');
+    expect(dot).toBeDefined();
+    expect(out.text.slice(dot?.offset, (dot?.offset ?? 0) + (dot?.length ?? 0))).toBe('🟢');
+    expect(out.text).toContain('Безлимит');
+  });
+
+  it('draws the warning dot of a nearly spent plan the same way', () => {
+    const out = buildProfileSummary({
+      firstName: 'A',
+      subscriptions: [{ ...ACTIVE_SUB, trafficLimit: 10, trafficUsed: 9 }],
+      welcomeTemplate: 'Hi',
+      botEmojis: { TRAFFIC_WARN: { unicode: '🟠', tgEmojiId: '5370869711888194012' } },
+      translator,
+      lang: 'ru',
+    });
+    const dot = out.entities.find((entity) => entity.custom_emoji_id === '5370869711888194012');
+    expect(out.text.slice(dot?.offset, (dot?.offset ?? 0) + (dot?.length ?? 0))).toBe('🟠');
+    expect(out.text).toContain('90%');
+  });
+
+  it('keeps the plain dot when no premium emoji is set for it', () => {
+    const out = buildProfileSummary({
+      firstName: 'A',
+      subscriptions: [{ ...ACTIVE_SUB, trafficLimit: null }],
+      welcomeTemplate: 'Hi',
+      translator,
+      lang: 'ru',
+    });
+    expect(out.text).toContain('🟢');
+    expect(out.text).not.toContain('{{TRAFFIC_OK}}');
+  });
+
   it('falls back to the plan name, then to "Подписка", when profileName is empty', () => {
     const fallbackToPlan = buildProfileSummary({
       firstName: 'A',
