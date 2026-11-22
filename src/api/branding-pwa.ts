@@ -12,7 +12,9 @@
  *     the route falls back to the default Reiwa icon (never a broken image).
  */
 import { promises as fs } from "node:fs";
+import { Readable } from "node:stream";
 import path from "node:path";
+import type { Response as ExpressResponse } from "express";
 import type { Logger } from "pino";
 
 import { documentNamesOf } from "./document-title.js";
@@ -423,4 +425,52 @@ export function getBrandingAssetCache(): BrandingAssetCache {
 /** Remove the mirrored files nobody asked for in 30 days (`api/main.ts`, daily). */
 export async function pruneBrandingAssetCache(): Promise<number> {
   return getBrandingAssetCache().prune();
+}
+
+const CLIP_CONTENT_TYPE_BY_EXT: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm" };
+const RELAYED_CLIP_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"];
+
+export function isBrandingClip(file: string): boolean {
+  return path.extname(file).toLowerCase() in CLIP_CONTENT_TYPE_BY_EXT;
+}
+
+export async function relayBrandingClip(input: {
+  readonly file: string;
+  readonly adminBaseUrl: string | null;
+  readonly range: string | undefined;
+  readonly res: ExpressResponse;
+  readonly logger?: Logger;
+}): Promise<void> {
+  if (input.adminBaseUrl === null) {
+    input.res.status(404).end();
+    return;
+  }
+  let upstream: globalThis.Response;
+  try {
+    upstream = await fetch(`${input.adminBaseUrl}/uploads/branding/${input.file}`, {
+      headers: input.range ? { Range: input.range } : {},
+    });
+  } catch (err: unknown) {
+    input.logger?.warn({ err, file: input.file }, "branding clip relay failed");
+    input.res.status(502).end();
+    return;
+  }
+  if (upstream.status !== 200 && upstream.status !== 206) {
+    input.res.status(upstream.status === 416 ? 416 : 404).end();
+    return;
+  }
+  input.res.status(upstream.status);
+  for (const name of RELAYED_CLIP_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value) input.res.setHeader(name, value);
+  }
+  if (!upstream.headers.get("content-type")) {
+    input.res.setHeader("Content-Type", CLIP_CONTENT_TYPE_BY_EXT[path.extname(input.file).toLowerCase()] ?? "video/mp4");
+  }
+  input.res.setHeader("Cache-Control", "public, max-age=86400");
+  if (upstream.body === null) {
+    input.res.end();
+    return;
+  }
+  Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(input.res);
 }

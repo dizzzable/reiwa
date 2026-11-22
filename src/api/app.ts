@@ -69,7 +69,9 @@ import {
   applyDocumentTitle,
   buildWebManifest,
   getBrandingAssetCache,
+  isBrandingClip,
   isSafeBrandingFile,
+  relayBrandingClip,
 } from "./branding-pwa.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createChannelGateRouter } from "./routes/channel-gate.js";
@@ -648,6 +650,11 @@ export function createApp(deps: CreateAppDeps) {
     const file = String(req.params["file"] ?? "");
     if (!isSafeBrandingFile(file)) {
       res.status(404).end();
+      return;
+    }
+    if (isBrandingClip(file)) {
+      applyUploadRelayHeaders(res, file);
+      await relayBrandingClip({ file, adminBaseUrl, range: req.headers.range, res, logger });
       return;
     }
     const asset = await brandingAssetCache.resolve({ file, adminBaseUrl, logger });

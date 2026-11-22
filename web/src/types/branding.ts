@@ -723,6 +723,7 @@ export interface Branding {
    * operator to tell.
    */
   qrStyle?: unknown;
+  authBackground?: unknown;
   borderRadius: string;
   /** Exact geometry; absent snapshots fall back to legacy borderRadius. */
   cornerRadii?: CornerRadii;
@@ -851,6 +852,7 @@ export const DEFAULT_BRANDING: Branding = {
   iconDecor: {},
   serversGlobe: undefined,
   qrStyle: undefined,
+  authBackground: undefined,
   borderRadius: "rounded-2xl",
   cornerRadii: {
     cardPx: 24,

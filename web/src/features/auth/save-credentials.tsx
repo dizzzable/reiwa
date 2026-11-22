@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 import { Copy, Eye, EyeOff, KeyRound, Mail, Send, Share2 } from 'lucide-react'
 
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { detectCurrentPlatform } from '@/features/connect/platform-detect'
 import { useSession } from '@/hooks/use-session'
@@ -158,7 +158,7 @@ export function SaveCredentialsScreen({
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="low" />
+      <EntryBackground intensity="low" />
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

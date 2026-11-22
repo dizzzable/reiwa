@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Send, MailCheck, Link2, AlertTriangle } from 'lucide-react'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { useBranding } from '@/lib/branding-provider'
 import { useSubscriptionLinkRecovery } from '@/lib/use-access-mode'
@@ -107,7 +107,7 @@ export default function RecoverPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-5">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
 
       {/* Opacity-only entrance: the glass input inside carries backdrop-filter,
           and a y-slide re-blurs its backdrop every frame on WebKit. */}

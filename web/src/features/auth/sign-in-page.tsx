@@ -3,7 +3,7 @@ import { useNavigate, Link, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { login } from '@/lib/api-client'
@@ -204,7 +204,7 @@ export default function SignInPage() {
     // viewport to reveal the focused input. `min-h-full` + justify-center on
     // the inner column keeps content centered while the keyboard is closed.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
 
       <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center gap-8 py-8">
         {/* Logo */}
