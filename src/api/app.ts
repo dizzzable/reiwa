@@ -44,7 +44,7 @@ import { resolveReiwaPublicUrl, resolveRezeisAdminUrl } from "../config.js";
 import { createSessionRevocationCheck, isRevocationCheckedPath } from "./lib/session-revocation.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { readBodyRefusal } from "./middleware/body-parser-refusal.js";
-import { createApiLimiter, parseTrustProxy, setRateLimitMultiplier } from "./middleware/rate-limit.js";
+import { apiLimiter } from "./middleware/rate-limit.js";
 import { createCsrfProtection } from "./middleware/csrf-protection.js";
 import { createContextDetectionMiddleware } from "./middleware/context-detection.js";
 import { createAdCaptureMiddleware } from "./middleware/ad-capture.js";
@@ -125,7 +125,6 @@ export interface CreateAppDeps {
 
 export function createApp(deps: CreateAppDeps) {
   const { config, logger } = deps;
-  setRateLimitMultiplier(config.REIWA_RATE_LIMIT_MULTIPLIER);
   const errorReporter = createErrorReporter({ adminClient: deps.adminClient, source: 'api' });
   // One notifier for every path that can reject a public-config snapshot, so
   // a single frozen-appearance incident is reported once and re-asserted on
@@ -236,7 +235,7 @@ export function createApp(deps: CreateAppDeps) {
       frameguard: false,
     }),
   );
-  app.set("trust proxy", parseTrustProxy(config.REIWA_TRUST_PROXY));
+  app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
   // ── Request-id + structured access log ────────────────────────────────────
@@ -381,7 +380,7 @@ export function createApp(deps: CreateAppDeps) {
   }
 
   // ── Global rate limit ─────────────────────────────────────────────────────
-  app.use("/api", createApiLimiter(config.REIWA_RATE_LIMIT_API_PER_MINUTE));
+  app.use("/api", apiLimiter);
 
   // ── Context Detection (TMA vs Web) ────────────────────────────────────────
   app.use(createContextDetectionMiddleware({ botToken: config.BOT_TOKEN }));

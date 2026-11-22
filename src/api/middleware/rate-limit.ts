@@ -149,21 +149,11 @@ const apiLimiterOptions = {
 
 export const API_LIMIT_PER_MINUTE_DEFAULT = 600;
 
-export function createApiLimiter(perMinute: number = API_LIMIT_PER_MINUTE_DEFAULT): RequestHandler {
-  if (perMinute === 0) return (_req, _res, next) => next();
-  const limit = Number.isFinite(perMinute) && perMinute > 0 ? perMinute : API_LIMIT_PER_MINUTE_DEFAULT;
+export function createApiLimiter(limit: number = API_LIMIT_PER_MINUTE_DEFAULT): RequestHandler {
   return rateLimit({ ...apiLimiterOptions, limit });
 }
 
 export const apiLimiter = createApiLimiter();
-
-export function parseTrustProxy(raw: string | undefined): boolean | number | string {
-  const value = raw?.trim() ?? "";
-  if (value === "") return 1;
-  if (/^\d+$/.test(value)) return Number(value);
-  if (value === "true" || value === "false") return value === "true";
-  return value;
-}
 
 /**
  * An in-memory budget counted per signed-in ACCOUNT instead of per address.
@@ -445,20 +435,6 @@ export const RATE_LIMITS = {
 
 export type RateLimitEndpoint = keyof typeof RATE_LIMITS;
 
-let rateLimitMultiplier = 1;
-
-export function setRateLimitMultiplier(multiplier: number | undefined): void {
-  rateLimitMultiplier =
-    multiplier !== undefined && Number.isFinite(multiplier) && multiplier >= 1 ? multiplier : 1;
-}
-
-export function rateLimitConfigFor(endpoint: RateLimitEndpoint): RateLimitConfig {
-  const base: RateLimitConfig = RATE_LIMITS[endpoint];
-  return rateLimitMultiplier === 1
-    ? base
-    : { ...base, maxAttempts: Math.ceil(base.maxAttempts * rateLimitMultiplier) };
-}
-
 /**
  * The unit an address budget counts in.
  *
@@ -548,7 +524,7 @@ export function createRedisRateLimiter(
   redis: Redis | null,
   endpoint: RateLimitEndpoint,
 ) {
-  const config: RateLimitConfig = rateLimitConfigFor(endpoint);
+  const config: RateLimitConfig = RATE_LIMITS[endpoint];
 
   const reject = (req: Request, res: Response, retryAfter: number, message: string): void => {
     // `originalUrl` is always populated by Express. Keeping this guard also
