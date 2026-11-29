@@ -90,8 +90,20 @@ describe("the subscription page", () => {
     expect(markup).toContain("🛡 Обход");
     expect(markup).toContain("91 / 100 common.gb");
     expect(markup).toMatch(/class="col-span-2[^"]*"><p[^>]*>subscription\.traffic<\/p><div[^>]*data-traffic-parts/);
+    // On the theme's own surface the brand colour is the ink, which stays
+    // visible on a light theme, and the warning is a fixed amber.
+    expect(markup).toContain("bg-(--brand-ink)/15");
+    expect(markup).toContain("bg-amber-500");
     // Not the subscription's single figure, which would read «Безлимит» here.
     expect(markup).not.toContain("subscription.unlimited");
+  });
+
+  it("a spent part says so in words that follow the scheme, with its figures only where there is room", () => {
+    const markup = page(subscription({ parts: [PARTS[0], { ...PARTS[1], trafficUsed: 100 }] }));
+
+    expect(rows(markup)).toEqual(["primary:calm", "secondary:spent"]);
+    expect(markup).toMatch(/class="[^"]*text-red-600 dark:text-red-400[^"]*"[^>]*>subscriptionParts\.spent</);
+    expect(markup).toMatch(/class="[^"]*\bhidden sm:inline\b[^"]*">100 \/ 100 common\.gb</);
   });
 
   it("control: a subscription without parts keeps its one figure", () => {

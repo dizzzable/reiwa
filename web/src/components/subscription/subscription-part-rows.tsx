@@ -58,12 +58,19 @@ interface SurfaceStyle {
   readonly row: string;
   readonly label: string;
   readonly value: string;
-  /** «трафик закончился». */
+  /**
+   * «трафик закончился». On the home card it is in the card's own text colour,
+   * not the danger colour the bar under it takes: the text colour is the one
+   * checked against the operator's artwork, and red words on a green card —
+   * the default one — sat at about 2:1.
+   */
   readonly spent: string;
   /**
-   * The figures beside «трафик закончился». On the home card they appear only
-   * where the card is wide enough for both: at 320–360 px the words and the
-   * full bar already say it, and the figures would push the caption out.
+   * The figures beside «трафик закончился» — only where there is room for
+   * both. On a phone the words and the full bar already say it, and the
+   * figures would squeeze the caption down to a letter: measured at 280px, the
+   * three together left «О…». The home card asks its own width (a container
+   * query), a theme surface the viewport's.
    */
   readonly spentFigures: string;
   readonly track: string;
@@ -77,7 +84,7 @@ const SURFACES: Readonly<Record<PartRowsSurface, SurfaceStyle>> = {
     row: "space-y-[3px]",
     label: "text-[10px] leading-[14px] font-medium tracking-wider uppercase",
     value: "text-[11px] leading-[14px] font-semibold",
-    spent: "text-[10px] leading-[14px] font-bold tracking-wider uppercase text-[color:var(--card-danger)]",
+    spent: "text-[10px] leading-[14px] font-bold tracking-wider uppercase",
     spentFigures: "hidden @sm:inline",
     track: "bg-[rgb(var(--card-foreground-rgb)/0.24)]",
     dash: "border-[rgb(var(--card-foreground-rgb)/0.55)]",
@@ -104,7 +111,7 @@ const SURFACES: Readonly<Record<PartRowsSurface, SurfaceStyle>> = {
     label: "text-xs text-[color:var(--brand-muted-foreground)]",
     value: "text-xs font-semibold",
     spent: "text-xs font-semibold text-red-600 dark:text-red-400",
-    spentFigures: "",
+    spentFigures: "hidden sm:inline",
     track: "bg-(--brand-ink)/15",
     dash: "border-(--brand-ink)/45",
     fill: { calm: "bg-(--brand-ink)", warning: "bg-amber-500", spent: "bg-red-500" },

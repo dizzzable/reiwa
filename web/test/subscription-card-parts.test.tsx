@@ -127,6 +127,12 @@ describe("the card of a subscription of two parts", () => {
     expect(spent).toContain("subscriptionParts.spent");
     expect(spent).toContain("width:100%");
     expect(spent).toContain("bg-[color:var(--card-danger)]");
+    // Only the bar is red. The words keep the card's own text colour — the one
+    // checked against the operator's artwork; red on the default green was 2:1.
+    expect(spent).not.toContain("text-[color:var(--card-danger)]");
+    // The figures give way to the words on a phone-wide card and come back
+    // where the card has room for both (a container query, not the viewport).
+    expect(spent).toMatch(/class="[^"]*\bhidden @sm:inline\b[^"]*">100 \/ 100 common\.gb</);
     // The other part is untouched by it: its servers still work.
     expect(row(markup, "primary")).toContain('data-traffic-part-tone="calm"');
     expect(markup).not.toContain("<button");
