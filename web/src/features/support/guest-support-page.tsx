@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Send, X, Copy, Check, Paperclip, FileX } from 'lucide-react'
+import { LinkifiedText } from '@/components/linkified-text'
 import { toast } from 'sonner'
 
 import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
@@ -522,7 +523,7 @@ function MessageBubble({
       >
         <div className="mb-0.5 text-[10px] opacity-60">{author}</div>
         {message.content && (
-          <div className="whitespace-pre-wrap wrap-break-word">{message.content}</div>
+          <div className="whitespace-pre-wrap wrap-break-word"><LinkifiedText text={message.content} /></div>
         )}
         {message.attachments && message.attachments.length > 0 && (
           <div className={message.content ? 'mt-1.5 space-y-1.5' : 'space-y-1.5'}>

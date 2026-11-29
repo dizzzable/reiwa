@@ -16,6 +16,7 @@ import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
 import { collectViewableAttachments, indexOfAttachment } from '@/features/media-viewer/support-attachments'
 import type { SupportTicket, SupportAttachmentMeta } from '@/lib/api-client'
 import { BackButton } from '@/components/ui/back-button'
+import { LinkifiedText } from '@/components/linkified-text'
 import { useBranding } from '@/lib/branding-provider'
 import { cn, getActiveLocale } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -362,7 +363,7 @@ function TicketChat({ ticketId, onBack }: { ticketId: string; onBack: () => void
                   </p>
                 )}
                 {msg.content && (
-                  <p className="text-sm whitespace-pre-wrap break-words">{msg.content}</p>
+                  <p className="text-sm whitespace-pre-wrap break-words"><LinkifiedText text={msg.content} /></p>
                 )}
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className={cn('space-y-2', msg.content ? 'mt-2' : '')}>
@@ -446,7 +447,7 @@ function TicketChat({ ticketId, onBack }: { ticketId: string; onBack: () => void
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="image/png,image/jpeg,image/webp,application/pdf"
+              accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/quicktime,video/webm"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 // Cleared before the upload starts: the same file picked
