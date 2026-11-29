@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { UserPlus, Eye, EyeOff, Loader2, Mail } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { registerUser, checkUsername, login } from '@/lib/api-client'
 import { useAccessMode } from '@/lib/use-access-mode'
@@ -352,7 +352,7 @@ export default function RegisterPage() {
     // (This form is also the tallest auth screen; before, overflow-hidden
     // simply clipped it on short viewports.)
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="low" />
+      <EntryBackground intensity="low" />
 
       <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
         {/* Header */}
