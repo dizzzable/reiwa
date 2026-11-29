@@ -82,6 +82,27 @@ describe('ActivityNamespace add-on entitlement contract', () => {
     expect(result.entitlements[1]?.endsBound).toBeNull();
   });
 
+  it('passes the part of a two-part subscription through untouched', async () => {
+    // Traffic on a subscription of two parts is bought for ONE of them, and
+    // «Мои опции» says which. As above, the route parses nothing: the field
+    // reaches the SPA as the panel sends it, and is simply not there for a
+    // subscription of one part.
+    const twoParts = {
+      entitlements: [
+        { ...RESPONSE.entitlements[0], id: 'ent-bypass', targetPart: 'secondary' },
+        { ...RESPONSE.entitlements[0], id: 'ent-usual', targetPart: 'primary' },
+        { ...RESPONSE.entitlements[0], id: 'ent-plain' },
+      ],
+    } satisfies AddOnEntitlementsResponse;
+    const namespace = new ActivityNamespace({ request: async () => twoParts } as never);
+
+    const result: AddOnEntitlementsResponse = await namespace.getAddOnEntitlements({ userId: 'user-1' });
+
+    expect(result).toEqual(twoParts);
+    expect(result.entitlements.map((entitlement) => entitlement.targetPart)).toEqual(['secondary', 'primary', undefined]);
+    expect('targetPart' in result.entitlements[2]!).toBe(false);
+  });
+
   it('uses the canonical web identity for notification writes', async () => {
     const calls: Array<{
       method: string;

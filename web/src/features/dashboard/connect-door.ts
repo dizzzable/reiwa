@@ -40,7 +40,7 @@ export const CONNECT_PAGE_QUERY_KEY = ["connect-page"] as const;
 export type ConnectDoorKind = "internal" | "external";
 
 /** What a door needs to know about the subscription it opens for. */
-export type ConnectDoorTarget = Pick<Subscription, "id" | "url">;
+export type ConnectDoorTarget = Pick<Subscription, "id" | "url" | "mergedLinkToken">;
 
 /** What happened when nobody tapped. */
 export type GesturelessDoorOutcome =
@@ -62,6 +62,32 @@ export type GesturelessDoorOutcome =
 export function connectDoorKind(catalog: unknown, answered: boolean): ConnectDoorKind | null {
   if (!answered) return null;
   return isConnectScreenEnabled(catalog) ? "internal" : "external";
+}
+
+/**
+ * The door for ONE subscription — the operator's switch, except where the
+ * external page it points at does not exist.
+ *
+ * A subscription of two parts has one link, and it is the cabinet's own: the
+ * BFF puts `<cabinet>/sub/m/<token>` in `url` and leaves `mergedLinkToken` on
+ * exactly those rows (`src/lib/merged-subscription-link.ts`). An app asking
+ * that address gets both parts' servers; a BROWSER asking it is sent back to
+ * the cabinet, because there is no subscription page behind it. With the
+ * switch off — which is how every panel starts — «Подключить» would open a new
+ * tab that lands on the home page it was tapped on, and the customer would
+ * have no way to their link, their QR code or an app.
+ *
+ * So for that subscription connecting is always the cabinet's screen, whatever
+ * the switch says and before it has been read: the screen hands the link over
+ * even with no catalog at all. Every other subscription gets `kind` back
+ * untouched, the not-yet-answered `null` included.
+ */
+export function connectDoorFor(
+  kind: ConnectDoorKind | null,
+  subscription: Pick<Subscription, "mergedLinkToken"> | null | undefined,
+): ConnectDoorKind | null {
+  const token = subscription?.mergedLinkToken;
+  return typeof token === "string" && token.length > 0 ? "internal" : kind;
 }
 
 /**
@@ -91,7 +117,7 @@ export function openConnectDoorFromTap(
   subscription: ConnectDoorTarget | null,
   navigate: NavigateFunction,
 ): void {
-  if (kind === "internal") {
+  if (connectDoorFor(kind, subscription) === "internal") {
     void navigate(connectScreenPath(subscription?.id));
     return;
   }
@@ -112,11 +138,12 @@ export function openConnectDoorWithoutGesture(
   subscription: ConnectDoorTarget,
   navigate: NavigateFunction,
 ): GesturelessDoorOutcome {
-  if (kind === "internal") {
+  const door = connectDoorFor(kind, subscription);
+  if (door === "internal") {
     void navigate(connectScreenPath(subscription.id));
     return "navigated";
   }
-  if (kind === "external") return "highlight";
+  if (door === "external") return "highlight";
   return "waiting";
 }
 
@@ -154,9 +181,11 @@ export function openConnectDoorForHint(
   client: QueryClient | null = dashboardCache,
 ): void {
   const catalog = client?.getQueryState(CONNECT_PAGE_QUERY_KEY);
-  const kind = connectDoorKind(catalog?.data, catalog !== undefined && catalog.status !== "pending");
+  const switched = connectDoorKind(catalog?.data, catalog !== undefined && catalog.status !== "pending");
   const rows = client?.getQueryData<AllSubscriptionsResponse>(subscriptionQueryKeys.all)?.subscriptions;
   const pending = Array.isArray(rows) ? newestPendingConnectHelp(rows) : null;
+  // The switch, or the cabinet's screen for a subscription with no external page.
+  const kind = connectDoorFor(switched, pending);
 
   if (pending !== null && kind === "internal") {
     void navigate(connectScreenPath(pending.id));

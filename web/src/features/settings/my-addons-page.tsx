@@ -13,13 +13,15 @@ import { motion } from "motion/react";
 import { BackButton } from "@/components/ui/back-button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getAddOnEntitlements } from "@/lib/api-client";
+import { getAddOnEntitlements, getAllSubscriptions } from "@/lib/api-client";
+import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import type { UserAddOnEntitlement } from "@/types/api";
 import {
   describeEntitlementEnd,
   describePurchaseMoment,
   type AddOnEndContext,
 } from "@/features/addons/add-on-end";
+import { entitlementPartLabel } from "@/features/addons/target-part";
 
 const STATE_STYLES: Record<string, string> = {
   ACTIVE: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
@@ -54,6 +56,16 @@ export default function MyAddOnsPage() {
     staleTime: 30_000,
   });
   const entitlements = data?.entitlements ?? [];
+  // On a subscription of two parts traffic is bought for ONE of them, and the
+  // row says which («+50 ГБ трафика → Обход»). The entitlement carries only
+  // the part; its name is the operator's and comes with the subscriptions —
+  // the list the dashboard already keeps. Words only: while it loads, when it
+  // fails, or for a subscription it no longer holds, the row names no part.
+  const { data: subscriptionsData } = useQuery({
+    queryKey: subscriptionQueryKeys.all,
+    queryFn: getAllSubscriptions,
+    staleTime: 60_000,
+  });
   // Ends are read on the operator's clock, which comes with the same answer.
   const endContext: AddOnEndContext = { displayTimeZone: data?.displayTimeZone, language: i18n.language };
 
@@ -79,7 +91,13 @@ export default function MyAddOnsPage() {
         ) : (
           <div className="space-y-2">
             {entitlements.map((ent, i) => (
-              <EntitlementRow key={ent.id} entitlement={ent} index={i} endContext={endContext} />
+              <EntitlementRow
+                key={ent.id}
+                entitlement={ent}
+                index={i}
+                endContext={endContext}
+                partLabel={entitlementPartLabel(ent, subscriptionsData?.subscriptions)}
+              />
             ))}
           </div>
         )}
@@ -92,10 +110,13 @@ function EntitlementRow({
   entitlement,
   index,
   endContext,
+  partLabel,
 }: {
   entitlement: UserAddOnEntitlement;
   index: number;
   endContext: AddOnEndContext;
+  /** The operator's name of the part this traffic went to, or `null` — nothing is said then. */
+  partLabel: string | null;
 }) {
   const { t } = useTranslation();
   const Icon = entitlement.type === "EXTRA_TRAFFIC" ? Gauge : Smartphone;
@@ -129,7 +150,12 @@ function EntitlementRow({
             {stateLabel}
           </Badge>
         </div>
-        <p className="theme-muted mt-0.5 text-xs">{valueLabel}</p>
+        <p className="theme-muted mt-0.5 text-xs">
+          {valueLabel}
+          {partLabel !== null && (
+            <span data-testid="entitlement-target-part"> {t("addons.targetPart.to", { part: partLabel })}</span>
+          )}
+        </p>
         <div className="mt-0.5 flex items-center justify-between">
           <p className="theme-subtle text-xs">{describePurchaseMoment(entitlement.purchasedAt, endContext)}</p>
           <p className="theme-title text-xs font-medium">

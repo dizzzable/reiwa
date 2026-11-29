@@ -28,6 +28,8 @@ export const DEFAULT_UNICODE: Record<string, string> = {
   SUB_PROFILE:     '👤',
   SUB_DEVICES:     '📱',
   SUB_TRAFFIC:     '📈',
+  // The second part's traffic line of a subscription from a plan of two parts.
+  SUB_TRAFFIC_2:   '🛡',
   SUB_EXPIRY:      '📅',
   TRAFFIC_OK:      '🟢',
   TRAFFIC_WARN:    '🟠',

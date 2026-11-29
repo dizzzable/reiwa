@@ -9,6 +9,7 @@
  * whichever is present, so a browser-registered user without Telegram
  * purchases through the same path.
  */
+import { toPanelClientHeaders, type SubscriptionClientHeaders } from '../../../core/subscription-client-headers.js';
 import type { AdminTransport } from '../transport.js';
 
 export interface UserIdentity {
@@ -216,5 +217,26 @@ export class SubscriptionNamespace {
       ...identityPayload(identity),
       subscriptionId,
     });
+  }
+
+  /**
+   * The merged subscription of a plan of two parts, as the customer's app asks
+   * for it: the panel reads both Remnawave profiles with that app's User-Agent
+   * and HWID device headers, sent here as `x-client-<name>`
+   * (`core/subscription-client-headers.ts`). Headers, not a body: the call is a
+   * GET, and a panel from before the device headers reads the User-Agent and
+   * does not look at the others.
+   */
+  readMergedSubscription(
+    token: string,
+    clientHeaders: SubscriptionClientHeaders = {},
+  ): Promise<{ readonly body: string; readonly headers: Readonly<Record<string, string>> }> {
+    const extraHeaders = toPanelClientHeaders(clientHeaders);
+    return this.transport.request(
+      'GET',
+      `/api/internal/subscriptions/merged/${encodeURIComponent(token)}`,
+      undefined,
+      Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
+    );
   }
 }

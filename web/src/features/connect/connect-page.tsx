@@ -93,6 +93,8 @@ import { LoadErrorCard } from '@/components/ui/load-error-card'
 import { useOperatorTimeZone } from '@/lib/operator-time-zone'
 import { formatDate, openExternalUrl } from '@/lib/utils'
 import { subscriptionTitle } from '@/lib/subscription-title'
+import { readSubscriptionParts } from '@/lib/subscription-parts'
+import { SubscriptionPartRows } from '@/components/subscription/subscription-part-rows'
 import { isTelegramMiniAppSurface } from '@/lib/telegram-launch-params'
 import type { Subscription } from '@/types/api'
 import {
@@ -623,6 +625,13 @@ function FactsGrid({
     used === null && limit === null
       ? '—'
       : `${used === null ? '—' : used} / ${cap} ${t('common.gb')}`
+  // A subscription of two parts counts traffic per part, and one line of
+  // figures cannot hold two counters. Its «Трафик» tile carries a row for each
+  // part, as the card it was opened from does, and takes the block's full
+  // width — half a tile leaves a caption four letters at 320px. The name tile
+  // goes full width with it, so the block stays whole rows with no empty cell:
+  // name / status · expires / traffic. Every other subscription keeps the 2×2.
+  const parts = readSubscriptionParts(subscription)
 
   return (
     <div data-testid="connect-facts" className={`grid grid-cols-2 gap-2 md:gap-2.5 ${className ?? ''}`.trim()}>
@@ -640,6 +649,7 @@ function FactsGrid({
         icon={<UserRound aria-hidden="true" className="size-3" />}
         label={t('connect.factName')}
         wrap
+        wide={parts !== null}
       >
         {subscription === null ? '—' : subscriptionTitle(subscription)}
       </Fact>
@@ -649,9 +659,15 @@ function FactsGrid({
       <Fact icon={<CalendarDays aria-hidden="true" className="size-3" />} label={t('connect.factExpires')}>
         {expiry === null ? '—' : formatDate(expiry, dateZone)}
       </Fact>
-      <Fact icon={<ArrowUpDown aria-hidden="true" className="size-3" />} label={t('connect.factTraffic')}>
-        {traffic}
-      </Fact>
+      {parts === null ? (
+        <Fact icon={<ArrowUpDown aria-hidden="true" className="size-3" />} label={t('connect.factTraffic')}>
+          {traffic}
+        </Fact>
+      ) : (
+        <Fact icon={<ArrowUpDown aria-hidden="true" className="size-3" />} label={t('connect.factTraffic')} wide block>
+          <SubscriptionPartRows parts={parts} surface="theme" />
+        </Fact>
+      )}
     </div>
   )
 }
@@ -661,15 +677,21 @@ function Fact({
   label,
   children,
   wrap,
+  wide,
+  block,
 }: {
   icon: React.ReactNode
   label: string
   children: React.ReactNode
   /** Let a long value take a second line instead of losing its tail. */
   wrap?: boolean
+  /** Take both columns of the block. */
+  wide?: boolean
+  /** The value is laid out by its own component, not one line of text to truncate. */
+  block?: boolean
 }) {
   return (
-    <div className={`${RAISED} flex flex-col gap-2 p-3`}>
+    <div className={`${RAISED} flex flex-col gap-2 p-3${wide === true ? ' col-span-2' : ''}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[color:var(--brand-muted-foreground)]">
           {label}
@@ -680,16 +702,20 @@ function Fact({
           {icon}
         </span>
       </div>
-      <span
-        title={typeof children === 'string' ? children : undefined}
-        className={
-          wrap === true
-            ? 'line-clamp-2 break-all text-sm font-semibold'
-            : 'truncate text-sm font-semibold'
-        }
-      >
-        {children}
-      </span>
+      {block === true ? (
+        children
+      ) : (
+        <span
+          title={typeof children === 'string' ? children : undefined}
+          className={
+            wrap === true
+              ? 'line-clamp-2 break-all text-sm font-semibold'
+              : 'truncate text-sm font-semibold'
+          }
+        >
+          {children}
+        </span>
+      )}
     </div>
   )
 }

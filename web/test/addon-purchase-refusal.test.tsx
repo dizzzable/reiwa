@@ -137,6 +137,18 @@ const EXPECTED: Readonly<Record<AddOnPurchaseRefusalCode, Expected>> = {
   },
   ADDON_NO_PRICE_FOR_GATEWAY: { ...CHANGED, step: "addon", reread: [ELIGIBILITY] },
   ADDON_REVISION_CONFLICT: { ...CHANGED, step: "addon", reread: [ELIGIBILITY] },
+  ADDON_TARGET_PART_REQUIRED: {
+    ru: "Выберите, к какой части подписки добавить трафик. Список опций обновлён — выберите опцию ещё раз.",
+    en: "Choose which part of the subscription the traffic is added to. The list has been refreshed — choose the add-on again.",
+    step: "addon",
+    reread: [ELIGIBILITY],
+  },
+  ADDON_TARGET_PART_UNAVAILABLE: {
+    ru: "Эту часть подписки нельзя пополнить. Список опций обновлён — выберите опцию ещё раз.",
+    en: "This part of the subscription cannot be topped up. The list has been refreshed — choose the add-on again.",
+    step: "addon",
+    reread: [ELIGIBILITY],
+  },
   IDEMPOTENCY_KEY_CONFLICT: {
     ru: "Эта попытка оплаты устарела. Нажмите «Перейти к оплате» ещё раз.",
     en: "This payment attempt is out of date. Press “Proceed to payment” again.",

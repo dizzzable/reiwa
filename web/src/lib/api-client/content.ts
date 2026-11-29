@@ -63,10 +63,20 @@ export interface AddOnCheckoutResult {
   providerMode: string;
 }
 
+/**
+ * A part of a subscription issued from a plan of two parts: one subscription,
+ * two Remnawave profiles, each with its own traffic.
+ */
+export type AddOnTargetPart = "primary" | "secondary";
+
 export const purchaseAddOn = (input: {
   addOnId: string;
   subscriptionId: string;
   gatewayType: string;
+  /** Which part of a subscription of two parts the add-on is bought for. Left
+   *  out for a subscription of one part: the request is then what it always
+   *  was. The cabinet's server refuses anything but the two names. */
+  targetPart?: AddOnTargetPart;
   /** v2 catalog revision the user saw — the backend rejects a stale
    *  composition (`ADDON_REVISION_CONFLICT`) rather than silently selling a
    *  repriced/changed add-on. */
@@ -131,7 +141,23 @@ export interface EligibleAddOn {
     freeRemaining: number;
     isFree: boolean;
   } | null;
+  /**
+   * `EXTRA_TRAFFIC` and `RESET_TRAFFIC` on a subscription of two parts: the
+   * parts (those with a finite limit) this item can be bought for, in the
+   * panel's order. Absent on a subscription of one part, from an older panel,
+   * and always on `EXTRA_DEVICES`. Read it through `decideTargetPart`
+   * (`features/addons/target-part.ts`), never directly.
+   */
+  targetParts?: AddOnTargetPart[];
   prices: { currency: string; price: string }[];
+}
+
+/** One part of a subscription of two parts, as the add-on offer names it. */
+export interface AddOnSubscriptionPart {
+  /** The operator's name for the part: up to 24 characters, may hold an emoji. */
+  label: string;
+  /** The part has a traffic limit — only such a part can be topped up or reset. */
+  finite: boolean;
 }
 
 export interface AddOnEligibilityResult {
@@ -144,6 +170,12 @@ export interface AddOnEligibilityResult {
    * named; `null` when none is set — UTC. Absent from an older panel.
    */
   displayTimeZone?: string | null;
+  /**
+   * The two parts of a subscription issued from a plan of two parts. Absent
+   * for every other subscription — and when the panel's block could not be
+   * read, in which case the page names the parts in its own words.
+   */
+  parts?: { primary: AddOnSubscriptionPart; secondary: AddOnSubscriptionPart };
 }
 
 /**
@@ -163,11 +195,18 @@ export const getSubscriptionAddOns = (subscriptionId: string) =>
  * its own route rather than a zero-priced trip through `purchaseAddOn`. The
  * allowance is re-counted server-side, so `ok: false` with a `reason` is the
  * normal answer for a stale tab whose free use was already spent elsewhere.
+ *
+ * `targetPart` names the part of a subscription of two parts whose traffic is
+ * reset; without it the body is exactly what it was.
  */
-export const claimFreeTrafficReset = (subscriptionId: string, addOnId: string) =>
+export const claimFreeTrafficReset = (
+  subscriptionId: string,
+  addOnId: string,
+  targetPart?: AddOnTargetPart,
+) =>
   apiClient
     .post<{ ok: boolean; reason: string | null }>(
       `/add-ons/subscriptions/${encodeURIComponent(subscriptionId)}/reset-traffic`,
-      { addOnId },
+      targetPart === undefined ? { addOnId } : { addOnId, targetPart },
     )
     .then((r) => r.data);

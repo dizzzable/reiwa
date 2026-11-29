@@ -34,6 +34,12 @@ export interface AddOnEntitlementActivityItem {
   readonly endsBound?: 'reset' | 'subscription_end' | null;
   /** The reset instant a reset-bound add-on ends at (ISO) — the moment shown; `null` otherwise. */
   readonly resetAt?: string | null;
+  /**
+   * The part of a subscription of two parts this traffic was bought for;
+   * absent for a subscription of one part, for devices and from an older
+   * panel. Passed through like the rest — «Мои опции» reads it softly.
+   */
+  readonly targetPart?: 'primary' | 'secondary';
 }
 
 export interface AddOnEntitlementsResponse {

@@ -1308,6 +1308,17 @@ export const en: RuDict = {
     },
     pageOf: '{{current}} of {{total}}',
   },
+  /** A subscription of two parts: each has its own servers and its own traffic (`subscription-part-rows.tsx`). */
+  subscriptionParts: {
+    /** A part's caption when the operator set none. */
+    primary: 'Part 1',
+    secondary: 'Part 2',
+    /** A part with no cap: «∞ 35.2 GB» is seen, the words are what a screen reader says. */
+    unlimited: 'unlimited',
+    unlimitedUsed: 'unlimited, {{value}} used',
+    /** The part's traffic is spent: its servers are off, the other part still works. Short — the card's row is narrow. */
+    spent: 'out of traffic',
+  },
   connect: {
     pageTitle: 'Connect',
     subtitle: 'Choose an app',
@@ -1687,6 +1698,33 @@ export const en: RuDict = {
       attemptOutdated: 'This payment attempt is out of date. Press “Proceed to payment” again.',
       purchasesDisabled: 'Purchases are temporarily disabled. Please try again later.',
       serviceRestricted: 'The service is temporarily unavailable for maintenance. Please try again later.',
+      // A subscription of two parts: traffic is topped up or reset for one of
+      // them. The panel refused because no part was named, or the add-on cannot
+      // be applied to it. A traffic reset has its own words (`resetPart…`).
+      targetPartRequired:
+        'Choose which part of the subscription the traffic is added to. The list has been refreshed — choose the add-on again.',
+      targetPartUnavailable:
+        'This part of the subscription cannot be topped up. The list has been refreshed — choose the add-on again.',
+      resetPartRequired:
+        'Choose which part of the subscription to reset traffic for. The list has been refreshed — choose the add-on again.',
+      resetPartUnavailable:
+        'Traffic cannot be reset for this part of the subscription. The list has been refreshed — choose the add-on again.',
+    },
+    // A subscription of two parts (a plan with a second part): each part has
+    // its own traffic, and traffic is topped up or reset for one of them. The
+    // operator names the parts; `part.*` is for when the panel sent no names.
+    // Two parts the add-on fits: the customer chooses on the confirmation
+    // (`targetPart.choose…`); one: the page says where it goes («→ Bypass»).
+    part: {
+      primary: 'Main part',
+      secondary: 'Second part',
+    },
+    targetPart: {
+      label: 'Part of the subscription',
+      to: '→ {{part}}',
+      chooseTraffic: 'Which part of the subscription should the traffic be added to?',
+      chooseReset: 'Which part of the subscription should traffic be reset for?',
+      chooseHint: 'Choose a part of the subscription to continue',
     },
     free: 'Free',
     freeApplied: 'Add-on activated',

@@ -147,6 +147,25 @@ export interface Subscription {
    */
   connectHelp?: SubscriptionConnectHelp | null;
   configUrl?: string | null;
+  /**
+   * Present on a subscription of two parts whose `url` IS this cabinet's merged
+   * link (`<cabinet>/sub/m/<token>`), and only there: the BFF puts that link in
+   * `url` and drops the token from every row it could not build one for
+   * (`src/lib/merged-subscription-link.ts`). Nothing here builds a link from
+   * it — `url` is the link. Its presence says the subscription has no external
+   * page: a browser opening that `url` is sent back to the cabinet, so
+   * «Подключить» stays inside it (`features/dashboard/connect-door.ts`).
+   */
+  mergedLinkToken?: string;
+  /**
+   * The two parts of a subscription whose plan has a second part — exactly two,
+   * the primary first — and ABSENT for an ordinary subscription, which every
+   * screen must keep drawing exactly as before. Each part has its own servers
+   * and its own traffic; `trafficLimit` / `trafficUsed` above stay the panel's
+   * figures for the subscription as it always sent them. Read it through
+   * `readSubscriptionParts` (`lib/subscription-parts.ts`), never directly.
+   */
+  parts?: SubscriptionPart[];
   plan: {
     id: string | null;
     name: string | null;
@@ -161,6 +180,24 @@ export interface Subscription {
   createdAt: string;
   startedAt?: string | null;
   updatedAt?: string;
+}
+
+/**
+ * One part of a subscription of two parts (`Subscription.parts`): a set of
+ * servers with a traffic allowance of its own, counted apart from the other's.
+ */
+export interface SubscriptionPart {
+  key: 'primary' | 'secondary';
+  /** The operator's caption, up to 24 characters; may hold a plain emoji («Обычные», «🛡 Обход»). */
+  label: string;
+  /** GB; `null` is unlimited. */
+  trafficLimit: number | null;
+  /** GB; `null` is "not known", which is not zero. */
+  trafficUsed: number | null;
+  /** This part's traffic is spent: its servers are off, the other part's still work. */
+  limited: boolean;
+  /** The part whose usage the VPN app shows. */
+  shownInApp: boolean;
 }
 
 /**
@@ -379,6 +416,12 @@ export interface UserAddOnEntitlement {
   endsBound?: "reset" | "subscription_end" | null;
   /** The reset instant a reset-bound add-on ends at (ISO) — the moment shown; `null` otherwise. */
   resetAt?: string | null;
+  /**
+   * The part of a subscription of two parts this traffic was bought for.
+   * Absent for a subscription of one part, for devices (shared by both parts),
+   * and from a panel that predates the feature — the row then names no part.
+   */
+  targetPart?: "primary" | "secondary";
 }
 
 export interface AddOnEntitlementsResponse {

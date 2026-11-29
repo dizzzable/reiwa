@@ -58,6 +58,7 @@ import {
 import { useSubscriptionProvisioning } from "./use-subscription-provisioning";
 import { PushPromptCard } from "@/features/push-prompt/push-prompt-card";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
+import { readSubscriptionParts } from "@/lib/subscription-parts";
 import type { Subscription } from "@/types/api";
 
 export default function DashboardPage() {
@@ -511,6 +512,7 @@ export default function DashboardPage() {
                 subscriptionUrl={activeSubscription?.url ?? null}
                 deviceLimit={activeSubscription?.deviceLimit ?? null}
                 trafficLimit={activeSubscription?.trafficLimit ?? null}
+                trafficParts={readSubscriptionParts(activeSubscription)}
                 canAddDevice={activeSubscription?.status === "ACTIVE"}
                 subscriptionName={activeSubscription?.plan?.name ?? null}
               />

@@ -33,7 +33,10 @@ import { useBranding } from "@/lib/branding-provider";
 import { useCardEffectSlot } from "@/lib/card-effect-budget";
 import { useOperatorTimeZone } from "@/lib/operator-time-zone";
 import { brandAuroraStops, cn, formatDate } from "@/lib/utils";
+import { readSubscriptionParts } from "@/lib/subscription-parts";
 import { subscriptionTitle } from "@/lib/subscription-title";
+
+import { SubscriptionPartRows } from "./subscription-part-rows";
 
 
 export function SubscriptionSelectCard({
@@ -65,6 +68,9 @@ export function SubscriptionSelectCard({
   const sub = subscription;
 
   const isActive = sub.status === "ACTIVE" || sub.status === "LIMITED";
+  // A subscription of two parts shows a row per part, as its dashboard card
+  // does — this tile is that card's mirror. `null` for every other one.
+  const parts = readSubscriptionParts(sub);
   const used = sub.trafficUsed ?? null;
   const total = sub.trafficLimit ?? null;
   const progress =
@@ -211,8 +217,10 @@ export function SubscriptionSelectCard({
         {trailing && <div className="shrink-0 drop-shadow">{trailing}</div>}
       </div>
 
-      {/* Traffic bar (or "unlimited") */}
-      {progress !== null ? (
+      {/* Traffic bar (or "unlimited") — or the two parts' rows */}
+      {parts !== null ? (
+        <SubscriptionPartRows parts={parts} surface="tile" className="relative mt-2.5" />
+      ) : progress !== null ? (
         <div className="relative mt-2.5 space-y-1">
           <div className="h-1 w-full overflow-hidden rounded-full bg-black/35 backdrop-blur-sm">
             <div

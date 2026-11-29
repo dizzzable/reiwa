@@ -12,6 +12,7 @@ import { attachConnectSignatures, createConnectHandoffSigner } from "../lib/conn
 import { invalidateStaleUserSession } from "../lib/stale-user-session.js";
 import { describeUpstreamError } from "../lib/upstream-error.js";
 import { narrowSubscriptionConnection, UNKNOWN_CONNECTION } from "../lib/subscription-connection.js";
+import { createMergedLinkRewriter, resolveMergedLinkBase } from "../../lib/merged-subscription-link.js";
 
 /**
  * A subscription id as the panel mints them (cuid), with room for other id
@@ -317,11 +318,30 @@ export function createSubscriptionRouter(deps: {
   const connectHandoff = createConnectHandoffSigner(deps.config.REZEIS_INTERNAL_SHARED_SECRET);
   const router = Router();
 
+  // A subscription of two parts goes out with ONE link — the cabinet's merged
+  // one — in place of its first profile's (`lib/merged-subscription-link.ts`).
+  // Both routes below hand subscriptions to the SPA, and they are the only two
+  // that do; each is rewritten before anything else touches the answer.
+  //
+  // Without a public address there is nothing to build that link on, and the
+  // subscription keeps the first profile's. Said once per process, because the
+  // symptom is a customer of a two-part plan seeing half their servers with not
+  // a line anywhere — and never with the token or the link in that line.
+  const mergedLinks = createMergedLinkRewriter(resolveMergedLinkBase(deps.config));
+  let noMergedLinkBaseReported = false;
+  const reportNoMergedLinkBase = (req: AuthRequest) => (): void => {
+    if (noMergedLinkBaseReported) return;
+    noMergedLinkBaseReported = true;
+    req.log?.warn(
+      "REIWA_DOMAIN is not set: a subscription of two parts is handed out with its first part's link only",
+    );
+  };
+
   // GET /api/v1/subscription
   router.get("/subscription", requireSession, async (req: AuthRequest, res) => {
     try {
       const sub = await adminClient?.subscription.getActive(resolveUserIdentity(req));
-      res.json(sub ?? null);
+      res.json(mergedLinks.one(sub, reportNoMergedLinkBase(req)) ?? null);
     } catch {
       res.json(null);
     }
@@ -469,8 +489,15 @@ export function createSubscriptionRouter(deps: {
       try {
         const result = await adminClient?.subscription.getAll(resolveUserIdentity(req));
         // Each url signed for the public `/connect/open` page, which asks the
-        // cabinet whether it issued the subscription inside its link.
-        res.json(attachConnectSignatures(result ?? { subscriptions: [] }, connectHandoff));
+        // cabinet whether it issued the subscription inside its link. Signed
+        // AFTER the merged link took the first profile's place: the signature
+        // has to be over the link the connect screen will actually hand on.
+        res.json(
+          attachConnectSignatures(
+            mergedLinks.list(result ?? { subscriptions: [] }, reportNoMergedLinkBase(req)),
+            connectHandoff,
+          ),
+        );
       } catch {
         res.json({ subscriptions: [] });
       }

@@ -9,6 +9,8 @@ import { StadiumButton } from '@/components/ui/stadium-button'
 import { BackButton } from '@/components/ui/back-button'
 import { SubscriptionStatusBadge } from '@/components/ui/subscription-status-badge'
 import { TipCard } from '@/components/ui/tip-card'
+import { SubscriptionPartRows } from '@/components/subscription/subscription-part-rows'
+import { readSubscriptionParts } from '@/lib/subscription-parts'
 import {
   isSubscriptionLimitReached,
   subscriptionLimitMessage,
@@ -53,6 +55,9 @@ export default function SubscriptionPage() {
   // named it, the phone's until then: «сегодня» the day it ends there, never a
   // day more than the date beside it says (it was elapsed time rounded up).
   const dateZone = useOperatorTimeZone()
+  // A subscription of two parts counts traffic per part: «Трафик» becomes a
+  // row for each, as on its card. `null` for every other subscription.
+  const parts = readSubscriptionParts(sub)
   const expiresOn = expiresAt === null ? null : new Date(expiresAt)
   const daysLeft =
     expiresOn === null || Number.isNaN(expiresOn.getTime())
@@ -126,8 +131,9 @@ export default function SubscriptionPage() {
               <SubscriptionStatusBadge status={sub.status} />
             </div>
 
-            {/* Stats grid */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Stats grid. Dense, so the tiles after a full-width «Трафик»
+                (two parts) move up into the cell it left beside «Истекает». */}
+            <div className="grid grid-flow-dense grid-cols-2 gap-3">
               <div className="rounded-xl bg-[color:var(--color-surface-high)] p-3">
                 <p className="text-xs text-muted-foreground uppercase tracking-wide">{t('subscription.expires')}</p>
                 <p className="mt-1 font-semibold text-foreground">{formatDate(expiresAt, dateZone)}</p>
@@ -137,12 +143,19 @@ export default function SubscriptionPage() {
                   </p>
                 )}
               </div>
-              <div className="rounded-xl bg-[color:var(--color-surface-high)] p-3">
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">{t('subscription.traffic')}</p>
-                <p className="mt-1 font-semibold text-foreground">
-                  {sub.trafficLimit ? `${sub.trafficLimit} ${t('common.gb')}` : t('subscription.unlimited')}
-                </p>
-              </div>
+              {parts !== null ? (
+                <div className="col-span-2 rounded-xl bg-[color:var(--color-surface-high)] p-3">
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">{t('subscription.traffic')}</p>
+                  <SubscriptionPartRows parts={parts} surface="theme" className="mt-2" />
+                </div>
+              ) : (
+                <div className="rounded-xl bg-[color:var(--color-surface-high)] p-3">
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">{t('subscription.traffic')}</p>
+                  <p className="mt-1 font-semibold text-foreground">
+                    {sub.trafficLimit ? `${sub.trafficLimit} ${t('common.gb')}` : t('subscription.unlimited')}
+                  </p>
+                </div>
+              )}
               {sub.deviceLimit && (
                 <div className="rounded-xl bg-[color:var(--color-surface-high)] p-3">
                   <p className="text-xs text-muted-foreground uppercase tracking-wide">{t('subscription.devicesLabel')}</p>
@@ -163,9 +176,13 @@ export default function SubscriptionPage() {
                 <button onClick={copyUrl} className="shrink-0 text-muted-foreground transition-colors hover:text-foreground">
                   <Copy className="h-4 w-4" />
                 </button>
-                <a href={sub.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted-foreground transition-colors hover:text-foreground">
-                  <ExternalLink className="h-4 w-4" />
-                </a>
+                {/* The merged link of a two-part subscription has no page to
+                    open: a browser asking it is sent back to this cabinet. */}
+                {sub.mergedLinkToken ? null : (
+                  <a href={sub.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted-foreground transition-colors hover:text-foreground">
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                )}
               </div>
             )}
           </motion.div>

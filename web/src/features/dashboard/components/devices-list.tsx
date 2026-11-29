@@ -53,7 +53,12 @@ import {
 } from "@/components/ui/dialog";
 import { useOperatorTimeZone } from "@/lib/operator-time-zone";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
-import { formatDate } from "@/lib/utils";
+import {
+  formatGigabytes,
+  partFallbackLabelKey,
+  type SubscriptionPartsView,
+} from "@/lib/subscription-parts";
+import { formatDate, getActiveLocale } from "@/lib/utils";
 
 interface DevicesListProps {
   devices: HwidDevice[];
@@ -74,6 +79,13 @@ interface DevicesListProps {
   /** Active subscription limits, shown in the multi-subscription info modal. */
   deviceLimit?: number | null;
   trafficLimit?: number | null;
+  /**
+   * The two parts of a subscription that has them (`readSubscriptionParts`).
+   * Each has a traffic limit of its own, so the info modal names both instead
+   * of the one figure above — which is the subscription's, and reads
+   * «Безлимит» for a plan whose second part is capped.
+   */
+  trafficParts?: SubscriptionPartsView | null;
   /** Prevents actions while a destructive card presentation owns this row. */
   disabled?: boolean;
   /**
@@ -96,6 +108,7 @@ export function DevicesList({
   subscriptionUrl,
   deviceLimit,
   trafficLimit,
+  trafficParts = null,
   disabled = false,
   canAddDevice = false,
   subscriptionName = null,
@@ -428,14 +441,36 @@ export function DevicesList({
                 {deviceLimit && deviceLimit > 0 ? deviceLimit : t("devices.unlimited")}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[color:var(--brand-muted-foreground)]">{t("devices.multiInfoTrafficLimit")}</span>
-              <span className="font-medium text-[color:var(--brand-foreground)]">
-                {trafficLimit && trafficLimit > 0
-                  ? t("devices.multiInfoTrafficValue", { value: trafficLimit })
-                  : t("devices.unlimited")}
-              </span>
-            </div>
+            {trafficParts !== null ? (
+              trafficParts.map((part) => (
+                <div
+                  key={part.key}
+                  className="flex items-center justify-between gap-3"
+                  data-traffic-limit-part={part.key}
+                >
+                  <span className="min-w-0 truncate text-[color:var(--brand-muted-foreground)]">
+                    {t("devices.multiInfoTrafficLimit")} ·{" "}
+                    {part.label.length > 0 ? part.label : t(partFallbackLabelKey(part.key))}
+                  </span>
+                  <span className="shrink-0 font-medium text-[color:var(--brand-foreground)]">
+                    {part.limit !== null
+                      ? t("devices.multiInfoTrafficValue", {
+                          value: formatGigabytes(part.limit, getActiveLocale()),
+                        })
+                      : t("devices.unlimited")}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[color:var(--brand-muted-foreground)]">{t("devices.multiInfoTrafficLimit")}</span>
+                <span className="font-medium text-[color:var(--brand-foreground)]">
+                  {trafficLimit && trafficLimit > 0
+                    ? t("devices.multiInfoTrafficValue", { value: trafficLimit })
+                    : t("devices.unlimited")}
+                </span>
+              </div>
+            )}
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-[color:var(--brand-muted-foreground)]">
             {t("devices.multiInfoHint")}

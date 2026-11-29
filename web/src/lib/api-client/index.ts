@@ -294,6 +294,8 @@ export {
   purchaseAddOn,
   type AddOnCheckoutResult,
   type AddOnEligibilityResult,
+  type AddOnSubscriptionPart,
+  type AddOnTargetPart,
   type EligibleAddOn,
   type FaqItem,
   type LegalDocument,

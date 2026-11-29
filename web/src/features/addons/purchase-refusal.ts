@@ -27,6 +27,8 @@ export const ADD_ON_PURCHASE_REFUSAL_CODES = [
   "ADDON_SUBSCRIPTION_NOT_ACTIVE",
   "ADDON_NO_PRICE_FOR_GATEWAY",
   "ADDON_REVISION_CONFLICT",
+  "ADDON_TARGET_PART_REQUIRED",
+  "ADDON_TARGET_PART_UNAVAILABLE",
   "IDEMPOTENCY_KEY_CONFLICT",
   "PROVIDER_OUTCOME_UNKNOWN",
   "PAYMENT_GATEWAY_NOT_ACTIVE",
@@ -72,6 +74,23 @@ const ANSWERS: Readonly<Record<AddOnPurchaseRefusalCode, AddOnPurchaseFailureAns
   // carries the prices the methods are filtered by, and those are the stale ones.
   ADDON_NO_PRICE_FOR_GATEWAY: { messageKey: "addons.refusal.changed", step: "addon", reread: ["eligibility"] },
   ADDON_REVISION_CONFLICT: { messageKey: "addons.refusal.changed", step: "addon", reread: ["eligibility"] },
+  // A subscription of two parts, and the purchase named neither. The
+  // confirmation asks before the payment, so the add-on the wizard holds was
+  // read before there were two parts to choose from and has no choice to
+  // offer: back to the list read again, where the add-on picked anew carries
+  // the parts and the confirmation asks.
+  ADDON_TARGET_PART_REQUIRED: {
+    messageKey: "addons.refusal.targetPartRequired",
+    step: "addon",
+    reread: ["eligibility"],
+  },
+  // The part chosen can no longer take the add-on (its limit was lifted, the
+  // plan changed): the list read again says which parts can.
+  ADDON_TARGET_PART_UNAVAILABLE: {
+    messageKey: "addons.refusal.targetPartUnavailable",
+    step: "addon",
+    reread: ["eligibility"],
+  },
   // The confirmation mints a fresh key on the next «Перейти к оплате».
   IDEMPOTENCY_KEY_CONFLICT: { messageKey: "addons.refusal.attemptOutdated", step: "review", reread: [] },
   PROVIDER_OUTCOME_UNKNOWN: { messageKey: "addons.refusal.providerNoAnswer", step: "review", reread: [] },
@@ -110,8 +129,47 @@ export function readAddOnPurchaseRefusal(error: unknown): AddOnPurchaseRefusalCo
   return isRefusalCode(code) ? code : null;
 }
 
-/** What the page says about a failed purchase, and where the wizard goes. */
-export function answerAddOnPurchaseFailure(error: unknown): AddOnPurchaseFailureAnswer {
+/**
+ * The two refusals about a part of a subscription of two parts, worded for a
+ * traffic RESET: «в какой части обнулить трафик», where the table above says
+ * «к какой части добавить трафик» for a top-up. Same step, same re-read.
+ */
+const RESET_PART_MESSAGE_KEYS: Readonly<Partial<Record<AddOnPurchaseRefusalCode, string>>> = {
+  ADDON_TARGET_PART_REQUIRED: "addons.refusal.resetPartRequired",
+  ADDON_TARGET_PART_UNAVAILABLE: "addons.refusal.resetPartUnavailable",
+};
+
+/**
+ * What the page says about a failed purchase, and where the wizard goes.
+ *
+ * `addOn` is the add-on that was being bought; it only chooses between the two
+ * wordings of a refusal about the part, and may be left out.
+ */
+export function answerAddOnPurchaseFailure(
+  error: unknown,
+  addOn?: { readonly type: string } | null,
+): AddOnPurchaseFailureAnswer {
   const code = readAddOnPurchaseRefusal(error);
-  return code === null ? GENERIC_ADD_ON_PURCHASE_FAILURE : ANSWERS[code];
+  if (code === null) return GENERIC_ADD_ON_PURCHASE_FAILURE;
+  const answer = ANSWERS[code];
+  const resetWording = addOn?.type === "RESET_TRAFFIC" ? RESET_PART_MESSAGE_KEYS[code] : undefined;
+  return resetWording === undefined ? answer : { ...answer, messageKey: resetWording };
+}
+
+/**
+ * Why a FREE traffic reset was refused for the part it named, as an i18n key —
+ * or `null` for every other outcome, which keeps «Не удалось обнулить трафик».
+ *
+ * A free reset is not a checkout, so it has no wizard step to return to and
+ * only these two refusals to word. The panel may say them either way its reset
+ * route answers: as the refused request's `code` (what the cabinet forwards,
+ * `readAddOnTargetPartRefusal` on the server), or as the `reason` of an
+ * ordinary `{ ok: false }` — so both are read, by the exact code.
+ */
+export function readFreeResetPartRefusal(outcome: unknown): string | null {
+  if (typeof outcome !== "object" || outcome === null) return null;
+  const answer = outcome as { readonly ok?: unknown; readonly reason?: unknown };
+  const code =
+    answer.ok === false && isRefusalCode(answer.reason) ? answer.reason : readAddOnPurchaseRefusal(outcome);
+  return code === null ? null : (RESET_PART_MESSAGE_KEYS[code] ?? null);
 }
