@@ -103,3 +103,113 @@ describe('the merged subscription link on the cabinet', () => {
     expect((await call(unknown, `/sub/m/${TOKEN}`)).status).toBe(404);
   });
 });
+
+describe('the headers of the merged subscription on the cabinet', () => {
+  const answers = (answer: unknown): MergedSubscriptionReader => ({
+    readMergedSubscription: async () => answer as never,
+  });
+
+  // The types Remnawave gives each format (remnawave/backend `config-types.ts`),
+  // as the panel relays them, and a second-part name in each body.
+  it.each([
+    ['a list of links', 'text/plain; charset=utf-8', 'dmxlc3M6Ly91QGg6NDQzI05M'],
+    ['a list typed without a charset', 'text/plain', 'dmxlc3M6Ly91QGg6NDQzI05M'],
+    ['a Clash config', 'text/yaml; charset=utf-8', 'proxies:\n  - name: Обход · Москва\n    type: trojan\n'],
+    ['a sing-box config', 'application/json; charset=utf-8', '{"outbounds":[{"tag":"Обход · Москва","type":"trojan"}]}'],
+    ['an Xray JSON subscription', 'application/json; charset=utf-8', '[{"remarks":"Обход · Москва","outbounds":[]}]'],
+  ])('serves %s under the type the panel gave it, byte for byte', async (_format, type, body) => {
+    const answer = await call(answers({ body, headers: { 'Content-Type': type } }), `/sub/m/${TOKEN}`);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('content-type')).toBe(type.includes('charset') ? type : `${type}; charset=utf-8`);
+    expect(answer.body).toBe(body);
+    expect(answer.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sets the headers an app reads a subscription by, and no other the panel might send', async () => {
+    const read = {
+      'content-disposition': 'attachment; filename=user',
+      'subscription-userinfo': 'upload=0; download=1; total=2; expire=0',
+      'profile-title': 'base64:VW5saW1pdGVk',
+      'profile-update-interval': '12',
+      'profile-web-page-url': 'https://cabinet.example.com',
+      'support-url': 'https://t.me/support',
+      announce: 'base64:0J/RgNC40LLQtdGC',
+      routing: 'happ://routing/add/eyJOYW1lIjoiUlUifQ',
+      'x-hwid-active': 'true',
+      'x-hwid-not-supported': 'true',
+      'x-hwid-max-devices-reached': 'true',
+      'x-hwid-limit': 'true',
+    };
+    const answer = await call(
+      answers({
+        body: 'bWVyZ2Vk',
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          ...read,
+          // The framing of somebody else's answer, and what must never be set
+          // from outside on the origin the cabinet's own session lives on.
+          'content-length': '3',
+          'content-encoding': 'gzip',
+          'transfer-encoding': 'chunked',
+          'set-cookie': 'reiwa.sid=planted; Path=/',
+          location: 'https://elsewhere.example.com/',
+          'access-control-allow-origin': '*',
+          'content-security-policy': "default-src *",
+          etag: 'W/"planted"',
+          'x-subscription-extra': 'anything',
+        },
+      }),
+      `/sub/m/${TOKEN}`,
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe('bWVyZ2Vk');
+    for (const [name, value] of Object.entries(read)) expect(answer.headers.get(name), name).toBe(value);
+    expect(answer.headers.get('content-length')).toBe('8');
+    for (const name of ['content-encoding', 'transfer-encoding', 'location', 'access-control-allow-origin', 'content-security-policy', 'x-subscription-extra']) {
+      expect(answer.headers.get(name), name).toBeNull();
+    }
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(answer.headers.get('etag')).not.toBe('W/"planted"');
+  });
+
+  it('never serves the body as a page: no type, or a type no subscription has, goes out as plain text', async () => {
+    const page = '<!doctype html><html><body><script>document.title = 1</script></body></html>';
+    for (const headers of [{}, { 'content-type': 'text/html; charset=utf-8' }, { 'content-type': 'application/xhtml+xml' }, { 'content-type': 'image/svg+xml' }, { 'content-type': 42 }]) {
+      const answer = await call(answers({ body: page, headers }), `/sub/m/${TOKEN}`);
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get('content-type'), JSON.stringify(headers)).toBe('text/plain; charset=utf-8');
+      expect(answer.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(answer.body).toBe(page);
+    }
+  });
+
+  it('leaves out a header whose value cannot be sent, instead of failing the link over it', async () => {
+    const answer = await call(
+      answers({
+        body: 'bWVyZ2Vk',
+        headers: {
+          'content-type': 'text/plain',
+          'profile-title': 'Безлимит',
+          announce: 'line\r\nset-cookie: reiwa.sid=planted',
+          'support-url': null,
+          routing: 42,
+          'subscription-userinfo': 'upload=0; download=1; total=2; expire=0',
+        },
+      }),
+      `/sub/m/${TOKEN}`,
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe('bWVyZ2Vk');
+    expect(answer.headers.get('subscription-userinfo')).toBe('upload=0; download=1; total=2; expire=0');
+    for (const name of ['profile-title', 'announce', 'support-url', 'routing']) expect(answer.headers.get(name), name).toBeNull();
+    expect(answer.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('is a 502 when the panel answers something that is not a subscription', async () => {
+    for (const answer of [null, {}, { headers: {} }, { body: { servers: [] }, headers: {} }, { body: 'bWVyZ2Vk', headers: 'none' }]) {
+      const response = await call(answers(answer), `/sub/m/${TOKEN}`);
+      expect(response.status, JSON.stringify(answer)).toBe(502);
+      expect(response.body).toBe('');
+    }
+  });
+});
