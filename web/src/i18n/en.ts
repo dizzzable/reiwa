@@ -1308,6 +1308,17 @@ export const en: RuDict = {
     },
     pageOf: '{{current}} of {{total}}',
   },
+  /** A subscription of two parts: each has its own servers and its own traffic (`subscription-part-rows.tsx`). */
+  subscriptionParts: {
+    /** A part's caption when the operator set none. */
+    primary: 'Part 1',
+    secondary: 'Part 2',
+    /** A part with no cap: «∞ 35.2 GB» is seen, the words are what a screen reader says. */
+    unlimited: 'unlimited',
+    unlimitedUsed: 'unlimited, {{value}} used',
+    /** The part's traffic is spent: its servers are off, the other part still works. Short — the card's row is narrow. */
+    spent: 'out of traffic',
+  },
   connect: {
     pageTitle: 'Connect',
     subtitle: 'Choose an app',

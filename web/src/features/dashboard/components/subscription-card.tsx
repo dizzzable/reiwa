@@ -10,7 +10,8 @@
  *   - Plan name + connectivity icon (top-left)
  *   - Status pill (top-right)
  *   - Profile id / remnawave id (centre, monospace — like a card number)
- *   - Traffic progress bar
+ *   - Traffic progress bar — or, for a subscription of two parts, one thin row
+ *     per part (`SubscriptionPartRows`)
  *   - Expiry (bottom-left) + first device (bottom-right)
  */
 
@@ -18,10 +19,12 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Infinity as InfinityIcon, Wifi, WifiOff } from "lucide-react";
 
+import { SubscriptionPartRows } from "@/components/subscription/subscription-part-rows";
 import { CustomIconView } from "@/components/ui/custom-icon-view";
 import { EmojiText } from "@/components/ui/emoji-text";
 import { useBranding } from "@/lib/branding-provider";
 import { useOperatorTimeZone } from "@/lib/operator-time-zone";
+import { readSubscriptionParts } from "@/lib/subscription-parts";
 import { cn, formatDate } from "@/lib/utils";
 import type { Subscription } from "@/types/api";
 
@@ -114,6 +117,11 @@ export function SubscriptionCardContent({
     : sub.status === "EXPIRED"
       ? t("card.expiredStatus")
       : t("card.pendingStatus");
+
+  // A subscription of two parts counts traffic twice, once per part, and gets
+  // two rows in the single line's place. `null` for every other subscription,
+  // whose card is drawn below exactly as it was before parts existed.
+  const parts = readSubscriptionParts(sub);
 
   // Traffic progress (0–1). When unlimited, show full bar.
   const trafficUsedGb = sub.trafficUsed ?? null;
@@ -221,7 +229,11 @@ export function SubscriptionCardContent({
 
       {/* Bottom row: traffic + expiry + first device */}
       <div className="relative space-y-2.5">
-        {trafficProgress !== null ? (
+        {parts !== null ? (
+          // Two rows, 48px together: the card keeps its height, and at its
+          // narrowest (190px, 16px padding) the face still has room to spare.
+          <SubscriptionPartRows parts={parts} surface="card" />
+        ) : trafficProgress !== null ? (
           <div className="space-y-1">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgb(var(--card-foreground-rgb)/0.24)] backdrop-blur-sm">
               <div

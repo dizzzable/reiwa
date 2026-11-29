@@ -162,7 +162,8 @@ export interface Subscription {
    * the primary first — and ABSENT for an ordinary subscription, which every
    * screen must keep drawing exactly as before. Each part has its own servers
    * and its own traffic; `trafficLimit` / `trafficUsed` above stay the panel's
-   * figures for the subscription as it always sent them.
+   * figures for the subscription as it always sent them. Read it through
+   * `readSubscriptionParts` (`lib/subscription-parts.ts`), never directly.
    */
   parts?: SubscriptionPart[];
   plan: {
