@@ -42,6 +42,7 @@ import { Infinity as InfinityIcon } from "lucide-react";
 
 import {
   formatGigabytes,
+  partFallbackLabelKey,
   type SubscriptionPartTone,
   type SubscriptionPartsView,
   type SubscriptionPartView,
@@ -134,10 +135,7 @@ function PartRow({ part, style }: { readonly part: SubscriptionPartView; readonl
   const gb = t("common.gb");
   // The caption is the operator's. A part that came without one still has to be
   // told from the other, so it is numbered.
-  const label =
-    part.label.length > 0
-      ? part.label
-      : t(part.key === "primary" ? "subscriptionParts.primary" : "subscriptionParts.secondary");
+  const label = part.label.length > 0 ? part.label : t(partFallbackLabelKey(part.key));
   const spent = part.tone === "spent";
   // `null` usage is "not known", and stays an em dash: a zero would be a claim.
   const used = part.used === null ? null : formatGigabytes(part.used, locale);

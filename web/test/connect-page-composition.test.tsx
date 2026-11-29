@@ -1046,3 +1046,53 @@ describe("the chosen app keeps its logo", () => {
     expect(order.indexOf("tint")).toBeLessThan(order.indexOf("label"));
   });
 });
+
+describe("a subscription of two parts", () => {
+  /**
+   * Its traffic is two counters — each part has its own servers and its own
+   * allowance — and one line of figures cannot hold both. The «Трафик» tile
+   * carries a row per part, the same rows as the card this screen was opened
+   * from, and takes the block's full width so a caption is not cut to four
+   * letters on a phone. Every other subscription keeps its one line.
+   */
+  const PARTS = [
+    { key: "primary", label: "Обычные", trafficLimit: null, trafficUsed: 35, limited: false, shownInApp: true },
+    { key: "secondary", label: "🛡 Обход", trafficLimit: 100, trafficUsed: 100, limited: true, shownInApp: false },
+  ];
+
+  it("shows a traffic row for each part in place of the single figure", () => {
+    subscriptionsPayload = { subscriptions: [{ ...SUBSCRIPTION, parts: PARTS }] };
+    const facts = render().querySelector<HTMLElement>("[data-testid='connect-facts']");
+    const rows = [...(facts?.querySelectorAll<HTMLElement>("[data-traffic-part]") ?? [])];
+
+    expect(rows.map((row) => row.dataset["trafficPart"])).toEqual(["primary", "secondary"]);
+    expect(rows[0]?.textContent).toContain("Обычные");
+    expect(rows[0]?.hasAttribute("data-traffic-part-unlimited")).toBe(true);
+    expect(rows[1]?.textContent).toContain("🛡 Обход");
+    expect(rows[1]?.textContent).toContain("100 / 100 common.gb");
+    // The spent part says so, and the other is untouched by it.
+    expect(rows[1]?.dataset["trafficPartTone"]).toBe("spent");
+    expect(rows[1]?.textContent).toContain("subscriptionParts.spent");
+    expect(rows[0]?.dataset["trafficPartTone"]).toBe("calm");
+    // The subscription's own single figure is not printed beside them.
+    expect(facts?.textContent).not.toContain("351 / ∞");
+  });
+
+  it("gives the rows the block's full width, and leaves no empty cell beside them", () => {
+    subscriptionsPayload = { subscriptions: [{ ...SUBSCRIPTION, parts: PARTS }] };
+    const facts = render().querySelector<HTMLElement>("[data-testid='connect-facts']");
+    const tiles = [...(facts?.children ?? [])];
+
+    // name (both columns) / status · expires / traffic (both columns).
+    expect(tiles.map((tile) => tile.className.includes("col-span-2"))).toEqual([true, false, false, true]);
+    expect(tiles[3]?.querySelector("[data-traffic-parts]")).not.toBeNull();
+  });
+
+  it("control: a subscription without parts keeps the 2×2 block and its one line", () => {
+    const facts = render().querySelector<HTMLElement>("[data-testid='connect-facts']");
+
+    expect(facts?.querySelector("[data-traffic-part]")).toBeNull();
+    expect([...(facts?.children ?? [])].some((tile) => tile.className.includes("col-span-2"))).toBe(false);
+    expect(facts?.textContent).toContain("351 / ∞ common.gb");
+  });
+});

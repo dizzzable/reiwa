@@ -111,6 +111,17 @@ function readPart(raw: unknown): SubscriptionPartView | null {
 }
 
 /**
+ * The dictionary key that names a part the operator gave no caption: «Часть 1»,
+ * «Часть 2». Two parts with nothing to tell them apart would be two bars and no
+ * way to know which servers each one is.
+ */
+export function partFallbackLabelKey(
+  key: SubscriptionPartKey,
+): "subscriptionParts.primary" | "subscriptionParts.secondary" {
+  return key === "primary" ? "subscriptionParts.primary" : "subscriptionParts.secondary";
+}
+
+/**
  * Gigabytes as a customer reads them: «35,2», «0,04», «100».
  *
  * Two decimals under ten, where a tenth of a gigabyte is most of what a light
