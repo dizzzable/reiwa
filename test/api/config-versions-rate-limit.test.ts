@@ -3,7 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { apiLimiter } from '../../src/api/middleware/rate-limit.js';
+import { createApiLimiter } from '../../src/api/middleware/rate-limit.js';
 
 /**
  * `GET /api/v1/config-versions` is not counted against the 120-a-minute
@@ -17,7 +17,7 @@ import { apiLimiter } from '../../src/api/middleware/rate-limit.js';
 
 async function withApp(run: (base: string) => Promise<void>): Promise<void> {
   const app = express();
-  app.use('/api', apiLimiter);
+  app.use('/api', createApiLimiter(120));
   app.get('/api/v1/config-versions', (_req, res) => {
     res.json({ versions: {} });
   });
