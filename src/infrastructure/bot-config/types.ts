@@ -258,6 +258,24 @@ export interface TgBoldEntity {
 export type TgEntity = TgCustomEmojiEntity | TgBoldEntity
 
 // ── API response types ────────────────────────────────────────────────────────
+/**
+ * One of the two parts of a subscription issued from a plan of two parts: one
+ * subscription, two Remnawave profiles, each with its own traffic.
+ */
+export interface SubscriptionPart {
+  key: 'primary' | 'secondary'
+  /** The operator's caption from the plan («Обычные», «Обход»), at most 24 characters. */
+  label: string
+  /** GB; null = unlimited. */
+  trafficLimit: number | null
+  /** Traffic consumed so far (GB); null when the panel usage is unavailable. */
+  trafficUsed: number | null
+  /** This part's traffic is spent. */
+  limited: boolean
+  /** The part a VPN app shows as the subscription's usage. The bot shows both. */
+  shownInApp: boolean
+}
+
 export interface Subscription {
   id: number
   status: 'ACTIVE' | 'DISABLED' | 'LIMITED' | 'EXPIRED' | 'DELETED'
@@ -265,6 +283,12 @@ export interface Subscription {
   trafficLimit: number | null
   /** Traffic consumed so far (GB); null when the panel usage is unavailable. */
   trafficUsed?: number | null
+  /**
+   * The two parts (primary first) of a subscription issued from a plan of two
+   * parts. Absent for an ordinary subscription, and on a panel older than the
+   * field: the mini-profile then shows the single traffic line above.
+   */
+  parts?: SubscriptionPart[]
   deviceLimit: number | null
   /** Legacy alias for the expiry timestamp. */
   expireAt?: string

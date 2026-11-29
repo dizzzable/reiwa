@@ -18,6 +18,7 @@ export type {
   MenuTextEmojiIds,
   Plan,
   Subscription,
+  SubscriptionPart,
   TgBoldEntity,
   TgCustomEmojiEntity,
   TgEntity,

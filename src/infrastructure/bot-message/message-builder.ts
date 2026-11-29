@@ -10,6 +10,7 @@
 import type {
   BotEmojiMap,
   Subscription,
+  SubscriptionPart,
   TgCustomEmojiEntity,
 } from "../bot-config/types.js";
 import {
@@ -71,6 +72,25 @@ function formatGb(gb: number): string {
 }
 
 /**
+ * How far a traffic limit is used: the amount, its share of the limit and the
+ * bar drawn from that share. One place, so the line of an ordinary
+ * subscription and the line of each part of a plan of two parts count alike.
+ */
+function trafficUsage(
+  limit: number,
+  usedGb: number | null | undefined,
+): { used: number; pct: number; bar: string } {
+  const used = Math.max(0, usedGb ?? 0);
+  const ratio = limit > 0 ? used / limit : 0;
+  const pct = Math.min(100, Math.max(0, ratio * 100));
+  const filled = Math.min(
+    TRAFFIC_BAR_SEGMENTS,
+    Math.max(0, Math.round((pct / 100) * TRAFFIC_BAR_SEGMENTS)),
+  );
+  return { used, pct, bar: "█".repeat(filled) + "░".repeat(TRAFFIC_BAR_SEGMENTS - filled) };
+}
+
+/**
  * `lineWithEmoji` for a line of operator copy: its `{{KEY}}` slots resolved
  * too, each with its entity.
  *
@@ -120,14 +140,7 @@ function buildTrafficLine(
     );
   }
 
-  const used = Math.max(0, sub.trafficUsed ?? 0);
-  const ratio = limit > 0 ? used / limit : 0;
-  const pct = Math.min(100, Math.max(0, ratio * 100));
-  const filled = Math.min(
-    TRAFFIC_BAR_SEGMENTS,
-    Math.max(0, Math.round((pct / 100) * TRAFFIC_BAR_SEGMENTS)),
-  );
-  const bar = "█".repeat(filled) + "░".repeat(TRAFFIC_BAR_SEGMENTS - filled);
+  const { used, pct, bar } = trafficUsage(limit, sub.trafficUsed);
 
   const activityKey =
     pct >= 100 || sub.status === "LIMITED"
@@ -141,6 +154,98 @@ function buildTrafficLine(
   return copyLine("SUB_TRAFFIC", text, botEmojis);
 }
 
+/**
+ * One part of a subscription issued from a plan of two parts, or `null`.
+ *
+ * `getAll` reaches the bot as the panel sent it, unchecked, and this is the
+ * only place that reads `parts`: an entry that is not an object with this key
+ * and a caption is no part, so the subscription keeps its single line rather
+ * than `/start` failing on it.
+ */
+function partOf(sub: Subscription, key: SubscriptionPart["key"]): SubscriptionPart | null {
+  const parts: readonly unknown[] = Array.isArray(sub.parts) ? sub.parts : [];
+  for (const part of parts) {
+    if (typeof part !== "object" || part === null) continue;
+    const candidate = part as Partial<SubscriptionPart>;
+    if (candidate.key === key && typeof candidate.label === "string") return part as SubscriptionPart;
+  }
+  return null;
+}
+
+/**
+ * The traffic line of one part of a plan of two parts:
+ *   "📈 Обычные — 🟢 Безлимит"
+ *   "🛡 Обход — 🟠 ███████████░░░ 82% (41.00 / 50.00 GB)"
+ * The same line as an ordinary subscription's, with the plan's caption for
+ * the part where «Трафик» stands, and the dot counted from this part alone:
+ * 🔴 once the panel calls the part spent or its limit is reached, 🟠 from 80%.
+ *
+ * The icon (`iconKey`) and the dot are both premium-capable: each is the
+ * operator's custom emoji when its key has one, the unicode glyph otherwise.
+ */
+function buildPartTrafficLine(
+  iconKey: string,
+  part: SubscriptionPart,
+  botEmojis: BotEmojiMap | null | undefined,
+  translator: TranslatorPort,
+  lang: SupportedLocale,
+): { text: string; entities: TgCustomEmojiEntity[] } {
+  // The caption is the operator's own words from the plan, not a «Тексты
+  // бота» key with an emoji picker: it is printed as typed — a `{{…}}` in it
+  // is text, not a slot — and kept to the one line the mini-profile gives it.
+  // A blank one falls back to «Трафик», so the line never opens with a dash.
+  const caption = part.label.replace(/\s+/g, " ").trim();
+  const head =
+    caption.length > 0
+      ? lineWithEmoji(iconKey, caption, botEmojis)
+      : copyLine(iconKey, translator.t("profile.traffic", lang), botEmojis);
+
+  // The dot goes in as a `{{KEY}}` slot, which is what gives it its entity;
+  // `profile.unlimited` is operator copy and may hold slots of its own. Both
+  // start where the head ends, counted in UTF-16 units like every offset here.
+  const finish = (
+    dotKey: string,
+    amount: string,
+  ): { text: string; entities: TgCustomEmojiEntity[] } => {
+    const tail = resolvePlaceholders(` — {{${dotKey}}} ${amount}`, botEmojis, head.text.length);
+    return { text: head.text + tail.text, entities: [...head.entities, ...tail.entities] };
+  };
+
+  const spent = part.limited === true;
+  const limit = part.trafficLimit;
+
+  // Unlimited part — no meaningful bar, just mark it unlimited.
+  if (limit == null) {
+    return finish(spent ? "TRAFFIC_FULL" : "TRAFFIC_OK", translator.t("profile.unlimited", lang));
+  }
+
+  const { used, pct, bar } = trafficUsage(limit, part.trafficUsed);
+  const dotKey = spent || pct >= 100 ? "TRAFFIC_FULL" : pct >= 80 ? "TRAFFIC_WARN" : "TRAFFIC_OK";
+  return finish(dotKey, `${bar} ${Math.round(pct)}% (${formatGb(used)} / ${formatGb(limit)} GB)`);
+}
+
+/**
+ * The traffic of one subscription: a line per part for a plan of two parts —
+ * the first under SUB_TRAFFIC, the second under its own SUB_TRAFFIC_2 — and
+ * the single line for any other.
+ */
+function buildTrafficLines(
+  sub: Subscription,
+  botEmojis: BotEmojiMap | null | undefined,
+  translator: TranslatorPort,
+  lang: SupportedLocale,
+): Array<{ text: string; entities: TgCustomEmojiEntity[] }> {
+  const primary = partOf(sub, "primary");
+  const secondary = partOf(sub, "secondary");
+  if (primary === null || secondary === null) {
+    return [buildTrafficLine(sub, botEmojis, translator, lang)];
+  }
+  return [
+    buildPartTrafficLine("SUB_TRAFFIC", primary, botEmojis, translator, lang),
+    buildPartTrafficLine("SUB_TRAFFIC_2", secondary, botEmojis, translator, lang),
+  ];
+}
+
 // ── buildProfileSummary ───────────────────────────────────────────────────────
 
 /**
@@ -152,7 +257,13 @@ function buildTrafficLine(
  *   📈 Трафик — 🟢 ░░░░░░░░░░░░░░ 0% (0.00 / 10.00 GB)
  *   📅 До: 31.12.2026
  *
- * The four leading icons render as Telegram Premium custom emoji when the
+ * A subscription issued from a plan of two parts has two traffic lines in
+ * place of the one, a line per part under the plan's captions:
+ *
+ *   📈 Обычные — 🟢 Безлимит
+ *   🛡 Обход — 🟠 ███████████░░░ 82% (41.00 / 50.00 GB)
+ *
+ * The leading icons render as Telegram Premium custom emoji when the
  * bot owner has Premium (baked-in ids, operator-overridable), degrading to
  * unicode otherwise. Falls back to the welcome text alone when the user has
  * no subscriptions. Every label is operator-editable through the admin
@@ -197,7 +308,7 @@ export function buildProfileSummary(params: ProfileSummaryParams): {
         : translator.t("profile.devices_unlimited", lang);
     lines.push(copyLine("SUB_DEVICES", devicesText, botEmojis));
 
-    lines.push(buildTrafficLine(sub, botEmojis, translator, lang));
+    lines.push(...buildTrafficLines(sub, botEmojis, translator, lang));
 
     const until = formatDate(sub.expiresAt ?? sub.expireAt, translator, lang);
     lines.push(
