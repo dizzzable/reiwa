@@ -16,7 +16,6 @@ import {
   joinLines,
   lineWithEmoji,
   resolvePlaceholders,
-  resolveUnicode,
   applyCustomEmojiTokens,
   stripCustomEmojiEntities,
 } from "../bot-config/emoji-utils.js";
@@ -98,8 +97,9 @@ function copyLine(
 /**
  * Build the per-subscription traffic line:
  *   "📈 Трафик — 🟢 ░░░░░░░░░░░░░░ 0% (0.00 / 10.00 GB)"
- * The leading 📈 is a (premium-capable) entity; the activity dot (🟢/🟠/🔴)
- * is plain unicode reflecting how close usage is to the plan limit.
+ * The leading 📈 and the activity dot (🟢/🟠/🔴, how close usage is to the
+ * plan limit) are both premium-capable: each is the operator's custom emoji
+ * when one is set for its key, the unicode glyph otherwise.
  */
 function buildTrafficLine(
   sub: Subscription,
@@ -112,10 +112,9 @@ function buildTrafficLine(
 
   // Unlimited plan — no meaningful bar, just mark it unlimited.
   if (limit == null) {
-    const okDot = resolveUnicode("TRAFFIC_OK", botEmojis);
     return copyLine(
       "SUB_TRAFFIC",
-      `${label} — ${okDot} ${translator.t("profile.unlimited", lang)}`,
+      `${label} — {{TRAFFIC_OK}} ${translator.t("profile.unlimited", lang)}`,
       botEmojis,
     );
   }
@@ -135,9 +134,7 @@ function buildTrafficLine(
       : pct >= 80
         ? "TRAFFIC_WARN"
         : "TRAFFIC_OK";
-  const dot = resolveUnicode(activityKey, botEmojis);
-
-  const text = `${label} — ${dot} ${bar} ${Math.round(pct)}% (${formatGb(used)} / ${formatGb(limit)} GB)`;
+  const text = `${label} — {{${activityKey}}} ${bar} ${Math.round(pct)}% (${formatGb(used)} / ${formatGb(limit)} GB)`;
   return copyLine("SUB_TRAFFIC", text, botEmojis);
 }
 
