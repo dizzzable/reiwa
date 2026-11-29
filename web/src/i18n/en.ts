@@ -1710,6 +1710,22 @@ export const en: RuDict = {
       resetPartUnavailable:
         'Traffic cannot be reset for this part of the subscription. The list has been refreshed — choose the add-on again.',
     },
+    // A subscription of two parts (a plan with a second part): each part has
+    // its own traffic, and traffic is topped up or reset for one of them. The
+    // operator names the parts; `part.*` is for when the panel sent no names.
+    // Two parts the add-on fits: the customer chooses on the confirmation
+    // (`targetPart.choose…`); one: the page says where it goes («→ Bypass»).
+    part: {
+      primary: 'Main part',
+      secondary: 'Second part',
+    },
+    targetPart: {
+      label: 'Part of the subscription',
+      to: '→ {{part}}',
+      chooseTraffic: 'Which part of the subscription should the traffic be added to?',
+      chooseReset: 'Which part of the subscription should traffic be reset for?',
+      chooseHint: 'Choose a part of the subscription to continue',
+    },
     free: 'Free',
     freeApplied: 'Add-on activated',
     validUntil: 'Valid until {{date}}',

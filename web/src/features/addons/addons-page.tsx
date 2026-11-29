@@ -8,7 +8,7 @@
  *   3. Pick a payment gateway (skipped for free add-ons — applied instantly).
  *   4. Checkout → provider redirect, or instant success for free add-ons.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 import { Gauge, Plus, RotateCcw, Smartphone } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   getEnabledGateways,
   getSubscriptionAddOns,
   purchaseAddOn,
+  type AddOnTargetPart,
   type EligibleAddOn,
 } from "@/lib/api-client";
 import { StadiumButton } from "@/components/ui/stadium-button";
@@ -29,7 +30,7 @@ import { GatewayIcon } from "@/components/ui/gateway-icon";
 import { gatewayCaption, gatewayLabel } from "@/lib/gateway-display";
 import { SubscriptionSelectCard } from "@/components/subscription/subscription-select-card";
 import { StepTransition } from "@/components/ui/step-transition";
-import { startCheckoutRedirect } from "@/lib/utils";
+import { cn, startCheckoutRedirect } from "@/lib/utils";
 import { savePendingCheckout } from "@/lib/pending-checkout";
 import { BackButton } from "@/components/ui/back-button";
 import { useBranding } from "@/lib/branding-provider";
@@ -46,7 +47,17 @@ import {
   resolveAddOnPickPath,
 } from "@/features/addons/reset-traffic-policy";
 import { describeAddOnEnd, describeResetSoon } from "@/features/addons/add-on-end";
-import { answerAddOnPurchaseFailure, type AddOnPurchaseReread } from "@/features/addons/purchase-refusal";
+import {
+  answerAddOnPurchaseFailure,
+  readFreeResetPartRefusal,
+  type AddOnPurchaseReread,
+} from "@/features/addons/purchase-refusal";
+import {
+  decideTargetPart,
+  isTargetPartSettled,
+  targetPartLabel,
+  targetPartToSend,
+} from "@/features/addons/target-part";
 import { PLATFORM_POLICY_QUERY_KEY } from "@/lib/platform-policy-query-key";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -231,6 +242,9 @@ function SelectAddOn() {
   const { selectedSubscriptionId, selectAddOn, selectGateway, setStep } = useAddOnStore();
   // The free reset the user is being asked to confirm — `null` = no dialog.
   const [resetTarget, setResetTarget] = useState<EligibleAddOn | null>(null);
+  // On a subscription of two parts, the part whose traffic that reset zeroes:
+  // chosen in the dialog, and forgotten each time the dialog opens.
+  const [resetPart, setResetPart] = useState<AddOnTargetPart | null>(null);
 
   // v2 authoritative eligibility: the backend computes what's offerable against
   // THIS subscription's active-term baseline (finite-limit gating + plan
@@ -264,10 +278,17 @@ function SelectAddOn() {
    * answer — a second tab, or a reset taken on another device — and is shown as
    * a plain message. Either way the eligibility query is invalidated so the card
    * stops claiming a free use the user no longer has.
+   *
+   * On a subscription of two parts the reset names the part; on every other
+   * one the call is exactly what it was. A refusal about the part — a list
+   * read before the subscription had two, a part that can no longer be reset —
+   * is said in its own words rather than as «Не удалось обнулить трафик».
    */
   const freeReset = useMutation({
-    mutationFn: (addOn: EligibleAddOn) =>
-      claimFreeTrafficReset(selectedSubscriptionId ?? "", addOn.id),
+    mutationFn: ({ addOn, targetPart }: { addOn: EligibleAddOn; targetPart: AddOnTargetPart | undefined }) =>
+      targetPart === undefined
+        ? claimFreeTrafficReset(selectedSubscriptionId ?? "", addOn.id)
+        : claimFreeTrafficReset(selectedSubscriptionId ?? "", addOn.id, targetPart),
     onSettled: () => {
       void queryClient.invalidateQueries({
         queryKey: ["add-ons-eligibility", selectedSubscriptionId],
@@ -278,9 +299,9 @@ function SelectAddOn() {
     },
     onSuccess: (result) => {
       if (result.ok) toast.success(t("addons.resetTrafficDone"));
-      else toast.error(t("addons.resetTrafficFailed"));
+      else toast.error(t(readFreeResetPartRefusal(result) ?? "addons.resetTrafficFailed"));
     },
-    onError: () => toast.error(t("addons.resetTrafficFailed")),
+    onError: (error) => toast.error(t(readFreeResetPartRefusal(error) ?? "addons.resetTrafficFailed")),
   });
 
   const onPick = (addOn: EligibleAddOn) => {
@@ -288,6 +309,7 @@ function SelectAddOn() {
     // checkout to review, so the confirmation IS the whole flow. A paid one
     // falls through and is bought like any other add-on.
     if (resolveAddOnPickPath(addOn) === "FREE_RESET") {
+      setResetPart(null);
       setResetTarget(addOn);
       return;
     }
@@ -361,6 +383,14 @@ function SelectAddOn() {
           const custom = customId ? customIcons.find((c) => c.id === customId) : undefined;
           const BuiltIn = resolveBuiltInIcon(addOn.icon);
           const endLabel = describeAddOnEnd(addOn, t, endContext);
+          // An add-on that can go to one part only says which, right on the
+          // card («+50 ГБ трафика → Обход»). With two there is nothing to say
+          // yet: the customer chooses on the confirmation.
+          const partDecision = decideTargetPart(addOn, null);
+          const goesTo =
+            partDecision.kind === "implicit"
+              ? t("addons.targetPart.to", { part: targetPartLabel(eligibility?.parts, partDecision.part, t) })
+              : null;
           const TypeFallback =
             addOn.type === "EXTRA_TRAFFIC"
               ? Gauge
@@ -396,6 +426,7 @@ function SelectAddOn() {
                           })
                         : t("addons.resetTraffic")
                       : t("addons.extraDevices", { count: addOn.value })}
+                  {goesTo !== null && <span data-testid="addon-target-part"> {goesTo}</span>}
                 </p>
                 {addOn.type === "RESET_TRAFFIC" && (
                   /* Said on the CARD, not only in a confirmation the customer
@@ -438,11 +469,19 @@ function SelectAddOn() {
       </div>
       <ResetTrafficConfirmDialog
         addOn={resetTarget}
+        parts={eligibility?.parts}
+        chosenPart={resetPart}
+        onChoosePart={setResetPart}
         onOpenChange={(open) => {
           if (!open && !freeReset.isPending) setResetTarget(null);
         }}
         onConfirm={() => {
-          if (resetTarget) freeReset.mutate(resetTarget);
+          if (!resetTarget) return;
+          // Never without the part where there are two: the button is disabled
+          // until it is chosen, and this is the same rule for any other way in.
+          const decision = decideTargetPart(resetTarget, resetPart);
+          if (!isTargetPartSettled(decision)) return;
+          freeReset.mutate({ addOn: resetTarget, targetPart: targetPartToSend(decision) });
         }}
         isPending={freeReset.isPending}
       />
@@ -458,15 +497,25 @@ function SelectAddOn() {
  * it states plainly what changes (consumed traffic → zero), what does NOT
  * change (the plan's limit, and any extra gigabytes already bought, which keep
  * running to their own expiry), and how many free resets are left afterwards.
+ *
+ * On a subscription of two parts it also settles WHICH part is reset, since
+ * this dialog is the whole flow: with two parts that have a limit the customer
+ * chooses here and cannot confirm before they have; with one the dialog says
+ * which it is.
  */
 function ResetTrafficConfirmDialog(props: {
   readonly addOn: EligibleAddOn | null;
+  /** The offer's names for the parts; read softly, `undefined` when it has none. */
+  readonly parts: unknown;
+  readonly chosenPart: AddOnTargetPart | null;
+  readonly onChoosePart: (part: AddOnTargetPart) => void;
   readonly onOpenChange: (open: boolean) => void;
   readonly onConfirm: () => void;
   readonly isPending: boolean;
 }): React.JSX.Element {
   const { t } = useTranslation();
   const leftAfter = props.addOn ? freeResetsLeftAfter(props.addOn) : 0;
+  const partDecision = props.addOn ? decideTargetPart(props.addOn, props.chosenPart) : null;
 
   return (
     <Dialog open={props.addOn !== null} onOpenChange={props.onOpenChange}>
@@ -481,11 +530,28 @@ function ResetTrafficConfirmDialog(props: {
         <p className="text-xs text-[color:var(--brand-muted-foreground)]">
           {t("addons.resetTrafficRemaining", { count: leftAfter })}
         </p>
+        {partDecision?.kind === "implicit" && (
+          <ReviewRow
+            label={t("addons.targetPart.label")}
+            value={t("addons.targetPart.to", { part: targetPartLabel(props.parts, partDecision.part, t) })}
+          />
+        )}
+        {partDecision?.kind === "choice" && (
+          <TargetPartChoice
+            question={t("addons.targetPart.chooseReset")}
+            parts={partDecision.parts}
+            chosen={partDecision.chosen}
+            labelOf={(part) => targetPartLabel(props.parts, part, t)}
+            onChoose={props.onChoosePart}
+            disabled={props.isPending}
+          />
+        )}
         <div className="mt-2 flex flex-col gap-2">
           <StadiumButton
             size="lg"
             fullWidth
             loading={props.isPending}
+            disabled={partDecision !== null && !isTargetPartSettled(partDecision)}
             icon={<RotateCcw className="h-5 w-5" />}
             onClick={props.onConfirm}
           >
@@ -503,6 +569,59 @@ function ResetTrafficConfirmDialog(props: {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The choice between the two parts of a subscription issued from a plan of two
+ * parts — which one the traffic is added to, or reset for.
+ *
+ * Shown on the confirmation, where the customer is about to pay, and in the
+ * free reset's dialog, which is its own confirmation. Two buttons side by side
+ * under the question, each under the operator's own name for the part; neither
+ * is chosen beforehand, because the page has no way to know which the customer
+ * means and the money would go to the wrong one silently. A radio group for a
+ * screen reader; a long name is cut rather than allowed to break the row.
+ */
+function TargetPartChoice(props: {
+  readonly question: string;
+  readonly parts: readonly AddOnTargetPart[];
+  readonly chosen: AddOnTargetPart | null;
+  readonly labelOf: (part: AddOnTargetPart) => string;
+  readonly onChoose: (part: AddOnTargetPart) => void;
+  readonly disabled?: boolean;
+}): React.JSX.Element {
+  const questionId = useId();
+  return (
+    <div className="space-y-2" data-testid="addon-target-part-choice">
+      <p id={questionId} className="text-sm text-[color:var(--brand-muted-foreground)]">
+        {props.question}
+      </p>
+      <div role="radiogroup" aria-labelledby={questionId} className="grid grid-cols-2 gap-2">
+        {props.parts.map((part) => {
+          const selected = props.chosen === part;
+          return (
+            <button
+              key={part}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              data-part={part}
+              disabled={props.disabled}
+              onClick={() => props.onChoose(part)}
+              className={cn(
+                "min-w-0 truncate rounded-[var(--radius-item)] border px-3 py-2 text-center text-sm font-medium transition-colors disabled:opacity-60",
+                selected
+                  ? "border-(--brand-ink) bg-(--brand-ink)/10 text-[color:var(--brand-foreground)]"
+                  : "border-[color:var(--color-border-soft)] bg-[var(--color-surface)] text-[color:var(--brand-muted-foreground)]",
+              )}
+            >
+              {props.labelOf(part)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -605,7 +724,15 @@ function SelectGateway() {
 
 function ReviewStep() {
   const { t, i18n } = useTranslation();
-  const { selectedSubscriptionId, selectedAddOn, selectedGateway, confirm, setStep } = useAddOnStore();
+  const {
+    selectedSubscriptionId,
+    selectedAddOn,
+    selectedGateway,
+    selectedTargetPart,
+    selectTargetPart,
+    confirm,
+    setStep,
+  } = useAddOnStore();
 
   const { data: subsData } = useQuery({
     queryKey: subscriptionQueryKeys.all,
@@ -653,6 +780,13 @@ function ReviewStep() {
     offer === undefined ? null : { displayTimeZone: offer.displayTimeZone, language: i18n.language };
   const endLabel = endContext === null ? null : describeAddOnEnd(selectedAddOn, t, endContext);
   const resetSoonLabel = endContext === null ? null : describeResetSoon(selectedAddOn, t, endContext);
+  // A subscription of two parts: which part the traffic goes to, settled here,
+  // on the last screen before the money. With two parts that have a limit the
+  // customer chooses, and «Перейти к оплате» waits for it; with one the screen
+  // says which («→ Обход»); on every other subscription there is nothing to say.
+  // The names come with the same offer; until it arrives the page uses its own.
+  const partDecision = decideTargetPart(selectedAddOn, selectedTargetPart);
+  const partSettled = isTargetPartSettled(partDecision);
 
   return (
     <div className="space-y-4">
@@ -666,6 +800,25 @@ function ReviewStep() {
           )}
           {endLabel !== null && (
             <p className="text-xs text-[color:var(--brand-muted-foreground)]">{endLabel}</p>
+          )}
+          {partDecision.kind === "implicit" && (
+            <ReviewRow
+              label={t("addons.targetPart.label")}
+              value={t("addons.targetPart.to", { part: targetPartLabel(offer?.parts, partDecision.part, t) })}
+            />
+          )}
+          {partDecision.kind === "choice" && (
+            <TargetPartChoice
+              question={t(
+                selectedAddOn.type === "RESET_TRAFFIC"
+                  ? "addons.targetPart.chooseReset"
+                  : "addons.targetPart.chooseTraffic",
+              )}
+              parts={partDecision.parts}
+              chosen={partDecision.chosen}
+              labelOf={(part) => targetPartLabel(offer?.parts, part, t)}
+              onChoose={selectTargetPart}
+            />
           )}
           <ReviewRow label={t("addons.selectGateway")} value={selectedGateway.label} />
           <div className="h-px bg-[color:var(--color-border-soft)]" />
@@ -683,7 +836,12 @@ function ReviewStep() {
         </div>
       )}
       <div className="px-5 space-y-2">
-        <StadiumButton fullWidth onClick={() => confirm()}>
+        {!partSettled && (
+          <p className="text-center text-xs text-[color:var(--brand-muted-foreground)]" data-testid="addon-target-part-hint">
+            {t("addons.targetPart.chooseHint")}
+          </p>
+        )}
+        <StadiumButton fullWidth disabled={!partSettled} onClick={() => confirm()}>
           {free ? t("addons.confirmFree") : t("addons.confirm")}
         </StadiumButton>
         <StadiumButton fullWidth variant="ghost" onClick={() => setStep("addon")}>
@@ -707,7 +865,12 @@ function CheckoutStep() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { selectedSubscriptionId, selectedAddOn, selectedGateway, setStep } = useAddOnStore();
+  const { selectedSubscriptionId, selectedAddOn, selectedGateway, selectedTargetPart, setStep } = useAddOnStore();
+  // The part of a subscription of two parts this purchase is for: the one the
+  // customer chose on the confirmation, or the only one the add-on has. `null`
+  // decision = no add-on held (the effect below leaves the page).
+  const partDecision = selectedAddOn ? decideTargetPart(selectedAddOn, selectedTargetPart) : null;
+  const targetPart = partDecision === null ? undefined : targetPartToSend(partDecision);
   // Stable per checkout attempt (per mount): a double-invoke / network-ambiguous
   // retry reuses the same key so the backend replays the draft instead of
   // minting a second PENDING transaction. A fresh attempt (remount) gets a new
@@ -724,6 +887,9 @@ function CheckoutStep() {
         // is rejected upstream (ADDON_REVISION_CONFLICT) instead of buying stale.
         expectedAddOnRevision: selectedAddOn!.revision,
         idempotencyKey,
+        // Only on a subscription of two parts. Without a part the request is,
+        // key for key, the one this page has always sent.
+        ...(targetPart !== undefined ? { targetPart } : {}),
       }),
     onSuccess: (result) => {
       // The subscription's eligibility changes after a top-up (a consumed /
@@ -755,7 +921,7 @@ function CheckoutStep() {
       // goes back to the step where the next move is made, with what went
       // stale read again (`purchase-refusal.ts`); anything else keeps the
       // generic toast and the confirmation screen, for a retry.
-      const answer = answerAddOnPurchaseFailure(error);
+      const answer = answerAddOnPurchaseFailure(error, selectedAddOn);
       toast.error(t(answer.messageKey));
       for (const stale of answer.reread) {
         void queryClient.invalidateQueries({ queryKey: REREAD_QUERY_KEYS[stale] });
@@ -767,6 +933,14 @@ function CheckoutStep() {
   useEffect(() => {
     if (!selectedAddOn || !selectedSubscriptionId || !selectedGateway) {
       navigate("/dashboard", { replace: true });
+      return;
+    }
+    // Two parts and none chosen: the confirmation does not let this step be
+    // reached, but if it is — a restored store, a later change to that screen
+    // — the purchase is not sent to be refused, or worse inferred. Back to the
+    // confirmation, where the choice is made.
+    if (partDecision !== null && !isTargetPartSettled(partDecision)) {
+      setStep("review");
       return;
     }
     if (!mutation.isPending && !mutation.isSuccess && !mutation.isError) {
