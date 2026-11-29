@@ -143,6 +143,24 @@ const REFUSALS: readonly RefusalCase[] = [
     answer: { status: 409, code: 'ADDON_REVISION_CONFLICT' },
   },
   {
+    name: 'a subscription of two parts, and no part named (code forwarded)',
+    status: 400,
+    body: panelBody(400, 'Choose the part of the subscription this add-on is for', {
+      code: 'ADDON_TARGET_PART_REQUIRED',
+    }),
+    panelWords: 'Choose the part of the subscription',
+    answer: { status: 400, code: 'ADDON_TARGET_PART_REQUIRED' },
+  },
+  {
+    name: 'a part the add-on cannot be bought for (code forwarded)',
+    status: 400,
+    body: panelBody(400, 'This add-on cannot be applied to the requested part of the subscription', {
+      code: 'ADDON_TARGET_PART_UNAVAILABLE',
+    }),
+    panelWords: 'cannot be applied to the requested part',
+    answer: { status: 400, code: 'ADDON_TARGET_PART_UNAVAILABLE' },
+  },
+  {
     name: 'retry key used for another composition (code allowlisted)',
     status: 409,
     body: panelBody(409, 'Idempotency key was already used for a different checkout', {

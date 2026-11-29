@@ -58,6 +58,15 @@ import { UpstreamError } from "../../core/errors/upstream-error.js";
  * Anything not listed — another code, no code and another sentence, a 401 from
  * the panel's token check, a validation error, a provider's own text — keeps
  * the generic answer.
+ *
+ * ── The two refusals about a part ─────────────────────────────────────────
+ *
+ * `ADDON_TARGET_PART_REQUIRED` and `ADDON_TARGET_PART_UNAVAILABLE` belong to a
+ * subscription issued from a plan of two parts, where traffic is topped up or
+ * reset for ONE of them. They are newer than the filter's allowlist, so the
+ * panel that throws them forwards them: they are read by their code only and
+ * have no sentence to fall back on. The free traffic reset meets the same two
+ * (`readAddOnTargetPartRefusal`), and no other refusal of this table.
  */
 export const ADD_ON_PURCHASE_REFUSAL_CODES = [
   "ADDON_LIFETIME_UNAVAILABLE",
@@ -66,6 +75,8 @@ export const ADD_ON_PURCHASE_REFUSAL_CODES = [
   "ADDON_SUBSCRIPTION_NOT_ACTIVE",
   "ADDON_NO_PRICE_FOR_GATEWAY",
   "ADDON_REVISION_CONFLICT",
+  "ADDON_TARGET_PART_REQUIRED",
+  "ADDON_TARGET_PART_UNAVAILABLE",
   "IDEMPOTENCY_KEY_CONFLICT",
   "PROVIDER_OUTCOME_UNKNOWN",
   "PAYMENT_GATEWAY_NOT_ACTIVE",
@@ -152,6 +163,23 @@ const RULES: Readonly<Record<AddOnPurchaseRefusalCode, RefusalRule>> = {
     sentences: ["Add-on changed since it was shown; refresh and try again"],
     status: 409,
     message: "The add-on changed since it was shown",
+  },
+  // The subscription has two parts with a traffic limit each and the request
+  // named neither. The page asks before the payment, so this is reached with
+  // an offer read before there were two to choose from.
+  ADDON_TARGET_PART_REQUIRED: {
+    arrives: [400],
+    sentences: [],
+    status: 400,
+    message: "The part of the subscription the add-on is for was not chosen",
+  },
+  // The part named is not one the add-on can be bought for: it has no traffic
+  // limit (any more), or the subscription has no such part.
+  ADDON_TARGET_PART_UNAVAILABLE: {
+    arrives: [400],
+    sentences: [],
+    status: 400,
+    message: "The add-on cannot be bought for this part of the subscription",
   },
   // The page's retry key was already used for a different composition.
   IDEMPOTENCY_KEY_CONFLICT: {
@@ -286,4 +314,20 @@ export function readAddOnPurchaseRefusal(e: unknown): AddOnPurchaseRefusal | nul
   if (code === null) return null;
   const rule = RULES[code];
   return { status: rule.status, body: { code, message: rule.message } };
+}
+
+/**
+ * The refusal inside a failed FREE traffic reset, or `null`.
+ *
+ * A free reset is not a checkout — no gateway, no price, no revision — so of
+ * this table it can meet only the two refusals about the part of a subscription
+ * of two parts. Every other failure of that route keeps its own generic answer,
+ * a known code beside it included: a checkout's refusal there would be words
+ * about a payment nobody was making.
+ */
+export function readAddOnTargetPartRefusal(e: unknown): AddOnPurchaseRefusal | null {
+  const refusal = readAddOnPurchaseRefusal(e);
+  if (refusal === null) return null;
+  const code = refusal.body.code;
+  return code === "ADDON_TARGET_PART_REQUIRED" || code === "ADDON_TARGET_PART_UNAVAILABLE" ? refusal : null;
 }

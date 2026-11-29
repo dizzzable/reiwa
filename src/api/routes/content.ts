@@ -10,7 +10,11 @@ import { sendSafeError } from "../lib/error-response.js";
 import { describeUpstreamError } from "../lib/upstream-error.js";
 import { applyUploadRelayHeaders } from "../lib/upload-relay-headers.js";
 import { getRequestLogger } from "../middleware/logger-accessor.js";
-import { readAddOnPurchaseRefusal } from "./add-on-purchase-errors.js";
+import { readAddOnPurchaseRefusal, readAddOnTargetPartRefusal } from "./add-on-purchase-errors.js";
+import {
+  isAddOnTargetPart,
+  type AddOnTargetPart,
+} from "../../infrastructure/admin-client/namespaces/add-ons.js";
 
 const FAQ_UPLOAD_PREFIX = "/uploads/faq/";
 const FAQ_MEDIA_PROXY_PREFIX = "/api/v1/faq/media/";
@@ -279,6 +283,10 @@ export function createContentRouter(deps: {
   // `subscription.mutate` is the access mode gate for this class of action: a
   // free reset is not a purchase, but it IS a real write to the panel, and an
   // operator who has put the platform in RESTRICTED has stopped exactly that.
+  //
+  // `targetPart` is for a subscription of two parts: which part's traffic is
+  // reset. Read as on the purchase below, and the panel's two refusals about
+  // the part come back as their code rather than as «Traffic reset unavailable».
   router.post(
     "/add-ons/subscriptions/:subscriptionId/reset-traffic",
     requireSession,
@@ -286,18 +294,33 @@ export function createContentRouter(deps: {
     async (req: AuthRequest, res) => {
       try {
         const subscriptionId = String(req.params["subscriptionId"]);
-        const { addOnId } = (req.body ?? {}) as Record<string, unknown>;
+        const { addOnId, targetPart: requestedPart } = (req.body ?? {}) as Record<string, unknown>;
         if (typeof addOnId !== "string" || addOnId.length === 0) {
           res.status(400).json({ message: "addOnId is required" });
+          return;
+        }
+        const targetPart = readRequestedTargetPart(requestedPart);
+        if (targetPart === null) {
+          res.status(400).json({ message: TARGET_PART_INVALID_MESSAGE });
           return;
         }
         const result = await adminClient?.addOns.claimFreeTrafficReset(
           subscriptionId,
           addOnId,
           resolveUserIdentity(req),
+          targetPart,
         );
         res.json(result ?? { ok: false, reason: "unavailable" });
       } catch (e: unknown) {
+        const refusal = readAddOnTargetPartRefusal(e);
+        if (refusal !== null) {
+          getRequestLogger(req).warn(
+            { code: refusal.body.code, upstreamStatus: describeUpstreamError(e).status },
+            "add-ons/reset-traffic refused",
+          );
+          res.status(refusal.status).json(refusal.body);
+          return;
+        }
         sendSafeError(req, res, e, 502, "Traffic reset unavailable", "add-ons/reset-traffic");
       }
     },
@@ -306,6 +329,12 @@ export function createContentRouter(deps: {
   // POST /api/v1/add-ons/purchase — checkout an add-on top-up for an
   // existing subscription. Context-aware return URLs mirror the payments
   // route (TMA deep link vs web origin).
+  //
+  // `targetPart` is for a subscription issued from a plan of two parts: which
+  // part the traffic is bought for. It goes on only as one of the two names
+  // (`readRequestedTargetPart`); whether THIS add-on can be bought for THAT
+  // part of THIS subscription is the panel's to decide, and its refusal comes
+  // back as a code like the others.
   router.post(
     "/add-ons/purchase",
     requireSession,
@@ -323,6 +352,11 @@ export function createContentRouter(deps: {
           return;
         }
         const body = (req.body ?? {}) as Record<string, unknown>;
+        const targetPart = readRequestedTargetPart(body["targetPart"]);
+        if (targetPart === null) {
+          res.status(400).json({ message: TARGET_PART_INVALID_MESSAGE });
+          return;
+        }
         const context = resolvePurchaseContext(req.context, source);
         const successUrl = buildPaymentReturnUrl({
           context,
@@ -345,6 +379,7 @@ export function createContentRouter(deps: {
             typeof body["idempotencyKey"] === "string" ? body["idempotencyKey"] : undefined,
           contractVersion:
             typeof body["contractVersion"] === "number" ? body["contractVersion"] : undefined,
+          targetPart,
         });
         res.json(result ?? {});
       } catch (e: unknown) {
@@ -368,6 +403,23 @@ export function createContentRouter(deps: {
   );
 
   return router;
+}
+
+const TARGET_PART_INVALID_MESSAGE = "targetPart must be 'primary' or 'secondary'";
+
+/**
+ * `targetPart` as a request body carries it: the part when it names one of the
+ * two, `undefined` when the key is not there at all — a subscription of one
+ * part, or an item whose part the panel infers — and `null` for anything else,
+ * which the route refuses.
+ *
+ * Refused rather than dropped: a value the browser sent and this route did not
+ * understand is a choice the customer made and would not get. Sent on without
+ * it, the panel would infer the only part there is, or refuse for want of one.
+ */
+function readRequestedTargetPart(value: unknown): AddOnTargetPart | undefined | null {
+  if (value === undefined) return undefined;
+  return isAddOnTargetPart(value) ? value : null;
 }
 
 /** Rewrites admin-host-relative FAQ uploads to the public Reiwa origin. */

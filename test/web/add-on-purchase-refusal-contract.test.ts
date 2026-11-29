@@ -163,6 +163,17 @@ describe('a refusal reaches the purchase page as its code', () => {
     ['PROVIDER_OUTCOME_UNKNOWN', 502, panelRefusal(503, 'Payment provider outcome is unknown; awaiting reconciliation')],
     ['PAYMENT_GATEWAY_NOT_ACTIVE', 400, panelRefusal(400, 'PAYMENT_GATEWAY_NOT_ACTIVE')],
     ['PURCHASES_DISABLED', 403, panelRefusal(403, 'New purchases are temporarily unavailable', 'PURCHASES_DISABLED')],
+    // A subscription of two parts: read by the code alone, there is no sentence to fall back on.
+    [
+      'ADDON_TARGET_PART_REQUIRED',
+      400,
+      panelRefusal(400, 'Choose the part of the subscription this add-on is for', 'ADDON_TARGET_PART_REQUIRED'),
+    ],
+    [
+      'ADDON_TARGET_PART_UNAVAILABLE',
+      400,
+      panelRefusal(400, 'This add-on cannot be applied to the requested part', 'ADDON_TARGET_PART_UNAVAILABLE'),
+    ],
   ] as const)('%s → %i, and the page reads it', async (code, status, reply) => {
     panelReply = reply;
 

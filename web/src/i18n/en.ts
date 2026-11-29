@@ -1698,6 +1698,17 @@ export const en: RuDict = {
       attemptOutdated: 'This payment attempt is out of date. Press “Proceed to payment” again.',
       purchasesDisabled: 'Purchases are temporarily disabled. Please try again later.',
       serviceRestricted: 'The service is temporarily unavailable for maintenance. Please try again later.',
+      // A subscription of two parts: traffic is topped up or reset for one of
+      // them. The panel refused because no part was named, or the add-on cannot
+      // be applied to it. A traffic reset has its own words (`resetPart…`).
+      targetPartRequired:
+        'Choose which part of the subscription the traffic is added to. The list has been refreshed — choose the add-on again.',
+      targetPartUnavailable:
+        'This part of the subscription cannot be topped up. The list has been refreshed — choose the add-on again.',
+      resetPartRequired:
+        'Choose which part of the subscription to reset traffic for. The list has been refreshed — choose the add-on again.',
+      resetPartUnavailable:
+        'Traffic cannot be reset for this part of the subscription. The list has been refreshed — choose the add-on again.',
     },
     free: 'Free',
     freeApplied: 'Add-on activated',

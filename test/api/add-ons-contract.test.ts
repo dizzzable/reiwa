@@ -307,3 +307,162 @@ describe('AddOnsNamespace v2 contract (T-014)', () => {
     ).rejects.toThrow();
   });
 });
+
+/**
+ * A subscription issued from a plan of two parts is one subscription with two
+ * Remnawave profiles, each with its own traffic: the offer names the parts
+ * (`parts`) and says which of them a traffic top-up or a reset can be bought
+ * for (`targetParts`), and the purchase and the free reset carry the one the
+ * customer chose (`targetPart`). The parse strips keys it does not name, so
+ * without them in the schema the page could never ask; and they are words and
+ * a choice, never money, so nothing about them may refuse the offer.
+ */
+describe('AddOnsNamespace: a subscription of two parts', () => {
+  const TRAFFIC = VALID_ELIGIBILITY.addOns[0]!;
+  const RESET = RESET_ELIGIBILITY.addOns[0]!;
+  const DEVICES = { ...TRAFFIC, id: 'addon-devices', type: 'EXTRA_DEVICES', value: 1 };
+  const PARTS = {
+    primary: { label: 'Обычные', finite: false },
+    secondary: { label: '🛡 Обход', finite: true },
+  };
+
+  async function offerOf(payload: unknown) {
+    return namespaceWith(async () => payload).namespace.listForSubscription('sub-1', {});
+  }
+
+  it('passes on the parts and the parts each item can be bought for, in the panel’s order', async () => {
+    const result = await offerOf({
+      ...VALID_ELIGIBILITY,
+      parts: PARTS,
+      addOns: [
+        { ...TRAFFIC, targetParts: ['secondary'] },
+        { ...RESET, targetParts: ['secondary', 'primary'] },
+        DEVICES,
+      ],
+    });
+
+    expect(result.parts).toEqual(PARTS);
+    expect(result.addOns[0]?.targetParts).toEqual(['secondary']);
+    expect(result.addOns[1]?.targetParts).toEqual(['secondary', 'primary']);
+    // Devices are shared by both parts: the panel never sends the key for them.
+    expect(result.addOns[2]?.targetParts).toBeUndefined();
+  });
+
+  it('reads a subscription of one part, and an older panel, as saying nothing', async () => {
+    const result = await offerOf(VALID_ELIGIBILITY);
+
+    expect('parts' in result).toBe(false);
+    expect(result.addOns[0]?.targetParts).toBeUndefined();
+    // Nothing of it reaches the browser either: the route answers with this object.
+    expect(JSON.parse(JSON.stringify(result))).toEqual(VALID_ELIGIBILITY);
+  });
+
+  it.each([
+    ['not a list', 'secondary'],
+    ['null', null],
+    ['an empty list', []],
+    ['a list of names this build does not know', ['tertiary', 'PRIMARY', 2, null]],
+    ['an object', { primary: true }],
+  ])('targetParts that cannot be read are "not said", and the offer stays: %s', async (_name, targetParts) => {
+    const result = await offerOf({ ...VALID_ELIGIBILITY, addOns: [{ ...TRAFFIC, targetParts }] });
+
+    expect(result.addOns).toHaveLength(1);
+    expect(result.addOns[0]?.targetParts).toBeUndefined();
+    expect('targetParts' in JSON.parse(JSON.stringify(result.addOns[0]))).toBe(false);
+  });
+
+  it('keeps the names it knows, each once, and drops the rest', async () => {
+    const result = await offerOf({
+      ...VALID_ELIGIBILITY,
+      addOns: [
+        { ...TRAFFIC, targetParts: ['secondary', 'tertiary', 'secondary'] },
+        { ...TRAFFIC, id: 'addon-2', targetParts: ['primary', 7, 'secondary', 'primary'] },
+      ],
+    });
+
+    expect(result.addOns[0]?.targetParts).toEqual(['secondary']);
+    expect(result.addOns[1]?.targetParts).toEqual(['primary', 'secondary']);
+  });
+
+  it.each([
+    ['a list', [PARTS.primary, PARTS.secondary]],
+    ['one part only', { primary: PARTS.primary }],
+    ['a label that is not a string', { ...PARTS, secondary: { label: 42, finite: true } }],
+    ['no `finite`', { ...PARTS, primary: { label: 'Обычные' } }],
+    ['null', null],
+  ])('parts that cannot be read are "not said", and the offer stays: %s', async (_name, parts) => {
+    const result = await offerOf({
+      ...VALID_ELIGIBILITY,
+      parts,
+      addOns: [{ ...TRAFFIC, targetParts: ['primary', 'secondary'] }],
+    });
+
+    expect(result.parts).toBeUndefined();
+    // The choice survives the names: the page then names the parts itself.
+    expect(result.addOns[0]?.targetParts).toEqual(['primary', 'secondary']);
+  });
+
+  it('still refuses what decides money beside them', async () => {
+    await expect(
+      offerOf({
+        ...VALID_ELIGIBILITY,
+        parts: PARTS,
+        addOns: [{ ...TRAFFIC, targetParts: ['secondary'], prices: [{ currency: 'USD', price: 2.5 }] }],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it.each(['primary', 'secondary'] as const)('the purchase names the part: %s', async (targetPart) => {
+    const { namespace, calls } = namespaceWith(async () => VALID_CHECKOUT);
+
+    await namespace.purchase({
+      identity: { userId: 'user-1' },
+      addOnId: 'addon-1',
+      subscriptionId: 'sub-1',
+      gatewayType: 'YOOKASSA',
+      targetPart,
+    });
+
+    expect((calls[0]?.body as Record<string, unknown>)['targetPart']).toBe(targetPart);
+  });
+
+  it('a purchase with no part sends no such key, and a value that is neither name is not sent', async () => {
+    const { namespace, calls } = namespaceWith(async () => VALID_CHECKOUT);
+    const purchase = { identity: { userId: 'user-1' }, addOnId: 'addon-1', subscriptionId: 'sub-1', gatewayType: 'YOOKASSA' };
+
+    await namespace.purchase(purchase);
+    await namespace.purchase({ ...purchase, targetPart: undefined });
+    await namespace.purchase({ ...purchase, targetPart: 'tertiary' as never });
+
+    for (const call of calls) {
+      expect('targetPart' in (call.body as object)).toBe(false);
+    }
+    expect(calls).toHaveLength(3);
+  });
+
+  it('the free reset names the part in its body, beside the add-on and the owner', async () => {
+    const { namespace, calls } = namespaceWith(async () => ({ ok: true, reason: null }));
+
+    const result = await namespace.claimFreeTrafficReset('sub-1', 'addon-reset', { userId: 'user-1' }, 'secondary');
+
+    expect(result).toEqual({ ok: true, reason: null });
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      path: '/api/internal/add-ons/subscriptions/sub-1/reset-traffic',
+      body: { addOnId: 'addon-reset', userId: 'user-1', targetPart: 'secondary' },
+    });
+  });
+
+  it('a free reset with no part sends exactly what it sent before', async () => {
+    const { namespace, calls } = namespaceWith(async () => ({ ok: false, reason: 'the free allowance for this term is used up' }));
+
+    const result = await namespace.claimFreeTrafficReset('sub-1', 'addon-reset', { telegramId: '42' });
+    await namespace.claimFreeTrafficReset('sub-1', 'addon-reset', { telegramId: '42' }, 'both' as never);
+
+    expect(result).toEqual({ ok: false, reason: 'the free allowance for this term is used up' });
+    expect(calls.map((call) => call.body)).toEqual([
+      { addOnId: 'addon-reset', telegramId: '42' },
+      { addOnId: 'addon-reset', telegramId: '42' },
+    ]);
+  });
+});

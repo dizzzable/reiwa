@@ -38,6 +38,56 @@ const addOnPriceSchema = z.object({
   price: z.string(),
 });
 
+// ── The parts of a subscription issued from a plan of two parts ──────────────
+// Such a subscription is ONE subscription with TWO Remnawave profiles («Обычные»
+// without a limit and «Обход» with 50 GB, say), each with its own traffic. An
+// add-on that tops traffic up, or resets it, therefore has to say WHICH part it
+// is for. A subscription of the usual kind carries none of this: every key below
+// is then absent, and the cabinet behaves exactly as it did before.
+
+export const ADD_ON_TARGET_PARTS = ['primary', 'secondary'] as const;
+
+export type AddOnTargetPart = (typeof ADD_ON_TARGET_PARTS)[number];
+
+/** Exactly one of the two part names — the only values that ever travel to the panel. */
+export function isAddOnTargetPart(value: unknown): value is AddOnTargetPart {
+  return value === 'primary' || value === 'secondary';
+}
+
+/**
+ * The parts an offer item can address, as the panel listed them: the two names
+ * this build knows, each once, in the panel's order.
+ *
+ * Read softly, and by member rather than by the whole list. Whatever is not a
+ * list, and a list with nothing readable in it, is "not said" — the item is then
+ * bought as on a subscription of one part, and the panel decides. A member this
+ * build cannot read (a later panel's third part) is dropped and the rest kept:
+ * refusing the list for it would leave the customer with a refusal to «choose a
+ * part» on a screen that offers none.
+ */
+function readTargetParts(value: unknown): AddOnTargetPart[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const parts: AddOnTargetPart[] = [];
+  for (const entry of value) {
+    if (isAddOnTargetPart(entry) && !parts.includes(entry)) parts.push(entry);
+  }
+  return parts.length > 0 ? parts : undefined;
+}
+
+const targetPartsSchema = z.unknown().transform(readTargetParts).optional();
+
+const subscriptionPartSchema = z.object({
+  // The operator's own name for the part (up to 24 characters, may hold an emoji).
+  label: z.string(),
+  // The part has a traffic limit: only such a part can be topped up or reset.
+  finite: z.boolean(),
+});
+
+const subscriptionPartsSchema = z.object({
+  primary: subscriptionPartSchema,
+  secondary: subscriptionPartSchema,
+});
+
 const eligibilityInfoSchema = z.object({
   eligible: z.literal(true),
   activation: z.enum(['NOW', 'TERM_START']),
@@ -98,6 +148,14 @@ const eligibleAddOnSchema = z.object({
     })
     .nullable()
     .optional(),
+  /**
+   * `EXTRA_TRAFFIC` and `RESET_TRAFFIC` on a subscription of two parts: the
+   * parts with a finite limit this item can be bought for. Absent everywhere
+   * else — a subscription of one part, an older panel, and `EXTRA_DEVICES`
+   * always (devices are shared by both parts). Named here because the parse
+   * strips unknown keys: without it the page could never ask which part.
+   */
+  targetParts: targetPartsSchema,
   prices: z.array(addOnPriceSchema),
 });
 
@@ -111,6 +169,11 @@ const addOnEligibilityResultSchema = z.object({
   // The operator's «Часовой пояс» (IANA) every date above is shown in; `null`
   // when none is set, which means UTC. Words only, so read softly, as above.
   displayTimeZone: z.string().nullable().optional().catch(undefined),
+  // The two parts of a subscription issued from a plan of two parts, by the
+  // names the operator gave them; absent for every other subscription. Words
+  // only, so read softly again: an unreadable block is "not said" — the page
+  // then names the parts in its own words — and never a blank options screen.
+  parts: subscriptionPartsSchema.optional().catch(undefined),
 });
 
 export type AddOnEligibilityResult = z.infer<typeof addOnEligibilityResultSchema>;
@@ -144,6 +207,12 @@ export interface AddOnPurchaseInput {
   readonly idempotencyKey?: string;
   /** v2: contract version the client composed against. */
   readonly contractVersion?: number;
+  /**
+   * Which part of a subscription of two parts the add-on is bought for. Absent
+   * for a subscription of one part, and wherever the panel can infer it (an
+   * item with a single target part).
+   */
+  readonly targetPart?: AddOnTargetPart;
 }
 
 export class AddOnsNamespace {
@@ -199,11 +268,16 @@ export class AddOnsNamespace {
    * transaction, chooses no gateway and settles nothing. The backend re-checks
    * the allowance itself — the offer's `freeAllowance` is what the screen shows,
    * never what it decides, so two open tabs cannot each spend the last free use.
+   *
+   * `targetPart` names the part of a subscription of two parts whose traffic is
+   * reset. It is sent only when it is one of the two names; without it the panel
+   * infers the part where there is one to infer, and refuses where there are two.
    */
   async claimFreeTrafficReset(
     subscriptionId: string,
     addOnId: string,
     owner: { readonly userId?: string; readonly telegramId?: string },
+    targetPart?: AddOnTargetPart,
   ): Promise<{ readonly ok: boolean; readonly reason: string | null }> {
     // The identity travels with the write. It is not decoration: the panel
     // refuses a subscription that does not belong to this caller, and the
@@ -212,7 +286,7 @@ export class AddOnsNamespace {
     const raw = await this.transport.request<unknown>(
       'POST',
       `/api/internal/add-ons/subscriptions/${encodeURIComponent(subscriptionId)}/reset-traffic`,
-      { addOnId, ...owner },
+      { addOnId, ...owner, ...(isAddOnTargetPart(targetPart) ? { targetPart } : {}) },
     );
     const body = (raw ?? {}) as Record<string, unknown>;
     return {
@@ -251,6 +325,9 @@ export class AddOnsNamespace {
     }
     if (typeof input.contractVersion === 'number') {
       payload['contractVersion'] = input.contractVersion;
+    }
+    if (isAddOnTargetPart(input.targetPart)) {
+      payload['targetPart'] = input.targetPart;
     }
     const raw = await this.transport.request<unknown>(
       'POST',
