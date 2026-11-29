@@ -125,6 +125,30 @@ export function readPartLabel(parts: unknown, part: AddOnTargetPart): string | n
 }
 
 /**
+ * The operator's name of the part a BOUGHT add-on went to, for «Мои опции» —
+ * or `null`, and the row then says nothing about a part.
+ *
+ * The entitlement carries only which part (`targetPart`); the names are on the
+ * subscription it belongs to (`parts[].label` of `/subscriptions/all`). Read as
+ * unknown on both sides: a panel that predates the feature sends neither, a
+ * subscription that is gone is not in the list, and a history row must render
+ * through all of it. There is no name of the page's own here, unlike the
+ * purchase: «Основная часть» beside a row would be a guess about a
+ * subscription this screen knows nothing of.
+ */
+export function entitlementPartLabel(
+  entitlement: { readonly type: string; readonly subscriptionId: string; readonly targetPart?: unknown },
+  subscriptions: readonly { readonly id: string }[] | null | undefined,
+): string | null {
+  // Devices are shared by both parts; the panel never names a part for them.
+  if (entitlement.type === "EXTRA_DEVICES") return null;
+  if (!isAddOnTargetPart(entitlement.targetPart)) return null;
+  const subscription = subscriptions?.find((candidate) => candidate.id === entitlement.subscriptionId);
+  if (subscription === undefined) return null;
+  return readPartLabel((subscription as { readonly parts?: unknown }).parts, entitlement.targetPart);
+}
+
+/**
  * The name shown for a part where one MUST be shown — a choice between two, or
  * the part a purchase is about to go to: the operator's, else the page's own
  * («Основная часть», «Вторая часть»).

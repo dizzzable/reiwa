@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decideTargetPart,
+  entitlementPartLabel,
   isTargetPartSettled,
   readPartLabel,
   targetPartsOf,
@@ -114,5 +115,43 @@ describe('readPartLabel', () => {
     ['a list of something else', ['secondary', null, 3]],
   ])('has no name to give for %s', (_name, parts) => {
     expect(readPartLabel(parts, 'secondary')).toBeNull();
+  });
+});
+
+describe('entitlementPartLabel', () => {
+  const SUBSCRIPTIONS = [
+    { id: 'sub-one' },
+    {
+      id: 'sub-two',
+      parts: [
+        { key: 'primary', label: 'Обычные' },
+        { key: 'secondary', label: 'Обход' },
+      ],
+    },
+  ];
+  const bought = (overrides: Record<string, unknown> = {}) => ({
+    type: 'EXTRA_TRAFFIC',
+    subscriptionId: 'sub-two',
+    targetPart: 'secondary' as unknown,
+    ...overrides,
+  });
+
+  it('names the part a bought add-on went to, from its own subscription', () => {
+    expect(entitlementPartLabel(bought(), SUBSCRIPTIONS)).toBe('Обход');
+    expect(entitlementPartLabel(bought({ targetPart: 'primary' }), SUBSCRIPTIONS)).toBe('Обычные');
+    // A type this build has no name for still went to a part.
+    expect(entitlementPartLabel(bought({ type: 'RESET_TRAFFIC' }), SUBSCRIPTIONS)).toBe('Обход');
+  });
+
+  it.each([
+    ['no part on the row', bought({ targetPart: undefined }), SUBSCRIPTIONS],
+    ['a part that is neither name', bought({ targetPart: 'both' }), SUBSCRIPTIONS],
+    ['devices, shared by both parts', bought({ type: 'EXTRA_DEVICES' }), SUBSCRIPTIONS],
+    ['a subscription without parts', bought({ subscriptionId: 'sub-one' }), SUBSCRIPTIONS],
+    ['a subscription that is not in the list', bought({ subscriptionId: 'sub-gone' }), SUBSCRIPTIONS],
+    ['a list that has not loaded', bought(), undefined],
+    ['an empty list', bought(), []],
+  ])('names nothing for %s', (_name, entitlement, subscriptions) => {
+    expect(entitlementPartLabel(entitlement, subscriptions)).toBeNull();
   });
 });

@@ -416,6 +416,12 @@ export interface UserAddOnEntitlement {
   endsBound?: "reset" | "subscription_end" | null;
   /** The reset instant a reset-bound add-on ends at (ISO) — the moment shown; `null` otherwise. */
   resetAt?: string | null;
+  /**
+   * The part of a subscription of two parts this traffic was bought for.
+   * Absent for a subscription of one part, for devices (shared by both parts),
+   * and from a panel that predates the feature — the row then names no part.
+   */
+  targetPart?: "primary" | "secondary";
 }
 
 export interface AddOnEntitlementsResponse {
