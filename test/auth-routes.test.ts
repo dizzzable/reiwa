@@ -316,9 +316,10 @@ function policySaying(emailRegistration?: boolean): PlatformPolicyShape {
  * Registration with the panel's `emailRegistration` switch
  * (`PlatformPolicyShape.emailRegistration`).
  *
- * With it on, an e-mail is an identifier beside the login — the form sends
- * both, a caller may send either. With it off, or on a panel that never sends
- * the field, the e-mail changes nothing: the login stays the one requirement.
+ * With it on, the sign-up is login + e-mail + password: the form asks all
+ * three, and the handler refuses a body missing either identifier. With it off,
+ * or on a panel that never sends the field, the e-mail changes nothing: the
+ * login stays the one requirement.
  */
 describe("POST /api/v1/auth/register — the panel's e-mail switch", () => {
   const HASH = "a1b2c3d4".repeat(8);
@@ -330,24 +331,23 @@ describe("POST /api/v1/auth/register — the panel's e-mail switch", () => {
 
   function registrationCall(adminClient: ReturnType<typeof createMockAdminClient>) {
     const calls = adminClient.webAuth.register.mock.calls as unknown[][];
-    return calls[0] as [string | null, string, Record<string, unknown>] | undefined;
+    return calls[0] as [string, string, Record<string, unknown>] | undefined;
   }
 
-  it("registers by an e-mail alone when the switch is on", async () => {
+  it("refuses a body without the e-mail while the switch is on", async () => {
     panel(true);
     const { app, adminClient } = await buildApp();
     const res = await request(app, {
       method: "POST",
       path: "/api/v1/auth/register",
-      body: { email: "user@example.com", passwordHash: HASH },
+      body: { username: "validuser", passwordHash: HASH },
     });
 
-    assert.equal(res.status, 200);
-    assert.equal(res.body.success, true);
-    const call = registrationCall(adminClient);
-    assert.equal(call?.[0], null, "a login was invented for an address-only registration");
-    assert.equal(call?.[1], HASH);
-    assert.equal(call?.[2].email, "user@example.com");
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, "Validation failed");
+    const errors = res.body.errors as Array<{ field?: string }>;
+    assert.equal(errors?.[0]?.field, "email");
+    assert.equal(adminClient.webAuth.register.mock.calls.length, 0);
   });
 
   it("sends both the login and the e-mail when the form asked for both", async () => {
@@ -365,8 +365,8 @@ describe("POST /api/v1/auth/register — the panel's e-mail switch", () => {
     assert.equal(call?.[2].email, "User@Example.com");
   });
 
-  it("registers by a login alone, unchanged, when the switch is on", async () => {
-    panel(true);
+  it("registers a login with an e-mail through the old contract when the switch is off", async () => {
+    panel(undefined);
     const { app, adminClient } = await buildApp();
     const res = await request(app, {
       method: "POST",
@@ -380,7 +380,7 @@ describe("POST /api/v1/auth/register — the panel's e-mail switch", () => {
     assert.equal(call?.[2].email, undefined);
   });
 
-  it("refuses an address-only body while the switch is off — the old login requirement", async () => {
+  it("refuses an address-only body in every mode — the login is required", async () => {
     panel(undefined);
     const { app, adminClient } = await buildApp();
     const res = await request(app, {

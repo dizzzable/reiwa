@@ -113,18 +113,18 @@ const registerLoginSchema = z
   );
 
 /**
- * A registration carrying a login, an e-mail, or both.
+ * A registration carrying a login, and — with the operator's switch — an
+ * e-mail.
  *
- * The e-mail is a way in only with the operator's `emailRegistration` switch:
- * the handler asks the platform policy and refuses a body without a login when
- * it is off. The schema cannot know that switch — it has no request — so it
- * accepts either identifier and the handler decides. With the switch on the
- * form sends both, and the account keeps the login the customer chose; the
- * address alone is the other identifier the panel's register takes.
+ * The login is required in every mode: the panel's sign-up contract is
+ * login + password, and the switch adds the address as a second identifier,
+ * never a replacement. The schema cannot see the switch (it has no request),
+ * so the e-mail is optional here and the handler demands it when the policy
+ * says so.
  */
 const registerSchema = z
   .object({
-    username: registerLoginSchema.optional(),
+    username: registerLoginSchema,
     email: z
       .string()
       .trim()
@@ -155,10 +155,6 @@ const registerSchema = z
       .array(z.enum(LEGAL_DOCUMENT_KEYS))
       .max(LEGAL_DOCUMENT_KEYS.length)
       .optional(),
-  })
-  .refine((data) => data.username !== undefined || data.email !== undefined, {
-    message: "A login or an e-mail is required",
-    path: ["username"],
   });
 
 // Claim: mandatory first-entry onboarding for an authenticated Telegram-first
@@ -514,14 +510,16 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      // The e-mail is an identifier only with the operator's switch. Without
-      // it a body carrying just an address is not a registration the panel
-      // could serve: it is the missing login the old schema refused.
+      // The e-mail is a second identifier only with the operator's switch.
+      // Switched on, it is required — the panel's register refuses a body
+      // without one, so the refusal happens here rather than on a round trip.
+      // Switched off, an address changes nothing: the login stays the one
+      // requirement.
       const emailRegistration = await isEmailRegistrationEnabled(adminClient);
-      if (username === undefined && !(emailRegistration && email !== undefined)) {
+      if (emailRegistration && email === undefined) {
         res.status(400).json({
           message: "Validation failed",
-          errors: [{ field: "username", message: "Username is required" }],
+          errors: [{ field: "email", message: "Email is required" }],
         });
         return;
       }

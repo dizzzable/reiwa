@@ -166,6 +166,8 @@ describe("reading an unreadable policy", () => {
       restricted: false,
       registrationBlocked: false,
       inviteOnly: false,
+      // The panel's e-mail switch is off unless a read policy says otherwise.
+      emailRegistration: false,
     });
     // Link recovery waits too, instead of reading the outage as "switched off".
     expect(seen.recovery).toEqual({ enabled: false, byLogin: false, isLoading: true });
