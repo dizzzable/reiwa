@@ -4,7 +4,7 @@
  * ЮKassa saves a method and the panel charges it later, any sum at any time, so
  * its option is offered whenever the panel says the gateway may (`autopay`).
  *
- * On Platega, RollyPay, Antilopay and AuraPay the PROVIDER runs the subscription: it repeats the
+ * On Platega, RollyPay, Antilopay, AuraPay and Cashera the PROVIDER runs the subscription: it repeats the
  * first charge's sum every period, on its own schedule. So the option is
  * offered only for a purchase it can repeat exactly — the panel's
  * `resolveProviderSubscriptionTerms` (rezeis `provider-subscription-terms.util.ts`)
@@ -16,6 +16,10 @@
  *     1–12 months of 30 days, 1–3 years of 365 days; on RollyPay 30, 90, 180
  *     or 365 days; on Antilopay 7, 30, 90 or 365 days; on AuraPay 7, 14, 30,
  *     60, 90, 180 or 365 days, at most 50 000 ₽ (the panel refuses a dearer one);
+ *     on Cashera 1–31 days counted exactly (whole weeks as weeks, 30 days as
+ *     `daily` × 30) or one to three years of 365 days — Cashera's calendar
+ *     months run to 92 days, longer than a 90-day term, so a quarter and a
+ *     half-year offer nothing;
  *   - no one-time promo discount (`discountSource: "PURCHASE"`), which would be
  *     charged again every period; a personal discount is permanent and may be;
  *   - a new purchase, a renewal, or a plan change — «Сменить тариф», up or
@@ -32,7 +36,14 @@
 import type { PlanPrice } from "@/types/api";
 
 /** The panel's `PROVIDER_SUBSCRIPTION_GATEWAY_TYPES`. */
-export const PROVIDER_SUBSCRIPTION_GATEWAYS: ReadonlySet<string> = new Set(["PLATEGA", "ROLLYPAY", "ANTILOPAY", "AURAPAY"]);
+export const PROVIDER_SUBSCRIPTION_GATEWAYS: ReadonlySet<string> = new Set([
+  "PLATEGA",
+  "ROLLYPAY",
+  "ANTILOPAY",
+  "AURAPAY",
+  // Cashera's recurring SBP subscriptions (`sbp_recurring`, roubles only).
+  "CASHERA",
+]);
 
 /** RollyPay's fixed tariffs: month, quarter, half a year and a year, in days. */
 const ROLLYPAY_PERIOD_DAYS: ReadonlySet<number> = new Set([30, 90, 180, 365]);
@@ -42,6 +53,16 @@ const ANTILOPAY_PERIOD_DAYS: ReadonlySet<number> = new Set([7, 30, 90, 365]);
 
 /** AuraPay's: the panel's `aurapayPeriodForDays` (rezeis `provider-subscription-period.util.ts`). */
 const AURAPAY_PERIOD_DAYS: ReadonlySet<number> = new Set([7, 14, 30, 60, 90, 180, 365]);
+
+/**
+ * Cashera's, as the panel's `casheraPeriodForDays` counts them: every term up to
+ * 31 days exactly, and one to three years of 365 days. A quarter and a half-year
+ * are not offered — Cashera's months are calendar ones and three of them run to
+ * 92 days, so a 90-day term would end before the second charge.
+ */
+function isCasheraPeriod(days: number): boolean {
+  return days <= 31 || (days % 365 === 0 && days <= 1095);
+}
 
 /**
  * How a payer signs up for automatic charging where the gateway offers two
@@ -89,11 +110,14 @@ export function approvesAutopay(gateway: AutopayGateway): boolean {
 
 /**
  * The one method a gateway's automatic charging runs on, where it has only one
- * and the payer should read which: AuraPay's subscriptions are a card's alone.
- * Shown, never sent — the panel takes `autopayMethod` from Antilopay only.
+ * and the payer should read which: AuraPay's subscriptions are a card's alone,
+ * Cashera's are an SBP one. Shown, never sent — the panel takes `autopayMethod`
+ * from Antilopay only.
  */
 export function impliedAutopayMethod(gatewayType: string | null | undefined): AutopayMethod | null {
-  return gatewayType === "AURAPAY" ? "CARD" : null;
+  if (gatewayType === "AURAPAY") return "CARD";
+  if (gatewayType === "CASHERA") return "SBP";
+  return null;
 }
 
 /** The caption under an autopay option: «для автоматического списания», with the method where there is one. */
@@ -122,6 +146,7 @@ export function isProviderPeriod(gatewayType: string, days: number): boolean {
   if (gatewayType === "ROLLYPAY") return ROLLYPAY_PERIOD_DAYS.has(days);
   if (gatewayType === "ANTILOPAY") return ANTILOPAY_PERIOD_DAYS.has(days);
   if (gatewayType === "AURAPAY") return AURAPAY_PERIOD_DAYS.has(days);
+  if (gatewayType === "CASHERA") return isCasheraPeriod(days);
   return days <= 31 || (days % 30 === 0 && days <= 360) || (days % 365 === 0 && days <= 1095);
 }
 

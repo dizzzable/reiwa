@@ -174,6 +174,56 @@ describe("AuraPay", () => {
   });
 });
 
+describe("Cashera", () => {
+  const monthly = { durationDays: 30, price: { currency: "RUB", price: "299" }, isTrial: false };
+
+  it("has a period for every term up to 31 days and for a year and more, never for a quarter or a half-year", () => {
+    for (const days of [1, 7, 14, 21, 28, 30, 31, 365, 730, 1095]) {
+      expect(isProviderPeriod("CASHERA", days), String(days)).toBe(true);
+    }
+    // Cashera's calendar months run to 92 days: a 90-day term would end before
+    // the second charge, so 60, 90 and 180 days are not offered at all.
+    for (const days of [0, -30, 32, 45, 60, 90, 180, 330, 364, 366, 400, 1460, 30.5]) {
+      expect(isProviderPeriod("CASHERA", days), String(days)).toBe(false);
+    }
+  });
+
+  it("is a provider subscription behind its one switch: never for a trial, a promo price or another term", () => {
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: monthly })).toBe(true);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: { ...monthly, durationDays: 365 } })).toBe(true);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: false, purchase: monthly })).toBe(false);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: undefined, purchase: monthly })).toBe(false);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: { ...monthly, isTrial: true } })).toBe(false);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: { ...monthly, durationDays: 90 } })).toBe(false);
+    expect(
+      offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: { ...monthly, price: { currency: "RUB", price: "299.50" } } }),
+    ).toBe(false);
+    expect(
+      offersAutopay({
+        gatewayType: "CASHERA",
+        autopay: true,
+        purchase: { ...monthly, price: { currency: "USD", price: "3" } },
+      }),
+    ).toBe(false);
+    expect(
+      offersAutopay({
+        gatewayType: "CASHERA",
+        autopay: true,
+        purchase: { ...monthly, price: { currency: "RUB", price: "249", discountSource: "PURCHASE" } },
+      }),
+    ).toBe(false);
+    expect(offersAutopay({ gatewayType: "CASHERA", autopay: true, purchase: null })).toBe(false);
+  });
+
+  it("comes in one option, which the payer reads as SBP's, and sends no method", () => {
+    expect(autopayOptions({ type: "CASHERA", autopayMethods: ["SBP"] })).toEqual([null]);
+    expect(impliedAutopayMethod("CASHERA")).toBe("SBP");
+    expect(autopayCaptionKey(null, "CASHERA")).toBe("purchase.gateway.autopayCaptionSbp");
+    expect(autopayHintKey("CASHERA", undefined)).toBe("purchase.quote.autopayProviderHint");
+    expect(autopayHintKey("CASHERA", null)).toBe("purchase.quote.autopayProviderHint");
+  });
+});
+
 describe("the words for a refused autopay", () => {
   const refusal = (reason?: string) => ({
     response: { data: { code: "AUTOPAY_NOT_AVAILABLE_FOR_PURCHASE", ...(reason === undefined ? {} : { reason }) } },

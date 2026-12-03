@@ -116,6 +116,17 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     since: '0.9.7.56',
     implementedBy: 'web/src/lib/autopay-offer.ts',
   },
+  // Cashera «по СБП, для автоматического списания»: the cabinet knows Cashera
+  // runs the subscription (`PROVIDER_SUBSCRIPTION_GATEWAYS`), offers it only on
+  // Cashera's terms, shows «по СБП» beside it, and sends the consent that makes
+  // one. The panel offers it only to a cabinet that declares this: an older one
+  // would offer it as a kept card, send no consent, and the payer would get a
+  // one-off payment.
+  {
+    id: 'web.cashera-autopay',
+    since: '0.9.7.64',
+    implementedBy: 'web/src/lib/autopay-offer.ts',
+  },
   // The «Интерактивный» connect mode: «Подключить» opens the guided walk —
   // subscription, device, app, adding the subscription, the first connection —
   // when the panel's `connectScreenMode` says so. Nothing is withheld from an
