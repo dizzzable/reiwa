@@ -965,6 +965,10 @@ export const en: RuDict = {
     subtitle: 'Create an account to access VPN',
     usernameLabel: 'Username',
     usernamePlaceholder: 'username',
+    // Shown only when the panel enables registration by e-mail.
+    emailLabel: 'Email',
+    emailPlaceholder: 'you@example.com',
+    emailHint: 'You can sign in with this address and recover your password through it.',
     passwordLabel: 'Password',
     passwordPlaceholder: 'At least 8 characters',
     submit: 'Register',
@@ -983,6 +987,7 @@ export const en: RuDict = {
     showPassword: 'Show password',
     hidePassword: 'Hide password',
     errorUsernameTaken: 'This username is already taken',
+    errorAccountTaken: 'This login or email is already taken. Try another.',
     errorDisabled: 'Registration is disabled',
     errorRateLimit: 'You have exceeded the registration limit. Please try again in {{seconds}} sec.',
     errorServiceUnavailable: 'Service temporarily unavailable. Please retry in 30 seconds.',
@@ -991,6 +996,11 @@ export const en: RuDict = {
       tooShort: 'At least 3 characters',
       tooLong: 'Maximum 32 characters',
       invalidChars: 'Only letters, numbers, hyphens, and underscores',
+    },
+    emailError: {
+      required: 'Enter an email',
+      invalid: 'This address looks incomplete — please check it',
+      tooLong: 'Maximum 254 characters',
     },
     passwordError: {
       required: 'Enter a password',
@@ -1070,6 +1080,9 @@ export const en: RuDict = {
     signInDescription: 'Enter your username and password',
     username: 'Username',
     usernamePlaceholder: 'Enter username',
+    // With registration by e-mail on, the same field takes an address too.
+    usernameOrEmail: 'Login or email',
+    usernameOrEmailPlaceholder: 'Login or email',
     password: 'Password',
     passwordPlaceholder: 'Enter password',
     signInButton: 'Sign In',

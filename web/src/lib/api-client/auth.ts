@@ -142,10 +142,17 @@ export const registerUser = (
    * no account to delete and no half-registered state to clean up.
    */
   acceptedLegalDocuments?: readonly LegalDocumentKey[],
+  /**
+   * The address the form also asks for when the panel's `emailRegistration`
+   * switch is on. Sent beside the login: the account keeps the chosen login and
+   * gains the address, which then works as a sign-in identifier.
+   */
+  email?: string,
 ) =>
   apiClient
     .post<RegisterResponse>("/auth/register", {
       username,
+      ...(email ? { email } : {}),
       passwordHash,
       ...(checkOnly ? { checkOnly: true } : {}),
       ...(referralCode ? { referralCode } : {}),

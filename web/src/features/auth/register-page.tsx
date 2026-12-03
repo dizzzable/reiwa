@@ -29,6 +29,19 @@ function validateUsername(value: string): string | null {
   return null
 }
 
+// Deliberately plain: the panel has the final say on an address, and a stricter
+// pattern here would only refuse addresses it accepts. It catches what is
+// plainly not one — no "@", nothing after its dot, whitespace inside.
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validateEmail(value: string): string | null {
+  const address = value.trim()
+  if (!address) return 'required'
+  if (address.length > 254) return 'tooLong'
+  if (!EMAIL_REGEX.test(address)) return 'invalid'
+  return null
+}
+
 function validatePassword(value: string): string | null {
   if (!value) return 'required'
   if (value.length < 8) return 'tooShort'
@@ -51,15 +64,25 @@ async function sha256(message: string): Promise<string> {
 export default function RegisterPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const { registrationBlocked, restricted, inviteOnly, isLoading: accessModeLoading } = useAccessMode()
+  const {
+    registrationBlocked,
+    restricted,
+    inviteOnly,
+    emailRegistration,
+    isLoading: accessModeLoading,
+  } = useAccessMode()
+  // An unreadable policy, or a panel older than the switch, is the old form.
+  const emailEnabled = emailRegistration === true
 
   // Form state
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
   // Validation state
   const [usernameError, setUsernameError] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
 
   // INVITED mode: when the user did not arrive via an invite link they must
@@ -210,6 +233,13 @@ export default function RegisterPage() {
     setUsernameError(value ? error : null)
   }
 
+  function handleEmailChange(value: string) {
+    setEmail(value)
+    setServerError(null)
+    const error = validateEmail(value)
+    setEmailError(value ? error : null)
+  }
+
   function handlePasswordChange(value: string) {
     setPassword(value)
     setServerError(null)
@@ -222,11 +252,13 @@ export default function RegisterPage() {
 
     // Validate all fields
     const uError = validateUsername(username)
+    const eError = emailEnabled ? validateEmail(email) : null
     const pError = validatePassword(password)
     setUsernameError(uError)
+    setEmailError(eError)
     setPasswordError(pError)
 
-    if (uError || pError) return
+    if (uError || eError || pError) return
 
     // Block if username was ever reported as unavailable
     if (unavailableUsernamesRef.current.has(username)) {
@@ -251,6 +283,7 @@ export default function RegisterPage() {
         effectiveReferral,
         utmRef.current ?? undefined,
         acceptedDocuments,
+        emailEnabled ? email.trim() : undefined,
       )
 
       // Registration succeeded — backend confirmed both Web_Account and User creation
@@ -277,10 +310,17 @@ export default function RegisterPage() {
         const status = axiosErr.response?.status
         const code = axiosErr.response?.data?.code
 
-        if (status === 409 || code === 'USERNAME_TAKEN') {
-          setUsernameUnavailable(true)
-          unavailableUsernamesRef.current.add(username)
-          setServerError(t('register.errorUsernameTaken'))
+        if (status === 409 || code === 'USERNAME_TAKEN' || code === 'EMAIL_TAKEN') {
+          if (emailEnabled) {
+            // The refusal names no field: it can be the login or the address.
+            // Nothing is marked taken, so the visitor can correct either one
+            // and send the form again.
+            setServerError(t('register.errorAccountTaken'))
+          } else {
+            setUsernameUnavailable(true)
+            unavailableUsernamesRef.current.add(username)
+            setServerError(t('register.errorUsernameTaken'))
+          }
         } else if (code === 'LEGAL_CONSENT_REQUIRED') {
           // The operator switched a document on while this form was open. The
           // hook does not poll, so the checkbox for it was never rendered and
@@ -442,6 +482,46 @@ export default function RegisterPage() {
                 {t('accessMode.banner.INVITED.body')}
               </div>
             )}
+            {/* E-mail — asked beside the login only with the panel's
+                `emailRegistration` switch. Both are required then: the address
+                is a second way in, the login is what the account is named by. */}
+            {emailEnabled && (
+              <div>
+                <label htmlFor="register-email" className="mb-1.5 block text-xs font-medium text-[color:var(--brand-muted-foreground)]">
+                  {t('register.emailLabel')}
+                </label>
+                <input
+                  id="register-email"
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => handleEmailChange(e.target.value)}
+                  placeholder={t('register.emailPlaceholder')}
+                  disabled={submitting}
+                  className={`glass-input w-full rounded-xl px-4 py-3 text-sm ${
+                    emailError
+                      ? 'border-red-500/50 focus:border-red-500'
+                      : 'border-[color:var(--color-border-soft)] focus:border-(--brand-ink)/50'
+                  }`}
+                  aria-invalid={!!emailError}
+                  aria-describedby="email-error"
+                />
+                <div id="email-error" className="mt-1 min-h-[1.25rem]" aria-live="polite">
+                  {emailError ? (
+                    <span className="text-xs text-red-400">
+                      {t(`register.emailError.${emailError}`)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[color:var(--brand-muted-foreground)]">
+                      {t('register.emailHint')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Username field */}
             <div>
               <label htmlFor="register-username" className="mb-1.5 block text-xs font-medium text-[color:var(--brand-muted-foreground)]">
@@ -600,6 +680,7 @@ export default function RegisterPage() {
                 usernameUnavailable ||
                 !username ||
                 !password ||
+                (emailEnabled && (!email.trim() || !!emailError)) ||
                 !allDocumentsAccepted
               }
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-(--brand-primary) py-3.5 text-sm font-semibold text-(--brand-primary-fg) transition-all hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"

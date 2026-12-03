@@ -14,6 +14,7 @@ import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { keepQuery } from '@/lib/keep-query'
 import { nextDestinationQuery, readNextDestination, sanitizeNextDestination } from '@/lib/next-destination'
 import { useBranding } from '@/lib/branding-provider'
+import { useAccessMode } from '@/lib/use-access-mode'
 import { readSignInHandoff } from './password-reset-api'
 
 // Autofocusing the username field on a touch device raises the iOS keyboard in
@@ -67,6 +68,11 @@ export default function SignInPage() {
   // link went. Not an error — the way in for the real owner.
   const [passwordNotSet, setPasswordNotSet] = useState<PasswordNotSetDelivery | null>(null)
   const { botUsername } = useBranding()
+  // With e-mail registration on, an address signs in through this same field —
+  // the panel takes it as the login. The field, its name and what is sent stay
+  // one: only the words say that both identifiers work.
+  const { emailRegistration } = useAccessMode()
+  const acceptsEmail = emailRegistration === true
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -239,7 +245,7 @@ export default function SignInPage() {
           {/* Username field */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="signin-username" className="text-sm font-medium text-[color:var(--brand-muted-foreground)]">
-              {t('auth.username')}
+              {t(acceptsEmail ? 'auth.usernameOrEmail' : 'auth.username')}
             </label>
             <input
               id="signin-username"
@@ -250,7 +256,7 @@ export default function SignInPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               disabled={isFormDisabled}
-              placeholder={t('auth.usernamePlaceholder')}
+              placeholder={t(acceptsEmail ? 'auth.usernameOrEmailPlaceholder' : 'auth.usernamePlaceholder')}
               className="glass-input h-11 w-full rounded-xl px-4 text-sm disabled:opacity-50"
             />
           </div>

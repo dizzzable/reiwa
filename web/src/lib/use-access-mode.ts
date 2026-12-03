@@ -31,6 +31,8 @@ export interface AccessModeState {
   readonly restricted: boolean;
   readonly registrationBlocked: boolean;
   readonly inviteOnly: boolean;
+  /** «Регистрация по e-mail» — the operator's switch; absent reads OFF. */
+  readonly emailRegistration: boolean;
 }
 
 export function useAccessMode(): AccessModeState {
@@ -48,6 +50,9 @@ export function useAccessMode(): AccessModeState {
     restricted: mode === "RESTRICTED",
     registrationBlocked: mode === "REG_BLOCKED",
     inviteOnly: mode === "INVITED",
+    // A policy that could not be read is `false` as well — the form then keeps
+    // its login, which every panel takes.
+    emailRegistration: data?.emailRegistration === true,
   };
 }
 

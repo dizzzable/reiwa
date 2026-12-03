@@ -994,6 +994,10 @@ export const ru = {
     subtitle: 'Создайте аккаунт для доступа к VPN',
     usernameLabel: 'Имя пользователя',
     usernamePlaceholder: 'username',
+    // Показываются, только когда панель включает регистрацию по e-mail.
+    emailLabel: 'E-mail',
+    emailPlaceholder: 'you@example.com',
+    emailHint: 'На этот адрес можно будет входить и восстанавливать пароль.',
     passwordLabel: 'Пароль',
     passwordPlaceholder: 'Минимум 8 символов',
     submit: 'Зарегистрироваться',
@@ -1012,6 +1016,7 @@ export const ru = {
     showPassword: 'Показать пароль',
     hidePassword: 'Скрыть пароль',
     errorUsernameTaken: 'Это имя пользователя уже занято',
+    errorAccountTaken: 'Этот логин или e-mail уже заняты. Попробуйте другие.',
     errorDisabled: 'Регистрация отключена',
     errorRateLimit: 'Вы превысили лимит регистрации. Попробуйте через {{seconds}} сек.',
     errorServiceUnavailable: 'Сервис временно недоступен. Повторите через 30 секунд.',
@@ -1020,6 +1025,11 @@ export const ru = {
       tooShort: 'Минимум 3 символа',
       tooLong: 'Максимум 32 символа',
       invalidChars: 'Только буквы, цифры, дефис и подчёркивание',
+    },
+    emailError: {
+      required: 'Введите e-mail',
+      invalid: 'Похоже, адрес неполный — проверьте его',
+      tooLong: 'Максимум 254 символа',
     },
     passwordError: {
       required: 'Введите пароль',
@@ -1099,6 +1109,9 @@ export const ru = {
     signInDescription: 'Введите логин и пароль для входа',
     username: 'Имя пользователя',
     usernamePlaceholder: 'Введите имя пользователя',
+    // С включённой регистрацией по e-mail то же поле принимает и адрес.
+    usernameOrEmail: 'Логин или e-mail',
+    usernameOrEmailPlaceholder: 'Логин или e-mail',
     password: 'Пароль',
     passwordPlaceholder: 'Введите пароль',
     signInButton: 'Войти',

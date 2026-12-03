@@ -542,6 +542,10 @@ export interface PlatformPolicy {
   /** «Восстановление пароля по ссылке подписки» (operator switch). Absent → OFF:
    *  a panel without the field has no subscription-recovery endpoint either. */
   subscriptionLinkRecovery?: boolean;
+  /** «Регистрация по e-mail» — the operator's switch. Absent → OFF: a panel
+   *  that sends no field cannot register an address either, so the form keeps
+   *  its login and no e-mail field. */
+  emailRegistration?: boolean;
   /**
    * Not the panel's field: the cabinet's API adds it to `/platform-policy`. `true`
    * only when the panel announced `panel.login-recovery` in the version poll, i.e.
