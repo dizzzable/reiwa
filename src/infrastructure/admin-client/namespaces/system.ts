@@ -43,6 +43,12 @@ export interface PlatformPolicyShape {
    * such a panel has no subscription-recovery endpoint either.
    */
   readonly subscriptionLinkRecovery?: boolean;
+  /**
+   * «Регистрация по e-mail» — the operator's switch. A panel that predates it
+   * sends nothing, and the cabinet reads that as OFF: such a panel cannot
+   * register an address either.
+   */
+  readonly emailRegistration?: boolean;
   readonly defaultCurrency: string;
 }
 

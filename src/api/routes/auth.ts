@@ -8,6 +8,7 @@ import { resolveReiwaPublicUrl, type ReiwaConfig } from "../../config.js";
 import { diagnoseTelegramInitData, parseUnverifiedTelegramInitData, validateTelegramInitData, validateTelegramWidget } from "../../lib/telegram-auth.js";
 import { LEGAL_DOCUMENT_KEYS } from "../../infrastructure/admin-client/namespaces/legal-documents.js";
 import type { WebFirstPasswordResult } from "../../infrastructure/admin-client/namespaces/web-auth.js";
+import { getPolicyCache } from "../../infrastructure/admin-client/policy-cache.js";
 import { requireMode } from "../middleware/access-mode.js";
 import { createAccountRateLimiter, createRedisRateLimiter } from "../middleware/rate-limit.js";
 import { createTelegramLaunchLimiter } from "../middleware/telegram-launch-limits.js";
@@ -101,40 +102,64 @@ const utmSchema = z
   })
   .optional();
 
-const registerSchema = z.object({
-  username: z
-    .string()
-    .min(3, "Username must be at least 3 characters")
-    .max(32, "Username must be at most 32 characters")
-    .regex(
-      /^[a-zA-Z0-9_-]+$/,
-      "Username may only contain alphanumeric characters, hyphens, or underscores",
-    ),
-  passwordHash: z
-    .string()
-    .length(64, "Password hash must be a 64-character SHA-256 hex string")
-    .regex(/^[a-f0-9]+$/i, "Password hash must be a valid hex string"),
-  // Optional referral code from the invite link (`/register?ref=<code>`).
-  referralCode: z.string().min(1).max(64).optional(),
-  // Optional client-side UTM (server still stamps IP/UA/Referer from the request).
-  utm: utmSchema,
-  /**
-   * Legal documents the applicant ticked on the form.
-   *
-   * Sent WITH the registration rather than confirmed after it: the panel
-   * refuses before writing a row, so a decline leaves nothing behind and there
-   * is no orphaned account to delete. The panel checks this again — the form
-   * can be bypassed by posting here directly.
-   */
-  acceptedLegalDocuments: z
-    // Derived from the shared list rather than restated. Both the members
-    // AND the cap used to be literals here, so adding a document to the
-    // panel would have refused every registration that ticked it — the
-    // enum on the value and the `.max()` on the length, twice over.
-    .array(z.enum(LEGAL_DOCUMENT_KEYS))
-    .max(LEGAL_DOCUMENT_KEYS.length)
-    .optional(),
-});
+/** A login: the identifier the panel's register has always taken. */
+const registerLoginSchema = z
+  .string()
+  .min(3, "Username must be at least 3 characters")
+  .max(32, "Username must be at most 32 characters")
+  .regex(
+    /^[a-zA-Z0-9_-]+$/,
+    "Username may only contain alphanumeric characters, hyphens, or underscores",
+  );
+
+/**
+ * A registration carrying a login, an e-mail, or both.
+ *
+ * The e-mail is a way in only with the operator's `emailRegistration` switch:
+ * the handler asks the platform policy and refuses a body without a login when
+ * it is off. The schema cannot know that switch — it has no request — so it
+ * accepts either identifier and the handler decides. With the switch on the
+ * form sends both, and the account keeps the login the customer chose; the
+ * address alone is the other identifier the panel's register takes.
+ */
+const registerSchema = z
+  .object({
+    username: registerLoginSchema.optional(),
+    email: z
+      .string()
+      .trim()
+      .max(254, "Email must be at most 254 characters")
+      .email("Email must be a valid address")
+      .optional(),
+    passwordHash: z
+      .string()
+      .length(64, "Password hash must be a 64-character SHA-256 hex string")
+      .regex(/^[a-f0-9]+$/i, "Password hash must be a valid hex string"),
+    // Optional referral code from the invite link (`/register?ref=<code>`).
+    referralCode: z.string().min(1).max(64).optional(),
+    // Optional client-side UTM (server still stamps IP/UA/Referer from the request).
+    utm: utmSchema,
+    /**
+     * Legal documents the applicant ticked on the form.
+     *
+     * Sent WITH the registration rather than confirmed after it: the panel
+     * refuses before writing a row, so a decline leaves nothing behind and there
+     * is no orphaned account to delete. The panel checks this again — the form
+     * can be bypassed by posting here directly.
+     */
+    acceptedLegalDocuments: z
+      // Derived from the shared list rather than restated. Both the members
+      // AND the cap used to be literals here, so adding a document to the
+      // panel would have refused every registration that ticked it — the
+      // enum on the value and the `.max()` on the length, twice over.
+      .array(z.enum(LEGAL_DOCUMENT_KEYS))
+      .max(LEGAL_DOCUMENT_KEYS.length)
+      .optional(),
+  })
+  .refine((data) => data.username !== undefined || data.email !== undefined, {
+    message: "A login or an e-mail is required",
+    path: ["username"],
+  });
 
 // Claim: mandatory first-entry onboarding for an authenticated Telegram-first
 // user who has a `User` but no `WebAccount`. Same field rules as register.
@@ -281,6 +306,24 @@ function bootstrapClientError(input: {
     body.debug = input.debug;
   }
   return body;
+}
+
+/**
+ * Whether the panel allows registration by e-mail — its `emailRegistration`
+ * switch, delivered inside the platform policy.
+ *
+ * OFF unless the panel says otherwise: an older panel sends no such field, and
+ * a policy nobody could read is the old login form rather than a guess. The
+ * panel refuses an address-only registration itself, so guessing here could
+ * only turn a working form into a refused one.
+ */
+async function isEmailRegistrationEnabled(adminClient: AdminClient | null): Promise<boolean> {
+  try {
+    const policy = await getPolicyCache(adminClient).get();
+    return policy.emailRegistration === true;
+  } catch {
+    return false;
+  }
 }
 
 // ── Router Factory ──────────────────────────────────────────────────────────
@@ -446,6 +489,9 @@ export function createAuthRouter(deps: {
       },
     }),
     async (req: Request, res: Response) => {
+    // The address this registration sent, when the operator's switch let it:
+    // the catch below names a collision on either identifier.
+    let registeredEmail: string | undefined;
     try {
       // Validate request body with Zod
       const parsed = registerSchema.safeParse(req.body);
@@ -460,7 +506,7 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      const { username, passwordHash, referralCode, utm, acceptedLegalDocuments } =
+      const { username, email, passwordHash, referralCode, utm, acceptedLegalDocuments } =
         parsed.data;
 
       if (!adminClient) {
@@ -468,13 +514,30 @@ export function createAuthRouter(deps: {
         return;
       }
 
+      // The e-mail is an identifier only with the operator's switch. Without
+      // it a body carrying just an address is not a registration the panel
+      // could serve: it is the missing login the old schema refused.
+      const emailRegistration = await isEmailRegistrationEnabled(adminClient);
+      if (username === undefined && !(emailRegistration && email !== undefined)) {
+        res.status(400).json({
+          message: "Validation failed",
+          errors: [{ field: "username", message: "Username is required" }],
+        });
+        return;
+      }
+      // Both go to the panel when the form sent both: the account keeps the
+      // login the customer chose and gains the address. A login alone is the
+      // old registration, unchanged.
+      registeredEmail = emailRegistration ? email : undefined;
+
       const ip = req.ip ?? req.socket.remoteAddress ?? null;
       const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null;
       const refererHeader = req.headers.referer ?? req.headers.referrer;
       const referer = typeof refererHeader === "string" ? refererHeader : null;
 
       // Proxy to Rezeis_Admin
-      const result = await adminClient.webAuth.register(username, passwordHash, {
+      const result = await adminClient.webAuth.register(username ?? null, passwordHash, {
+        ...(registeredEmail !== undefined ? { email: registeredEmail } : {}),
         ...(referralCode ? { referralCode } : {}),
         ...(acceptedLegalDocuments ? { acceptedLegalDocuments } : {}),
         registrationSnapshot: {
@@ -527,8 +590,19 @@ export function createAuthRouter(deps: {
         );
         return;
       }
-      if (isUpstreamStatus(e, 409) || errMsg.toLowerCase().includes("username")) {
-        res.status(409).json({ message: "Username is already taken" });
+      if (
+        isUpstreamStatus(e, 409) ||
+        errMsg.toLowerCase().includes("username") ||
+        // An e-mail registration can be refused for the address itself, and
+        // the panel's sentence is the only hint at which of the two collided.
+        (registeredEmail !== undefined && errMsg.toLowerCase().includes("email"))
+      ) {
+        res.status(409).json({
+          message:
+            registeredEmail !== undefined
+              ? "This e-mail or username is already taken"
+              : "Username is already taken",
+        });
         return;
       }
       if (isUpstreamStatus(e, 503) || errMsg.includes("unavailable")) {

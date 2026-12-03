@@ -188,8 +188,15 @@ export interface WebAuthTelegramClaimResult {
 export class WebAuthNamespace {
   constructor(private readonly transport: AdminTransport) {}
 
+  /**
+   * Register a web account. `login` is `null` only for a registration that
+   * carries an e-mail instead of a chosen login (the operator's
+   * `emailRegistration` switch): the panel then derives the login itself and
+   * the address is the identifier. When both are sent the account keeps the
+   * login it was given and gains the address.
+   */
   register(
-    login: string,
+    login: string | null,
     password: string,
     options?: WebAuthRegisterOptions,
   ): Promise<WebAuthRegisterResult> {
@@ -197,7 +204,7 @@ export class WebAuthNamespace {
       'POST',
       '/api/internal/web-auth/register',
       {
-        login,
+        ...(login === null ? {} : { login }),
         password,
         email: options?.email,
         telegramIdToLink: options?.telegramIdToLink,

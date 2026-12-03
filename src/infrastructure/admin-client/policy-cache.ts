@@ -134,6 +134,9 @@ const FALLBACK_POLICY: CachedPolicy = {
   channelRequired: false,
   channelLink: null,
   defaultCurrency: 'USD',
+  // The stand-in is not an operator policy: e-mail registration stays off, as
+  // it does for every panel that does not send the field.
+  emailRegistration: false,
   _isFallback: true,
 };
 

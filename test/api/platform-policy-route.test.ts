@@ -33,6 +33,9 @@ const RESTRICTED: PlatformPolicyShape = {
   channelLink: null,
   defaultCurrency: 'RUB',
   subscriptionLinkRecovery: true,
+  // The operator's e-mail registration switch: it is the panel's field, so the
+  // route must hand it on untouched.
+  emailRegistration: true,
 };
 
 /**
