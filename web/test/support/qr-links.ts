@@ -4,8 +4,12 @@
  * both judge the same inputs.
  *
  * Shapes, from the code that builds them:
- *   - referral invite  `https://<REIWA_DOMAIN>/register?ref=<cuid>` — 66–74 bytes
- *     for a 19–27-character host (`invite-link-hero.tsx`);
+ *   - referral invite  `https://<REIWA_DOMAIN>/ref/<cuid>` — 58–66 bytes for a
+ *     19–27-character host (`use-share-links.ts`; the card handed out
+ *     `/register?ref=` and 66–74 bytes before the short path). The 66–74-byte
+ *     samples below are kept: they are the longest shape this code met and the
+ *     planner's research numbers were measured on them, and a shorter link can
+ *     only lower the symbol version — never raise it;
  *   - web ad           `https://<REIWA_DOMAIN>/?campaign=ad_<10>` — 51–77 bytes;
  *   - bot ad           `https://t.me/<bot>?start=ad_<10>` — 38–65 bytes, a bot
  *     username being 5–32 characters and ending in `bot`;

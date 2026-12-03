@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, QrCode, Share2 } from "lucide-react";
+import { Check, Copy, Globe, QrCode, Send, Share2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -81,6 +81,20 @@ export function InviteLinkHero({ telegramLink, webLink, brandName }: InviteLinkH
       toast.error(t("common.error"));
     }
   }, [primaryLink, t]);
+
+  /** A row copies its own link — the card shows both, the tile copies the one this context shares. */
+  const handleCopyLink = useCallback(
+    async (link: string) => {
+      try {
+        await navigator.clipboard.writeText(link);
+        toast.success(t("common.copied"));
+        window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred("success");
+      } catch {
+        toast.error(t("common.error"));
+      }
+    },
+    [t],
+  );
 
   const handleShare = useCallback(async () => {
     // Share text includes BOTH links so the recipient can choose
@@ -166,18 +180,27 @@ export function InviteLinkHero({ telegramLink, webLink, brandName }: InviteLinkH
   return (
     <>
       <div className="mx-5 space-y-3">
-        {/* Link display — shows the context-appropriate link */}
-        <div className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] px-4 py-3">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--brand-muted-foreground)]">
+        {/* One row per link, each copied on tap. The row shows the address on a
+            single line — the code alone is 26 characters and used to wrap into
+            two — while `title` keeps the whole link reachable on hover. */}
+        <div className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-3">
+          <p className="px-1 text-[10px] font-medium uppercase tracking-wide text-[var(--brand-muted-foreground)]">
             {t("referrals.yourLink")}
           </p>
-          <p className="mt-1 break-all font-mono text-xs leading-relaxed text-[var(--brand-foreground)]">
-            {primaryLink}
-          </p>
-          {/* Show the other link as a secondary hint */}
-          <p className="mt-1.5 break-all text-[10px] leading-relaxed text-[var(--brand-muted-foreground)]">
-            {isTma ? `🌐 ${webLink}` : `📱 ${telegramLink}`}
-          </p>
+          <div className="mt-2 space-y-1.5">
+            <InviteLinkRow
+              link={webLink}
+              label={t("referrals.webLink")}
+              icon={<Globe className="h-4 w-4" />}
+              onCopy={() => void handleCopyLink(webLink)}
+            />
+            <InviteLinkRow
+              link={telegramLink}
+              label={t("referrals.telegramLink")}
+              icon={<Send className="h-4 w-4" />}
+              onCopy={() => void handleCopyLink(telegramLink)}
+            />
+          </div>
         </div>
 
         {/* Action buttons — icon-over-label tiles, matching the dashboard
@@ -244,6 +267,40 @@ export function InviteLinkHero({ telegramLink, webLink, brandName }: InviteLinkH
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * One link of the invite card: icon, the address on a single line, copy mark.
+ * The whole row is the copy target, and `title` carries the full address the
+ * truncated line cannot show.
+ */
+function InviteLinkRow({
+  link,
+  label,
+  icon,
+  onCopy,
+}: {
+  link: string;
+  label: string;
+  icon: React.ReactNode;
+  onCopy: () => void;
+}) {
+  const shown = link.replace(/^https?:\/\//, "");
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={link}
+      onClick={onCopy}
+      className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-high)] px-3 py-2.5 text-left transition-colors active:scale-[0.99]"
+    >
+      <span className="shrink-0 text-[var(--brand-muted-foreground)]">{icon}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[var(--brand-foreground)]">
+        {shown}
+      </span>
+      <Copy className="h-4 w-4 shrink-0 text-[var(--brand-muted-foreground)]" />
+    </button>
   );
 }
 

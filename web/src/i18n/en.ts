@@ -615,6 +615,8 @@ export const en: RuDict = {
     copied: 'Link copied!',
     copyError: 'Failed to create link',
     yourLink: 'Your referral link',
+    webLink: 'Browser link',
+    telegramLink: 'Telegram bot link',
     qrTitle: 'QR code',
     howItWorks: 'How it works',
     howItWorksSub: 'Referral program terms',

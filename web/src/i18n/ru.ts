@@ -642,6 +642,8 @@ export const ru = {
     copied: 'Ссылка скопирована!',
     copyError: 'Не удалось создать ссылку',
     yourLink: 'Ваша реферальная ссылка',
+    webLink: 'Ссылка для браузера',
+    telegramLink: 'Ссылка на бота в Telegram',
     qrTitle: 'QR-код',
     howItWorks: 'Как это работает',
     howItWorksSub: 'Условия реферальной программы',

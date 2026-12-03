@@ -75,7 +75,7 @@ describe('the code a share link carries', () => {
     expect(seen).toEqual({
       state: 'ready',
       telegramLink: 'https://t.me/reiwa_bot?start=ref_reiwa-id-1',
-      webLink: `${window.location.origin}/register?ref=reiwa-id-1`,
+      webLink: `${window.location.origin}/ref/reiwa-id-1`,
     })
     expect(api.createReferralInvite).not.toHaveBeenCalled()
   })
@@ -87,7 +87,7 @@ describe('the code a share link carries', () => {
     expect(seen).toEqual({
       state: 'ready',
       telegramLink: 'https://t.me/reiwa_bot?start=ref_tok-9',
-      webLink: `${window.location.origin}/register?ref=tok-9`,
+      webLink: `${window.location.origin}/ref/tok-9`,
     })
   })
 
@@ -142,8 +142,8 @@ describe('the code a share link carries', () => {
     await mount()
     expect(seen).toMatchObject({
       state: 'ready',
-      telegramLink: `${window.location.origin}/register?ref=reiwa-id-1`,
-      webLink: `${window.location.origin}/register?ref=reiwa-id-1`,
+      telegramLink: `${window.location.origin}/ref/reiwa-id-1`,
+      webLink: `${window.location.origin}/ref/reiwa-id-1`,
     })
   })
 })

@@ -85,7 +85,11 @@ export function useShareLinks(): ShareLinks {
     code = String(summary.data?.referralCode ?? session?.id ?? session?.telegramId ?? session?.username ?? '')
   }
 
-  const webLink = `${window.location.origin}/register?ref=${encodeURIComponent(code)}`
+  // `/ref/<code>` is the short path the bot already hands out when it has no
+  // username, and the SPA route `ReferralLinkRedirect` turns it into the form
+  // with `?ref=`. It is ten bytes shorter than `/register?ref=`, which is what
+  // lets the card show the link on one line and keeps the QR code smaller.
+  const webLink = `${window.location.origin}/ref/${encodeURIComponent(code)}`
   const telegramLink = botUsername ? `https://t.me/${botUsername}?start=ref_${code}` : webLink
   return { state: 'ready', telegramLink, webLink }
 }
