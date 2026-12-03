@@ -2,10 +2,14 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
-import { UserPlus, Eye, EyeOff, Loader2, Mail } from 'lucide-react'
+import { Eye, EyeOff, Mail } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { EntryBackground } from '@/components/ui/entry-background'
+import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
+import { PressPlate } from '@/components/ui/press-plate'
+import { StadiumButton } from '@/components/ui/stadium-button'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
+import { useBranding } from '@/lib/branding-provider'
 import { registerUser, checkUsername, login } from '@/lib/api-client'
 import { useAccessMode } from '@/lib/use-access-mode'
 import { useLegalDocuments } from '@/lib/use-legal-documents'
@@ -64,6 +68,7 @@ async function sha256(message: string): Promise<string> {
 export default function RegisterPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const { branding } = useBranding()
   const {
     registrationBlocked,
     restricted,
@@ -395,26 +400,31 @@ export default function RegisterPage() {
       <EntryBackground intensity="low" />
 
       <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col items-center mb-8"
-        >
-          <div
-            className="flex h-16 w-16 items-center justify-center rounded-2xl mb-4"
-            style={{
-              background: 'radial-gradient(circle, rgba(244,63,94,0.2) 0%, transparent 70%)',
-              boxShadow: '0 0 40px rgba(244,63,94,0.3)',
-            }}
-          >
-            <UserPlus className="h-8 w-8 text-(--brand-ink)" />
-          </div>
-          <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">{t('register.title')}</h1>
-          <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">{t('register.subtitle')}</p>
-        </motion.div>
+        {/* The mark above the sheet, exactly as on /sign-in: the operator's
+            logo (or the Reiwa mark) with a light traced from its own silhouette
+            — not a "+" glyph inside a glowing square. The tile fades itself in,
+            and the mark carries a drop-shadow glow, so it is never moved
+            geometrically (same rule as every entry screen). */}
+        <div className="mb-4 flex justify-center">
+          <EntryBrandTile />
+        </div>
 
-        {/* Mode-aware body: blocked banner / invite gate / registration form */}
+        {/* Same glass sheet as /sign-in: the title and the whole form live on
+            one piece of glass over the background. Opacity-only entrance — the
+            glass inputs inside carry backdrop-filter, and a y-slide re-blurs
+            their backdrop every frame on WebKit. */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.08 }}
+          className="entry-panel w-full px-5 py-6"
+        >
+          <div className="mb-5 text-center">
+            <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">{t('register.title')}</h1>
+            <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">{t('register.subtitle')}</p>
+          </div>
+
+          {/* Mode-aware body: blocked banner / invite gate / registration form */}
         {blockedByMode ? (
           <AccessModeBanner modes={['REG_BLOCKED', 'RESTRICTED']} />
         ) : needsInviteCode ? (
@@ -670,38 +680,43 @@ export default function RegisterPage() {
               </motion.div>
             )}
 
-            {/* Submit button */}
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                !!usernameError ||
-                !!passwordError ||
-                usernameUnavailable ||
-                !username ||
-                !password ||
-                (emailEnabled && (!email.trim() || !!emailError)) ||
-                !allDocumentsAccepted
-              }
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-(--brand-primary) py-3.5 text-sm font-semibold text-(--brand-primary-fg) transition-all hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {t('register.submitting')}
-                </>
-              ) : (
-                t('register.submit')
-              )}
-            </button>
+            {/* Submit button — the same press + holographic watermark as the
+                sign-in CTA, so the two auth screens behave alike. «Загрузка»
+                keeps the button disabled and swaps the caption for the pill's
+                own spinner. */}
+            <PressPlate className="w-full">
+              <StadiumButton
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={submitting}
+                disabled={
+                  submitting ||
+                  !!usernameError ||
+                  !!passwordError ||
+                  usernameUnavailable ||
+                  !username ||
+                  !password ||
+                  (emailEnabled && (!email.trim() || !!emailError)) ||
+                  !allDocumentsAccepted
+                }
+                watermark={branding.brandName}
+              >
+                {t('register.submit')}
+              </StadiumButton>
+            </PressPlate>
           </motion.form>
         )}
+        </motion.div>
 
         {/* Reader for the document behind a consent checkbox. Mounted outside the
             form so opening it never submits anything. */}
         <LegalDocumentDialog document={openDocument} onClose={() => setOpenDocument(null)} />
 
-        {/* External sign-in / registration (renders nothing when disabled) */}
+        {/* External sign-in / registration (renders nothing when disabled).
+            Below the sheet: providers are another way in, the sheet is the
+            form itself. */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -711,7 +726,7 @@ export default function RegisterPage() {
           <ExternalAuthButtons />
         </motion.div>
 
-        {/* Sign-in link — always visible */}
+        {/* Sign-in link — always visible, under the sheet with the way out */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

@@ -119,26 +119,30 @@ function enclosingMotionInitials(source: string, offset: number): string[] {
 }
 
 /**
- * Everything on an entry screen that carries `backdrop-filter`, and is
- * therefore ruinous to animate geometrically:
+ * Everything on an entry screen that is expensive to animate geometrically:
  *   - `.glass-input`     — `backdrop-filter: blur(var(--glass-blur))` (index.css)
- *   - `<EntryBrandTile>` — `backdrop-blur-xl` on the tile itself
+ *   - `<EntryBrandTile>` — a `filter: drop-shadow(…)` chain on the mark itself
  *   - `<GuestSupportLink>` — `backdrop-blur-xl` on the pill (sign-in, recover)
+ *
+ * Two different costs, one rule: a blurred backdrop is re-blurred every frame,
+ * and a filter chain is re-rasterised every frame. Neither is free, and neither
+ * belongs under a spring.
  */
 const BLURRED_MARKERS = ["glass-input", "<EntryBrandTile", "<GuestSupportLink"];
 
 describe("entry screens never animate geometry on a blurred backdrop", () => {
   it("keeps the shared brand tile opacity-only", () => {
-    // The backdrop filter lives here, so this is the one place a spring can do
-    // the damage — and the one place it has to stay out of. Asserted as the
-    // DECLARATION rather than as the utility class it used to be: the tile now
-    // paints from operator settings, and `glass` is one of four frames it can
-    // resolve to. The rule stops being load-bearing the day no frame blurs, so
-    // this guard has to fail then rather than pass vacuously.
+    // The tile used to paint a glass plate and carry a `backdrop-filter`; it no
+    // longer paints a plate in its default `glass` frame (the light traces the
+    // MARK's own alpha instead — `brand-mark-glow.ts`), so that blur is gone.
+    // The rule survives on the filter that replaced it: the glow is a chain of
+    // `drop-shadow`s on the mark, and a filter chain is re-rasterised on every
+    // frame of a geometry animation exactly the way a blur is. If the light ever
+    // goes too, this rule is moot and should go with it rather than stay green.
     expect(
       ENTRY_TILE_SOURCE,
-      "EntryBrandTile no longer declares a backdrop filter — if that is deliberate this whole rule is moot and should go with it, not stay green",
-    ).toContain("backdropFilter");
+      "EntryBrandTile no longer declares the brand-mark glow — if that is deliberate this whole rule is moot and should go with it, not stay green",
+    ).toContain("filter: glow");
     for (const prop of ["initial={{", "animate={{"]) {
       const start = ENTRY_TILE_SOURCE.indexOf(prop);
       expect(start, `EntryBrandTile lost its ${prop} entrance`).toBeGreaterThanOrEqual(0);
@@ -148,7 +152,7 @@ describe("entry screens never animate geometry on a blurred backdrop", () => {
       );
       expect(
         body,
-        `EntryBrandTile animates geometry in ${prop} — it carries backdrop-blur-xl, so WebKit re-blurs its whole backdrop on every frame`,
+        `EntryBrandTile animates geometry in ${prop} — the mark carries a drop-shadow chain, so every frame of that motion re-rasterises the whole glow`,
       ).not.toMatch(GEOMETRY_PROPERTIES);
       expect(body).toContain("opacity");
     }

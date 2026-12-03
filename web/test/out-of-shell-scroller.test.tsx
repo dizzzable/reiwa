@@ -149,6 +149,17 @@ vi.mock("react-router", () => {
     // for the same reason as the two functions above: it is read during
     // render and compared by identity in an effect.
     useLocation: () => location,
+    // `/support/guest` now ends with the way home (`<Link to="/">`). A plain
+    // anchor: this file reads the page's box, not the router's behaviour.
+    Link: ({
+      to,
+      children,
+      className,
+    }: {
+      readonly to: string;
+      readonly children?: ReactNode;
+      readonly className?: string;
+    }) => createElement("a", { href: to, className }, children),
   };
 });
 

@@ -93,7 +93,13 @@ vi.mock("motion/react", () => {
   };
 });
 vi.mock("@/lib/branding-provider", () => ({
-  useBranding: () => ({ botUsername: "reiwa_bot", emailEnabled: false }),
+  useBranding: () => ({
+    botUsername: "reiwa_bot",
+    emailEnabled: false,
+    // The CTA stencils the operator's brand name inside the pill; the watermark
+    // layer must be present for the accessible-name case below.
+    branding: { brandName: "Reiwa" },
+  }),
 }));
 vi.mock("@/features/auth/external-auth-buttons", () => ({ ExternalAuthButtons: () => null }));
 vi.mock("@/features/support/guest-support-link", () => ({ GuestSupportLink: () => null }));

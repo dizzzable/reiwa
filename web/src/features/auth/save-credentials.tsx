@@ -5,6 +5,7 @@ import { motion } from 'motion/react'
 import { Copy, Eye, EyeOff, KeyRound, Mail, Send, Share2 } from 'lucide-react'
 
 import { EntryBackground } from '@/components/ui/entry-background'
+import { PressPlate } from '@/components/ui/press-plate'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { detectCurrentPlatform } from '@/features/connect/platform-detect'
 import { useSession } from '@/hooks/use-session'
@@ -100,7 +101,7 @@ export function SaveCredentialsScreen({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { session, isLoading: sessionLoading } = useSession()
-  const { emailEnabled } = useBranding()
+  const { emailEnabled, branding } = useBranding()
   const [shown, setShown] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const platform = useMemo(() => detectCurrentPlatform(), [])
@@ -163,9 +164,14 @@ export function SaveCredentialsScreen({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.3 }}
-        className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center gap-5 py-8"
+        className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8"
         data-testid="save-credentials"
       >
+        {/* One sheet for the whole column: the heading, the platform hint and
+            the copy notice sit straight on the page (the cards between them are
+            opaque), so on a bright background they are the first thing to
+            disappear — the same defect `/recover` had. */}
+        <div className="entry-panel flex w-full flex-col gap-5 px-5 py-6">
         <div className="text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-(--brand-ink)/10">
             <KeyRound className="h-7 w-7 text-(--brand-ink)" />
@@ -268,15 +274,19 @@ export function SaveCredentialsScreen({
           </div>
         )}
 
-        <StadiumButton
-          type="button"
-          variant="primary"
-          size="lg"
-          fullWidth
-          onClick={() => navigate(sanitizeNextDestination(continueTo) ?? '/dashboard', { replace: true })}
-        >
-          {t('auth.saveCredentials.continue')}
-        </StadiumButton>
+        <PressPlate className="w-full">
+          <StadiumButton
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            watermark={branding.brandName}
+            onClick={() => navigate(sanitizeNextDestination(continueTo) ?? '/dashboard', { replace: true })}
+          >
+            {t('auth.saveCredentials.continue')}
+          </StadiumButton>
+        </PressPlate>
+        </div>
       </motion.div>
     </div>
   )

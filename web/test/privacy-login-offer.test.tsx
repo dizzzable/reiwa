@@ -48,7 +48,7 @@ vi.mock("@/hooks/use-session", () => ({
   useSession: () => sessionState,
 }));
 vi.mock("@/lib/branding-provider", () => ({
-  useBranding: () => ({ emailEnabled: true, isLoading: false }),
+  useBranding: () => ({ emailEnabled: true, isLoading: false, branding: { brandName: "Reiwa" } }),
 }));
 vi.mock("@/lib/use-legal-documents", () => ({
   useLegalDocuments: () => ({ documents: [], isLoading: false, failed: false, retry: vi.fn() }),

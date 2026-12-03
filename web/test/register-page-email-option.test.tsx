@@ -83,7 +83,7 @@ vi.mock("@/hooks/use-session", () => ({
   SESSION_QUERY_KEY: ["session"],
 }));
 vi.mock("@/lib/branding-provider", () => ({
-  useBranding: () => ({ emailEnabled: false, botUsername: null }),
+  useBranding: () => ({ emailEnabled: false, botUsername: null, branding: { brandName: "Reiwa" } }),
 }));
 
 import RegisterPage from "../src/features/auth/register-page";

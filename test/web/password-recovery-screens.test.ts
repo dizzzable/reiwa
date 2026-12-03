@@ -135,7 +135,15 @@ vi.mock('@/hooks/use-session', () => ({
   SESSION_QUERY_KEY: ['session'],
 }));
 
-const brandingState = vi.hoisted(() => ({ value: { botUsername: 'reiwa_bot' as string | null, emailEnabled: true } }));
+const brandingState = vi.hoisted(() => ({
+  value: {
+    botUsername: 'reiwa_bot' as string | null,
+    emailEnabled: true,
+    // The entry CTAs carry the operator's brand name as a holographic watermark
+    // and /recover lights its key from `brandLogo.glow`; both read `branding`.
+    branding: {} as Record<string, unknown>,
+  },
+}));
 vi.mock('@/lib/branding-provider', () => ({ useBranding: () => brandingState.value }));
 
 vi.mock('@/features/support/guest-support-link', () => ({ GuestSupportLink: () => null }));
@@ -252,7 +260,7 @@ beforeEach(async () => {
   appApi.getPlatformPolicy.mockResolvedValue({ subscriptionLinkRecovery: true });
   route.location = { pathname: '/', search: '', hash: '', state: null };
   sessionState.value = { session: null, isLoading: false, isAuthenticated: false };
-  brandingState.value = { botUsername: 'reiwa_bot', emailEnabled: true };
+  brandingState.value = { botUsername: 'reiwa_bot', emailEnabled: true, branding: {} };
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState({}, '', '/');
@@ -374,7 +382,7 @@ describe('/recover', () => {
   });
 
   it('shows no bot shortcut when the bot is unknown', async () => {
-    brandingState.value = { botUsername: null, emailEnabled: true };
+    brandingState.value = { botUsername: null, emailEnabled: true, branding: {} };
     const page = await mount(React.createElement(RecoverPage));
     expect(page.querySelector('[data-testid="recover-telegram-shortcut"]')).toBeNull();
   });
@@ -1055,7 +1063,7 @@ describe('the save-your-details screen', () => {
       isLoading: false,
       isAuthenticated: true,
     };
-    brandingState.value = { botUsername: 'reiwa_bot', emailEnabled: false };
+    brandingState.value = { botUsername: 'reiwa_bot', emailEnabled: false, branding: {} };
     const linked = await screen();
     expect(linked.textContent).not.toContain(tr('auth.saveCredentials.linkTelegram'));
     expect(linked.textContent).not.toContain(tr('auth.saveCredentials.linkEmail'));

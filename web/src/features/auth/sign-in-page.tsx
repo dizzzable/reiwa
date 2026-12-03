@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react'
-import { useNavigate, Link, useLocation, useSearchParams } from 'react-router'
+import { useNavigate, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { EntryBackground } from '@/components/ui/entry-background'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
+import { PressLink } from '@/components/ui/press-link'
+import { PressPlate } from '@/components/ui/press-plate'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { login } from '@/lib/api-client'
 import { hashPassword } from '@/lib/crypto'
@@ -67,7 +69,7 @@ export default function SignInPage() {
   // The account has no password yet (imported without one): where its reset
   // link went. Not an error — the way in for the real owner.
   const [passwordNotSet, setPasswordNotSet] = useState<PasswordNotSetDelivery | null>(null)
-  const { botUsername } = useBranding()
+  const { botUsername, branding } = useBranding()
   // With e-mail registration on, an address signs in through this same field —
   // the panel takes it as the login. The field, its name and what is sent stay
   // one: only the words say that both identifiers work.
@@ -216,32 +218,35 @@ export default function SignInPage() {
         {/* Logo */}
         <EntryBrandTile />
 
-        {/* Title */}
+        {/* The entry sheet. Everything the visitor acts on — the title, the
+            fields, the primary action and the two secondary ones — sits on one
+            piece of glass over the background. Opacity-only entrance: the glass
+            inputs inside carry backdrop-filter, and moving them (y-slide)
+            re-blurs their backdrop every frame on WebKit. */}
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="text-center"
-        >
-          <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
-            {t('auth.signInTitle')}
-          </h1>
-          <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
-            {t('auth.signInDescription')}
-          </p>
-        </motion.div>
-
-        {/* Form. Opacity-only entrance: the glass inputs inside carry
-            backdrop-filter, and moving them (y-slide) re-blurs their backdrop
-            every frame on WebKit. */}
-        <motion.form
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ delay: 0.25 }}
-          onSubmit={handleSubmit}
-          className="flex w-full flex-col gap-4"
-          noValidate
+          transition={{ delay: 0.15 }}
+          className="entry-panel w-full px-5 py-6"
         >
+          <div className="text-center">
+            <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
+              {t('auth.signInTitle')}
+            </h1>
+            <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
+              {t('auth.signInDescription')}
+            </p>
+          </div>
+
+          {/* Form. Opacity-only entrance, same reason as the sheet above. */}
+          <motion.form
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.25 }}
+            onSubmit={handleSubmit}
+            className="mt-5 flex w-full flex-col gap-4"
+            noValidate
+          >
           {/* Username field */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="signin-username" className="text-sm font-medium text-[color:var(--brand-muted-foreground)]">
@@ -319,20 +324,56 @@ export default function SignInPage() {
             </motion.div>
           )}
 
-          {/* Submit button */}
-          <StadiumButton
-            type="submit"
-            variant="primary"
-            size="lg"
-            fullWidth
-            loading={isSubmitting}
-            disabled={isFormDisabled}
-          >
-            {isSubmitting ? t('auth.signingIn') : t('auth.signInButton')}
-          </StadiumButton>
-        </motion.form>
+          {/* Submit button. The press «dent» of the landing cards: the wrapper
+              is the static zone, the plate inside dents under the cursor; the
+              name of the service is stencilled inside the pill and lit by the
+              torch under the cursor. */}
+          <PressPlate className="w-full">
+            <StadiumButton
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={isSubmitting}
+              disabled={isFormDisabled}
+              watermark={branding.brandName}
+            >
+              {isSubmitting ? t('auth.signingIn') : t('auth.signInButton')}
+            </StadiumButton>
+          </PressPlate>
 
-        {/* External sign-in (renders nothing when no providers are enabled) */}
+          {/* Secondary actions sit right under the primary one: recovery on the
+              left, account creation on the right. Same dent + holographic
+              watermark + brand tint as the CTA, only smaller — the hierarchy is
+              carried by size, not by a second hue. */}
+          <div className="grid grid-cols-2 gap-3">
+            <PressPlate>
+              <PressLink
+                to={keepQuery('/recover')}
+                variant="secondary"
+                size="md"
+                watermark={branding.brandName}
+              >
+                {t('auth.forgotPasswordButton')}
+              </PressLink>
+            </PressPlate>
+            <PressPlate>
+              <PressLink
+                to={keepQuery('/register')}
+                variant="secondary"
+                size="md"
+                watermark={branding.brandName}
+              >
+                {t('auth.createAccount')}
+              </PressLink>
+            </PressPlate>
+          </div>
+          </motion.form>
+        </motion.div>
+
+        {/* External sign-in (renders nothing when no providers are enabled).
+            Below the sheet: the providers are another way IN, the sheet is the
+            form itself. */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -342,28 +383,14 @@ export default function SignInPage() {
           <ExternalAuthButtons />
         </motion.div>
 
-        {/* Links */}
+        {/* The way out, under the sheet: a quiet glass capsule, not a second
+            brand-coloured action. */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.4 }}
-          className="flex flex-col items-center gap-2 text-sm"
+          className="flex justify-center"
         >
-          <Link
-            to="/recover"
-            className="text-[color:var(--brand-muted-foreground)] transition-colors hover:text-(--brand-ink-text)"
-          >
-            {t('auth.forgotPassword')}
-          </Link>
-          <span className="text-[color:var(--brand-muted-foreground)]">
-            {t('auth.noAccount')}{' '}
-            <Link
-              to={keepQuery('/register')}
-              className="text-(--brand-ink-text) transition-colors hover:brightness-110"
-            >
-              {t('auth.register')}
-            </Link>
-          </span>
           <GuestSupportLink />
         </motion.div>
       </div>
