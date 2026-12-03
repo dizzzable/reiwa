@@ -48,6 +48,8 @@ const CONTRACT: ReadonlyArray<readonly [id: string, since: string]> = [
   ['web.autopay-delay-access-after-charge', '0.9.7.59'],
   // AuraPay's subscription, the same release on both sides (`web.aurapay-autopay`).
   ['web.aurapay-autopay', '0.9.7.56'],
+  // Cashera's SBP subscription, the same release on both sides (`web.cashera-autopay`).
+  ['web.cashera-autopay', '0.9.7.64'],
   // The «Интерактивный» connect mode, the same release on both sides (`web.connect-interactive`).
   ['web.connect-interactive', '0.9.7.57'],
   // One support — no separate AI chat, the Telegram button by the operator's
