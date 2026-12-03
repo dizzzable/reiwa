@@ -23,6 +23,19 @@ import { EmojiText } from "@/components/ui/emoji-text";
 import { customIconId, isEmojiIcon, resolvePlanIcon } from "./plan-icons";
 import { resolvePlanCardStyle, readablePriceColor } from "./plan-card-visual";
 
+/** `:slug:` — a custom-emoji shortcode, as `components/ui/emoji-text` reads it. */
+const CUSTOM_EMOJI = /:[a-z0-9_]+:/;
+
+/**
+ * Whether text carries a custom-emoji shortcode. Replacing tokens is
+ * `EmojiText`'s job, but it reads the operator's packs through a query: a plan
+ * with an ordinary name and description must not ask for them — the card is
+ * rendered where no query provider exists, and nothing there needs the packs.
+ */
+function hasCustomEmoji(text: string): boolean {
+  return CUSTOM_EMOJI.test(text);
+}
+
 const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: "$",
   RUB: "₽",
@@ -252,7 +265,9 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate text-[17px] font-semibold tracking-wide drop-shadow">{plan.name}</p>
+            <p className="truncate text-[17px] font-semibold tracking-wide drop-shadow">
+              {hasCustomEmoji(plan.name) ? <EmojiText text={plan.name} /> : plan.name}
+            </p>
             {plan.isTrial && (
               <span className="shrink-0 rounded-full border border-[rgb(var(--card-foreground-rgb)/0.12)] bg-[rgb(var(--card-veil-rgb)/0.30)] px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase backdrop-blur-md">
                 {t("plans.trialBadge")}
@@ -265,7 +280,11 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
           </p>
           {plan.description && (
             <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug opacity-[0.70]">
-              {plan.description}
+              {hasCustomEmoji(plan.description) ? (
+                <EmojiText text={plan.description} />
+              ) : (
+                plan.description
+              )}
             </p>
           )}
         </div>
