@@ -1,0 +1,284 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
+
+import {
+  GLOBE_CATALOG,
+  resolveGlobePreferences,
+  type GlobePreferences,
+} from '@/components/reactbits/originkit/globe-preferences'
+import { countryPoint } from '@/features/servers/country-points'
+import { useBranding } from '@/lib/branding-provider'
+import type { EntrySettings } from '@/lib/entry-settings'
+
+/**
+ * THE SECOND PANE OF THE DESKTOP ENTRY SCREEN (owner, 05.12.2026): what stands
+ * opposite the form when the operator picked «две панели».
+ *
+ * The planets are the cabinet's OWN toolkit — the same three components the
+ * Servers sheet draws, lazy-loaded the same way — so there is no second engine
+ * to keep alive, and the operator's planetary preferences (variant parameters,
+ * colours) are the ones already configured in «Сервера». The entry screen only
+ * decides WHICH variant, and whether the country markers are drawn.
+ *
+ * Everything here is DECORATION and is `aria-hidden`: it carries nothing the
+ * form does not already say, and a turning ball is not content for a screen
+ * reader.
+ */
+
+const Globe = lazy(() => import('@/components/reactbits/originkit/Globe'))
+const GlobeMesh = lazy(() => import('@/components/reactbits/originkit/GlobeMesh'))
+const DitherGlobe = lazy(() => import('@/components/reactbits/originkit/DitherGlobe'))
+
+/**
+ * Where the markers stand when the operator left them on.
+ *
+ * NOT the customer's servers: before sign-in there are none, and the cabinet
+ * must not invent a list that looks like one. A fixed handful of well-known
+ * places reads as «the network is everywhere», which is what a decoration on an
+ * entry screen is for. With the switch off the planet is bare.
+ */
+const DECORATIVE_MARKER_COUNTRIES = ['FI', 'NL', 'DE', 'TR', 'US'] as const
+
+function decorativeMarkers(preferences: GlobePreferences): { lat: number; lng: number }[] {
+  if (!GLOBE_CATALOG[preferences.variant].supportsMarkers) return []
+  return DECORATIVE_MARKER_COUNTRIES.map((code) => countryPoint(code))
+    .filter((point): point is readonly [number, number] => point !== null)
+    .map(([lat, lng]) => ({ lat, lng }))
+}
+
+export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
+  // NOT MOUNTED BELOW `lg`, not merely hidden. A `hidden` pane still constructs
+  // the planet and asks for a WebGL context, which is exactly what a phone must
+  // not pay for on the login route — the CSS breakpoint and this check read the
+  // same query, so they can never disagree about which side of 1024 we are on.
+  const wide = useIsWideEnough()
+  if (!wide || entry.format !== 'split' || entry.visual === 'none') return null
+
+  return (
+    <div
+      className="relative hidden overflow-hidden lg:flex lg:w-1/2 lg:items-center lg:justify-center"
+      data-entry-visual={entry.visual}
+      aria-hidden="true"
+    >
+      {entry.visual === 'globe' || entry.visual === 'globe-mesh' || entry.visual === 'dither' ? (
+        <PlanetStage variant={entry.visual} showMarkers={entry.showMarkers} />
+      ) : entry.visual === 'media' ? (
+        <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
+      ) : entry.visual === 'brand' ? (
+        <BrandPane />
+      ) : (
+        <EffectPane />
+      )}
+    </div>
+  )
+}
+
+/**
+ * The same query the `lg:` utilities read, as a boolean — so the pane is not
+ * even MOUNTED on a narrow screen. Server-side (no `window`) it answers `false`,
+ * which is right: the first paint below a desktop keeps the classic screen.
+ */
+function useIsWideEnough(): boolean {
+  const [wide, setWide] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const query = window.matchMedia('(min-width: 1024px)')
+    const sync = (): void => setWide(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+
+  return wide
+}
+
+function PlanetStage({
+  variant,
+  showMarkers,
+}: {
+  readonly variant: 'globe' | 'globe-mesh' | 'dither'
+  readonly showMarkers: boolean
+}) {
+  const { branding, themeMode } = useBranding()
+  const reduceMotion = useReducedMotion() === true
+  const preferences = useMemo(() => {
+    const stored = resolveGlobePreferences(
+      (branding as { serversGlobe?: unknown }).serversGlobe,
+    )
+    // `dither` is the entry section's name for `dither-globe`; a `globe-mesh`
+    // choice leaves the stored variant alone only for its own kind.
+    const wanted =
+      variant === 'dither' ? 'dither-globe' : variant === 'globe-mesh' ? 'globe-mesh' : 'globe'
+    return { ...stored, variant: wanted } as GlobePreferences
+  }, [branding, variant])
+
+  // REDUCED MOTION GETS NO CANVAS AT ALL: not a paused one, not a static frame
+  // of WebGL. A soft lit sphere says the same thing, costs nothing, and cannot
+  // start turning when a later browser decides the media query no longer
+  // applies. `useReducedMotion` re-reads the query, so the choice follows the
+  // system setting live.
+  if (reduceMotion) {
+    return (
+      <div className="relative h-[70%] w-[70%] max-w-[560px]">
+        <div
+          className="h-full w-full rounded-full border border-primary/25"
+          style={{
+            background:
+              'radial-gradient(circle at 32% 28%, color-mix(in oklab, var(--brand-primary) 26%, transparent), transparent 62%)',
+            opacity: themeMode === 'light' ? 0.5 : 0.85,
+          }}
+        />
+      </div>
+    )
+  }
+
+  const markers = showMarkers ? decorativeMarkers(preferences) : []
+  const p = preferences.props
+  const n = (key: string, fallback: number) => (typeof p[key] === 'number' ? (p[key] as number) : fallback)
+  const s = (key: string, fallback: string) => (typeof p[key] === 'string' ? (p[key] as string) : fallback)
+  const b = (key: string, fallback: boolean) => (typeof p[key] === 'boolean' ? (p[key] as boolean) : fallback)
+
+  return (
+    <div className="relative h-[78%] w-[78%] max-w-[680px]">
+      <Suspense fallback={null}>
+        {preferences.variant === 'globe' ? (
+          <Globe
+            speed={n('speed', 2)}
+            smoothing={n('smoothing', 8)}
+            scale={n('scale', 8)}
+            direction={s('direction', 'left') === 'right' ? 'right' : 'left'}
+            stopOnHover={false}
+            initialLatitude={n('initialLatitude', 23)}
+            initialLongitude={n('initialLongitude', -23)}
+            dragSpeed={n('dragSpeed', 5)}
+            detail={n('detail', 5)}
+            fill={s('fill', 'dots') === 'solid' ? 'solid' : 'dots'}
+            fillColor={s('fillColor', '#FFFFFF')}
+            showOutline={b('showOutline', true)}
+            outlineColor={s('outlineColor', '#FFFFFF')}
+            outlineWidth={n('outlineWidth', 1)}
+            showGrid={b('showGrid', true)}
+            graticuleColor={s('graticuleColor', '#D4D4D4')}
+            oceanColor={s('oceanColor', '#000000')}
+            dots={{
+              color: s('dotColor', '#FFFFFF'),
+              size: n('dotSize', 5),
+              density: n('dotDensity', 8),
+              allDots: b('allDots', false),
+            }}
+            markerConfig={{ markers, color: s('markerColor', '#22c55e'), size: n('markerSize', 40) }}
+          />
+        ) : preferences.variant === 'globe-mesh' ? (
+          <GlobeMesh
+            dot={s('dot', '#FFFFFF')}
+            net={s('net', '#22c55e')}
+            density={n('density', 20)}
+            spin={n('spin', 20)}
+            spinDir={s('spinDir', 'right') === 'left' ? 'left' : 'right'}
+            hoverOn={false}
+            sizePercent={n('sizePercent', 100)}
+          />
+        ) : (
+          <DitherGlobe
+            colorA={s('colorA', '#0B0B12')}
+            colorB={s('colorB', '#E8E8F0')}
+            accent={s('accent', '#22c55e')}
+            pixel={n('pixel', 4)}
+            levels={n('levels', 6)}
+            land={n('land', 50)}
+            globeSize={n('globeSize', 100)}
+            glowEnabled={b('glowEnabled', true)}
+            glowSize={n('glowSize', 12)}
+            speed={n('speed', 6)}
+            dragEnabled={false}
+          />
+        )}
+      </Suspense>
+    </div>
+  )
+}
+
+function MediaPane({ url, scrim }: { readonly url: string | null; readonly scrim: number }) {
+  // The resolver already refuses anything but `https:` and a `data:image|video`
+  // payload; this repeats the rule here because `url` may arrive from a caller
+  // that bypassed it (a test, a hand-built context), and a `javascript:` source
+  // in an `<img>` is not a stylesheet question.
+  if (url === null || !/^(https:\/\/|data:(image|video)\/)/i.test(url.trim())) return null
+  const isVideo = /\.(mp4|webm)(\?|#|$)/i.test(url)
+
+  return (
+    <div className="relative h-[82%] w-[82%] max-w-[720px] overflow-hidden rounded-3xl border border-white/10">
+      {isVideo ? (
+        // Muted, looped, inlined: it is wallpaper. `playsInline` keeps iOS from
+        // taking it fullscreen, and there are no controls to grab.
+        <video
+          className="h-full w-full object-cover"
+          src={url}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+        />
+      ) : (
+        <img className="h-full w-full object-cover" src={url} alt="" />
+      )}
+      <div
+        className="absolute inset-0 bg-black"
+        style={{ opacity: Math.min(80, Math.max(0, scrim)) / 100 }}
+      />
+    </div>
+  )
+}
+
+function BrandPane() {
+  const { branding } = useBranding()
+  const tagline = branding.tagline?.trim() ?? ''
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-6 px-10">
+      <div className="h-[46%] w-[46%] max-w-[360px]">
+        <EntryMark />
+      </div>
+      {tagline.length > 0 && (
+        <p className="max-w-[420px] text-center text-xl font-medium text-[color:var(--brand-foreground)]">
+          {tagline}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The operator's mark, as large as the pane allows, lit by its own silhouette. */
+function EntryMark() {
+  const { branding } = useBranding()
+  const url = branding.logoUrl?.trim()
+  if (url !== undefined && url.length > 0) {
+    return <img className="h-full w-full object-contain" src={url} alt="" />
+  }
+  return (
+    <div
+      className="h-full w-full rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle at 34% 30%, color-mix(in oklab, var(--brand-primary) 32%, transparent), transparent 64%)',
+      }}
+    />
+  )
+}
+
+function EffectPane() {
+  return (
+    <div
+      className="h-full w-full"
+      style={{
+        background:
+          'radial-gradient(60% 60% at 42% 38%, color-mix(in oklab, var(--brand-primary) 18%, transparent), transparent 70%), radial-gradient(50% 50% at 78% 72%, color-mix(in oklab, var(--brand-primary) 10%, transparent), transparent 72%)',
+      }}
+    />
+  )
+}

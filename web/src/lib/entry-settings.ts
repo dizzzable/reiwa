@@ -21,6 +21,28 @@ export type EntryWidth = (typeof ENTRY_WIDTHS)[number];
 export const ENTRY_DENSITIES = ["compact", "regular"] as const;
 export type EntryDensity = (typeof ENTRY_DENSITIES)[number];
 
+/** `classic` — the centred sheet everywhere; `split` — two panes from `lg` up. */
+export const ENTRY_FORMATS = ["classic", "split"] as const;
+export type EntryFormat = (typeof ENTRY_FORMATS)[number];
+
+export const ENTRY_SIDES = ["left", "right"] as const;
+export type EntrySide = (typeof ENTRY_SIDES)[number];
+
+/**
+ * What stands opposite the form in `split`. The three planets are the cabinet's
+ * own globe toolkit, the same one the Servers sheet draws.
+ */
+export const ENTRY_VISUALS = [
+  "none",
+  "globe",
+  "globe-mesh",
+  "dither",
+  "media",
+  "brand",
+  "effect",
+] as const;
+export type EntryVisual = (typeof ENTRY_VISUALS)[number];
+
 export interface EntrySettings {
   /** The brand mark above the sheet. */
   readonly showLogo: boolean;
@@ -43,6 +65,14 @@ export interface EntrySettings {
   readonly sheet: EntrySheet;
   readonly width: EntryWidth;
   readonly density: EntryDensity;
+  /** The desktop format; the phone always gets `classic`. */
+  readonly format: EntryFormat;
+  readonly side: EntrySide;
+  readonly visual: EntryVisual;
+  readonly mediaUrl: string | null;
+  /** 0–80, in percent. */
+  readonly mediaScrim: number;
+  readonly showMarkers: boolean;
 }
 
 /** What every install that never opened the section keeps: the shipped screen. */
@@ -57,6 +87,14 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   sheet: "glass",
   width: "medium",
   density: "regular",
+  // The classic centred screen until the panel asks for the pair: a second pane
+  // must never appear — or start a WebGL canvas — on its own.
+  format: "classic",
+  side: "left",
+  visual: "none",
+  mediaUrl: null,
+  mediaScrim: 35,
+  showMarkers: true,
 };
 
 /** The width each choice means, in the sheet's own max-width utilities. */
@@ -79,6 +117,7 @@ export const ENTRY_DENSITY_CLASS: Readonly<Record<EntryDensity, { readonly colum
 /** Reads the section, replacing anything unreadable with the shipped value. */
 export function resolveEntrySettings(value: unknown): EntrySettings {
   const record = isRecord(value) ? value : {};
+  const visual = readOneOf(record.visual, ENTRY_VISUALS, DEFAULT_ENTRY_SETTINGS.visual);
   return {
     showLogo: readBoolean(record.showLogo, DEFAULT_ENTRY_SETTINGS.showLogo),
     showSubtitle: readBoolean(record.showSubtitle, DEFAULT_ENTRY_SETTINGS.showSubtitle),
@@ -93,7 +132,28 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     sheet: readOneOf(record.sheet, ENTRY_SHEETS, DEFAULT_ENTRY_SETTINGS.sheet),
     width: readOneOf(record.width, ENTRY_WIDTHS, DEFAULT_ENTRY_SETTINGS.width),
     density: readOneOf(record.density, ENTRY_DENSITIES, DEFAULT_ENTRY_SETTINGS.density),
+    format: readOneOf(record.format, ENTRY_FORMATS, DEFAULT_ENTRY_SETTINGS.format),
+    side: readOneOf(record.side, ENTRY_SIDES, DEFAULT_ENTRY_SETTINGS.side),
+    visual,
+    // A media pane with no usable source is no pane at all: the URL has to be
+    // something the browser can load (`https:` or a `data:` payload), which is
+    // also the only thing the panel's DTO lets through.
+    mediaUrl:
+      visual === "media" && isUsableMediaUrl(record.mediaUrl) ? (record.mediaUrl as string) : null,
+    mediaScrim: readIntInRange(record.mediaScrim, 0, 80, DEFAULT_ENTRY_SETTINGS.mediaScrim),
+    showMarkers: readBoolean(record.showMarkers, DEFAULT_ENTRY_SETTINGS.showMarkers),
   };
+}
+
+/** `https:` or a `data:image|video` payload — the only sources a pane may use. */
+function isUsableMediaUrl(value: unknown): boolean {
+  return typeof value === "string" && /^(https:\/\/|data:(image|video)\/)/i.test(value.trim());
+}
+
+function readIntInRange(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : fallback;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

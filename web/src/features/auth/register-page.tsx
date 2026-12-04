@@ -16,6 +16,7 @@ import { useLegalDocuments } from '@/lib/use-legal-documents'
 import { LegalDocumentDialog } from '@/components/legal-document-dialog'
 import type { LegalDocument } from '@/lib/api-client'
 import { ExternalAuthButtons } from './external-auth-buttons'
+import { EntryVisualPane } from './entry-visual'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { AccessModeBanner } from '@/components/access-mode-banner'
@@ -411,10 +412,20 @@ export default function RegisterPage() {
       <div
         className={cn(
           'relative z-10 mx-auto flex min-h-full w-full flex-col justify-center py-8',
-          ENTRY_WIDTH_CLASS[entry.width],
-          ENTRY_DENSITY_CLASS[entry.density].column,
+          // «Две панели», as on /sign-in: one row from `lg` up, the classic
+          // centred column below it, and no visual pane on a phone.
+          entry.format === 'split' && 'lg:mx-0 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-start lg:py-0',
         )}
       >
+        <div
+          className={cn(
+            'flex w-full flex-col justify-center',
+            ENTRY_DENSITY_CLASS[entry.density].column,
+            entry.format === 'split'
+              ? ['lg:w-1/2 lg:max-w-none lg:px-14', entry.side === 'right' && 'lg:order-2']
+              : ENTRY_WIDTH_CLASS[entry.width],
+          )}
+        >
         {/* The mark above the sheet, exactly as on /sign-in: the operator's
             logo (or the Reiwa mark) with a light traced from its own silhouette
             — not a "+" glyph inside a glowing square. The tile fades itself in,
@@ -438,6 +449,7 @@ export default function RegisterPage() {
           transition={{ delay: 0.08 }}
           className={cn(
             'w-full',
+            entry.format === 'split' && ENTRY_WIDTH_CLASS[entry.width],
             ENTRY_DENSITY_CLASS[entry.density].sheet,
             entry.sheet === 'glass' && 'entry-panel',
           )}
@@ -756,6 +768,10 @@ export default function RegisterPage() {
         {/* Reader for the document behind a consent checkbox. Mounted outside the
             form so opening it never submits anything. */}
         <LegalDocumentDialog document={openDocument} onClose={() => setOpenDocument(null)} />
+        </div>
+
+        {/* The other half of the pair — nothing unless the operator chose it. */}
+        <EntryVisualPane entry={entry} />
       </div>
     </div>
   )

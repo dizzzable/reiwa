@@ -43,16 +43,22 @@ const api = vi.hoisted(() => ({
 
 vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
+  if (typeof window !== "undefined") {
+    // A DESKTOP width, always. The pane refuses to mount below `lg` — that is
+    // what `useIsWideEnough` is for — so a stub that answered "no" for every
+    // query would silently test the phone layout in every case here.
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
+      writable: true,
       value: (query: string) => ({
-        matches: false,
+        matches: query.includes("min-width: 1024px"),
         media: query,
+        onchange: null,
         addEventListener: () => undefined,
         removeEventListener: () => undefined,
         addListener: () => undefined,
         removeListener: () => undefined,
+        dispatchEvent: () => false,
       }),
     });
   }
@@ -95,6 +101,12 @@ vi.mock("@/lib/branding-provider", () => ({
 }));
 vi.mock("@/components/ui/entry-background", () => ({ EntryBackground: () => null }));
 vi.mock("@/components/ui/entry-brand-tile", () => ({ EntryBrandTile: () => null }));
+// The planets are WebGL: jsdom has no context, and this file is about WHICH pane
+// the operator asked for, not about three.js. Each is stubbed to nothing, which
+// keeps the pane's own element (and its `data-entry-visual`) in the DOM.
+vi.mock("@/components/reactbits/originkit/Globe", () => ({ default: () => null }));
+vi.mock("@/components/reactbits/originkit/GlobeMesh", () => ({ default: () => null }));
+vi.mock("@/components/reactbits/originkit/DitherGlobe", () => ({ default: () => null }));
 
 import SignInPage from "../src/features/auth/sign-in-page";
 import i18next from "i18next";
@@ -168,8 +180,10 @@ it("draws the shipped screen when the panel sent no section at all", async () =>
   expect(container?.querySelector(".entry-panel"), "the sheet is gone").not.toBeNull();
   expect(text()).toContain(ru.auth.signInTitle);
   expect(text()).toContain(ru.auth.signInDescription);
-  expect(text()).toContain(ru.auth.orContinueWith, "the providers disappeared on their own");
-  expect(text()).toContain(ru.auth.createAccount, "the create-account link disappeared on its own");
+  // The providers are there: this is the shipped composition.
+  expect(text()).toContain(ru.auth.orContinueWith);
+  // And so is the way to create an account, with registration open.
+  expect(text()).toContain(ru.auth.createAccount);
   expect(links().some((link) => link.getAttribute("href") === "/support/guest")).toBe(true);
 });
 
@@ -224,4 +238,50 @@ it("paints no sheet at all when the operator chose «без плитки»", asy
   expect(container?.querySelector(".entry-panel"), "the glass survived").toBeNull();
   // The form is still there — only the glass is gone.
   expect(container?.querySelector("input[name='username']")).not.toBeNull();
+});
+
+it("draws no second pane unless the operator chose the desktop pair", async () => {
+  // Classic is the shipped format: on a desktop a visitor still gets one card.
+  mount();
+  await settle();
+  expect(
+    container?.querySelector("[data-entry-visual]"),
+    "a pane appeared on the classic screen",
+  ).toBeNull();
+
+  state.entry = { format: "split", visual: "globe" };
+  mount();
+  await settle();
+  const pane = container?.querySelector("[data-entry-visual]");
+  expect(pane, "the chosen visual is not on the screen").not.toBeNull();
+  expect(pane?.getAttribute("data-entry-visual")).toBe("globe");
+});
+
+it("shows the operator's own media behind the copy, dimmed by their percentage", async () => {
+  state.entry = {
+    format: "split",
+    visual: "media",
+    mediaUrl: "https://cdn.example/entry.webp",
+    mediaScrim: 60,
+  };
+  mount();
+  await settle();
+
+  const pane = container?.querySelector("[data-entry-visual='media']");
+  expect(pane, "the media pane is gone").not.toBeNull();
+  expect(pane?.querySelector("img")?.getAttribute("src")).toBe("https://cdn.example/entry.webp");
+  const scrim = Array.from(pane?.querySelectorAll("div") ?? []).find(
+    (node) => (node as HTMLElement).style.opacity === "0.6",
+  );
+  expect(scrim, "the media is not dimmed by the operator's setting").toBeDefined();
+});
+
+it("drops a media pane whose source is not something a browser may load", async () => {
+  // The panel's DTO refuses these too; the cabinet re-states the rule because a
+  // hand-edited column reaches it unchanged.
+  state.entry = { format: "split", visual: "media", mediaUrl: "javascript:alert(1)" };
+  mount();
+  await settle();
+
+  expect(container?.querySelector("[data-entry-visual='media'] img")).toBeNull();
 });

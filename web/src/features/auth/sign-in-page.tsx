@@ -12,6 +12,7 @@ import { login } from '@/lib/api-client'
 import { hashPassword } from '@/lib/crypto'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { ExternalAuthButtons } from './external-auth-buttons'
+import { EntryVisualPane } from './entry-visual'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { keepQuery } from '@/lib/keep-query'
 import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
@@ -234,12 +235,24 @@ export default function SignInPage() {
       <div
         className={cn(
           'relative z-10 mx-auto flex min-h-full w-full flex-col items-center justify-center py-8',
-          ENTRY_WIDTH_CLASS[entry.width],
-          ENTRY_DENSITY_CLASS[entry.density].column,
+          // «Две панели» (owner, 05.12.2026): from `lg` up the screen is one row
+          // — the form on its side, the operator's visual on the other. Below
+          // `lg` it stays the classic centred column, and the visual is not
+          // rendered at all (no canvas, no clip, no download).
+          entry.format === 'split' && 'lg:mx-0 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-start lg:py-0',
         )}
       >
-        {/* Logo — the operator can take the mark off the screen. */}
-        {entry.showLogo && <EntryBrandTile />}
+        <div
+          className={cn(
+            'flex w-full flex-col items-center justify-center',
+            ENTRY_DENSITY_CLASS[entry.density].column,
+            entry.format === 'split'
+              ? ['lg:w-1/2 lg:max-w-none lg:px-14', entry.side === 'right' && 'lg:order-2']
+              : ENTRY_WIDTH_CLASS[entry.width],
+          )}
+        >
+          {/* Logo — the operator can take the mark off the screen. */}
+          {entry.showLogo && <EntryBrandTile />}
 
         {/* The entry sheet. Everything the visitor acts on — the title, the
             fields, the primary action and the two secondary ones — sits on one
@@ -254,6 +267,10 @@ export default function SignInPage() {
           transition={{ delay: 0.15 }}
           className={cn(
             'flex w-full flex-col',
+            // In the pair the sheet keeps the operator's width instead of
+            // stretching across the half, which would read as a form stretched
+            // to fill.
+            entry.format === 'split' && ENTRY_WIDTH_CLASS[entry.width],
             ENTRY_DENSITY_CLASS[entry.density].sheet,
             entry.sheet === 'glass' && 'entry-panel',
           )}
@@ -431,6 +448,11 @@ export default function SignInPage() {
 
           {entry.showSupport && <GuestSupportLink className="mt-4 self-center" />}
         </motion.div>
+        </div>
+
+        {/* The other half of the pair. It renders nothing unless the operator
+            chose «две панели» with a visual, and nothing below `lg` either. */}
+        <EntryVisualPane entry={entry} />
       </div>
     </div>
   )
