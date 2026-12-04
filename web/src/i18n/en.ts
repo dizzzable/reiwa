@@ -1848,6 +1848,10 @@ export const en: RuDict = {
     aboveTraffic: '+{{value}} GB',
     aboveUnlimitedDevices: 'unlimited devices',
     aboveUnlimitedTraffic: 'unlimited traffic',
+    // Its own wording for the second part: «+20 GB» beside the first part's own
+    // number would not say which part keeps it.
+    aboveSecondPartTraffic: '+{{value}} GB for the second part',
+    aboveUnlimitedTrafficSecond: 'unlimited traffic on the second part',
     keepsAddOns: 'Your add-ons stay: {{items}}.',
     addOnUntil: '{{item}} until {{date}}',
     addOnUntilEnd: '{{item}} until the subscription ends',

@@ -293,6 +293,18 @@ export interface CarriedAbovePlan {
   unlimitedDevices: boolean;
   /** Unlimited traffic stays on a finite new plan (an operator's setting). */
   unlimitedTraffic: boolean;
+  /**
+   * Gigabytes kept above the new plan's SECOND part, on a subscription of two
+   * parts that keeps its second part: extra traffic bought for it, an
+   * operator's raise, a legacy add-on. Absent when nothing carries — and from a
+   * panel older than the field, which the review renders as no line at all.
+   */
+  secondTrafficLimitGb?: number;
+  /**
+   * A second part an operator made unlimited over the finite limit its plan
+   * issued stays unlimited onto a finite new plan. Absent when it does not.
+   */
+  secondUnlimitedTraffic?: boolean;
 }
 
 // ─── Renewal (combined multi-subscription) ───────────────────────────────────

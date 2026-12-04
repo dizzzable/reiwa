@@ -230,6 +230,25 @@ describe("upgrade review: what the subscription keeps above the new plan", () =>
 
     expect(text()).not.toContain(KEEPS_PREFIX);
   });
+
+  it("names the SECOND part's own carry, on the part it belongs to (owner, 04.12.2026)", async () => {
+    // The plan keeps its second part and the subscriber holds 20 GB above what
+    // that part's plan issued — extra traffic he bought, or an operator's raise.
+    // It carries onto the new plan, and the review says so on the second part
+    // rather than as another first-part number.
+    await review({
+      ...PRICED,
+      carriedAbovePlan: {
+        deviceLimit: 0,
+        trafficLimitGb: 0,
+        unlimitedDevices: false,
+        unlimitedTraffic: false,
+        secondTrafficLimitGb: 20,
+      },
+    });
+
+    expect(text()).toContain("Сверх тарифа: +20 ГБ второй части — это сохранится и на новом тарифе.");
+  });
 });
 
 describe("the line's wording", () => {
@@ -265,6 +284,52 @@ describe("the line's wording", () => {
         enT,
       ),
     ).toBe("Above your plan: +2 devices, +10 GB — you keep this on the new plan too.");
+  });
+
+  it("puts the second part's carry beside the first part's, each named", () => {
+    expect(
+      describeCarriedAbovePlan(
+        {
+          deviceLimit: 0,
+          trafficLimitGb: 10,
+          unlimitedDevices: false,
+          unlimitedTraffic: false,
+          secondTrafficLimitGb: 20,
+        },
+        finite,
+        ruT,
+      ),
+    ).toBe("Сверх тарифа: +10 ГБ, +20 ГБ второй части — это сохранится и на новом тарифе.");
+    expect(
+      describeCarriedAbovePlan(
+        {
+          deviceLimit: 0,
+          trafficLimitGb: 0,
+          unlimitedDevices: false,
+          unlimitedTraffic: false,
+          secondUnlimitedTraffic: true,
+        },
+        finite,
+        enT,
+      ),
+    ).toBe("Above your plan: unlimited traffic on the second part — you keep this on the new plan too.");
+  });
+
+  it("shows nothing for a second part that carries nothing, on any cabinet", () => {
+    // A panel older than the two fields sends neither, and «+0 ГБ» is never a
+    // line; `0` is read the same way, since the panel omits it.
+    for (const carried of [
+      { deviceLimit: 0, trafficLimitGb: 0, unlimitedDevices: false, unlimitedTraffic: false },
+      {
+        deviceLimit: 0,
+        trafficLimitGb: 0,
+        unlimitedDevices: false,
+        unlimitedTraffic: false,
+        secondTrafficLimitGb: 0,
+      },
+    ] as const) {
+      expect(describeCarriedAbovePlan(carried, finite, ruT)).toBeNull();
+    }
   });
 
   it("never says «докупленные»: the part above the plan is not always bought", () => {

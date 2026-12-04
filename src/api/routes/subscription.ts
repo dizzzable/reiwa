@@ -157,6 +157,8 @@ function readCarriedAbovePlan(raw: unknown): {
   trafficLimitGb: number;
   unlimitedDevices: boolean;
   unlimitedTraffic: boolean;
+  secondTrafficLimitGb?: number;
+  secondUnlimitedTraffic?: boolean;
 } | null {
   if (raw === null || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
@@ -173,10 +175,28 @@ function readCarriedAbovePlan(raw: unknown): {
   ) {
     return null;
   }
-  if (deviceLimit === 0 && trafficLimitGb === 0 && !unlimitedDevices && !unlimitedTraffic) {
+  // THE SECOND PART'S OWN TWO FIELDS (owner, 04.12.2026) are OPTIONAL: absent
+  // from a panel older than them, and absent when nothing carries onto the
+  // second part. Each is passed on only in its own shape — a malformed one says
+  // nothing there and leaves the rest of the carry intact.
+  const secondTrafficLimitGb = value.secondTrafficLimitGb === undefined ? undefined : count(value.secondTrafficLimitGb);
+  const secondUnlimitedTraffic =
+    typeof value.secondUnlimitedTraffic === "boolean" ? value.secondUnlimitedTraffic : undefined;
+  const second =
+    secondTrafficLimitGb === undefined || secondTrafficLimitGb === null
+      ? {}
+      : { secondTrafficLimitGb };
+  if (deviceLimit === 0 && trafficLimitGb === 0 && !unlimitedDevices && !unlimitedTraffic && Object.keys(second).length === 0 && secondUnlimitedTraffic !== true) {
     return null;
   }
-  return { deviceLimit, trafficLimitGb, unlimitedDevices, unlimitedTraffic };
+  return {
+    deviceLimit,
+    trafficLimitGb,
+    unlimitedDevices,
+    unlimitedTraffic,
+    ...second,
+    ...(secondUnlimitedTraffic === true ? { secondUnlimitedTraffic: true } : {}),
+  };
 }
 
 /**

@@ -34,5 +34,15 @@ export function describeCarriedAbovePlan(
     if (carried.unlimitedTraffic) items.push(t("upgrade.aboveUnlimitedTraffic"));
     else if (carried.trafficLimitGb > 0) items.push(t("upgrade.aboveTraffic", { value: carried.trafficLimitGb }));
   }
+  // THE SECOND PART'S OWN CARRY (owner, 04.12.2026). It is NOT checked against
+  // the target here: a plan's second part is not on this screen (`UpgradePlanOption`
+  // carries the first part's limits only), and the panel has already decided —
+  // it sends these fields only when the new plan keeps the part and something
+  // sits above it. So whatever arrives is shown as it is.
+  if (carried.secondUnlimitedTraffic) {
+    items.push(t("upgrade.aboveUnlimitedTrafficSecond"));
+  } else if (typeof carried.secondTrafficLimitGb === "number" && carried.secondTrafficLimitGb > 0) {
+    items.push(t("upgrade.aboveSecondPartTraffic", { value: carried.secondTrafficLimitGb }));
+  }
   return items.length === 0 ? null : t("upgrade.keepsAbovePlan", { items: items.join(", ") });
 }

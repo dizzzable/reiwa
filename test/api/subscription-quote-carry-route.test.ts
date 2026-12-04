@@ -128,4 +128,51 @@ describe("subscription quote route: what an upgrade keeps above the plan", () =>
 
     expect(flat.carriedAbovePlan).toEqual(CARRIED);
   });
+
+  it("passes the second part's carry through, and only in its own shape", async () => {
+    // Owner, 04.12.2026: what sits above the second part's issued limit carries
+    // onto the new plan, and the review says so on that part.
+    const flat = await quote(
+      panelQuote({ carriedAbovePlan: { ...CARRIED, secondTrafficLimitGb: 20 } }),
+    );
+    expect(flat.carriedAbovePlan).toEqual({ ...CARRIED, secondTrafficLimitGb: 20 });
+
+    const unlimited = await quote(
+      panelQuote({ carriedAbovePlan: { ...CARRIED, secondUnlimitedTraffic: true } }),
+    );
+    expect(unlimited.carriedAbovePlan).toEqual({ ...CARRIED, secondUnlimitedTraffic: true });
+
+    // Malformed: that one field says nothing, the rest of the carry stands.
+    for (const second of [
+      { secondTrafficLimitGb: 1.5 },
+      { secondTrafficLimitGb: -20 },
+      { secondTrafficLimitGb: "20" },
+      { secondUnlimitedTraffic: "yes" },
+    ]) {
+      const partial = await quote(panelQuote({ carriedAbovePlan: { ...CARRIED, ...second } }));
+      expect(partial.carriedAbovePlan, JSON.stringify(second)).toEqual(CARRIED);
+    }
+  });
+
+  it("shows a second-part carry even when nothing carries on the first part", async () => {
+    const flat = await quote(
+      panelQuote({
+        carriedAbovePlan: {
+          deviceLimit: 0,
+          trafficLimitGb: 0,
+          unlimitedDevices: false,
+          unlimitedTraffic: false,
+          secondTrafficLimitGb: 20,
+        },
+      }),
+    );
+
+    expect(flat.carriedAbovePlan).toEqual({
+      deviceLimit: 0,
+      trafficLimitGb: 0,
+      unlimitedDevices: false,
+      unlimitedTraffic: false,
+      secondTrafficLimitGb: 20,
+    });
+  });
 });
