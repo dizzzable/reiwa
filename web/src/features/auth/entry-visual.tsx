@@ -7,6 +7,7 @@ import {
   type GlobePreferences,
 } from '@/components/reactbits/originkit/globe-preferences'
 import { countryPoint } from '@/features/servers/country-points'
+import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { useBranding } from '@/lib/branding-provider'
 import type { EntrySettings } from '@/lib/entry-settings'
 
@@ -88,8 +89,10 @@ function useIsWideEnough(): boolean {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
     const query = window.matchMedia('(min-width: 1024px)')
+    // No synchronous `setWide(query.matches)` here: the initialiser already
+    // answered that question for this render, and calling it again inside the
+    // effect would be a cascading render for nothing.
     const sync = (): void => setWide(query.matches)
-    sync()
     query.addEventListener('change', sync)
     return () => query.removeEventListener('change', sync)
   }, [])
@@ -240,37 +243,20 @@ function BrandPane() {
   const { branding } = useBranding()
   const tagline = branding.tagline?.trim() ?? ''
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-6 px-10">
-      <div className="h-[46%] w-[46%] max-w-[360px]">
-        <EntryMark />
+    <div className="flex h-full w-full flex-col items-center justify-center gap-10 px-10">
+      {/* The cabinet's own mark, scaled up rather than re-drawn: whatever the
+          operator set (a logo, the stock mark, a frame) is what stands here. */}
+      <div className="origin-center scale-[2.6]">
+        <EntryBrandTile />
       </div>
       {tagline.length > 0 && (
-        <p className="max-w-[420px] text-center text-xl font-medium text-[color:var(--brand-foreground)]">
+        <p className="max-w-[440px] text-center text-xl font-medium text-[color:var(--brand-foreground)]">
           {tagline}
         </p>
       )}
     </div>
   )
 }
-
-/** The operator's mark, as large as the pane allows, lit by its own silhouette. */
-function EntryMark() {
-  const { branding } = useBranding()
-  const url = branding.logoUrl?.trim()
-  if (url !== undefined && url.length > 0) {
-    return <img className="h-full w-full object-contain" src={url} alt="" />
-  }
-  return (
-    <div
-      className="h-full w-full rounded-full"
-      style={{
-        background:
-          'radial-gradient(circle at 34% 30%, color-mix(in oklab, var(--brand-primary) 32%, transparent), transparent 64%)',
-      }}
-    />
-  )
-}
-
 function EffectPane() {
   return (
     <div
