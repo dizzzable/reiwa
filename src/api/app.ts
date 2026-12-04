@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from "express";
 import path from "node:path";
 import fs from "node:fs";
 import cookieParser from "cookie-parser";
+import compression from "compression";
 import cors from "cors";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
@@ -338,6 +339,27 @@ export function createApp(deps: CreateAppDeps) {
     }),
   );
   app.use(cookieParser());
+
+  // ── Compression ───────────────────────────────────────────────────────────
+  //
+  // The single-image deployment serves the built SPA from this Express server,
+  // and it shipped no compression at all: `index-*.js` went over the wire at its
+  // full size (a measured 1 094 KiB for the entry route) unless the operator
+  // happened to put nginx with gzip in front — the fork's report measured the
+  // same gap. `compression` is the standard Express answer: it gzips
+  // compressible types (JSON, JS, CSS, SVG, text) over the threshold and leaves
+  // images/fonts alone, and it skips compression the client did not ask for.
+  app.use(
+    compression({
+      // Below a kilobyte the framing costs more than it saves.
+      threshold: 1024,
+      // SSE and already-compressed bodies must pass through untouched.
+      filter: (req, res) => {
+        if (req.headers["cache-control"] === "no-transform") return false;
+        return compression.filter(req, res);
+      },
+    }),
+  );
 
   // ── CORS ──────────────────────────────────────────────────────────────────
   app.use(
