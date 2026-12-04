@@ -10,6 +10,7 @@ import {
   type PublicExternalProvider,
 } from '@/lib/api-client'
 import { ProviderIcon } from './provider-icons'
+import { cn } from '@/lib/utils'
 
 const OAUTH_PROVIDERS = new Set(['GOOGLE', 'YANDEX', 'MAILRU'])
 
@@ -25,7 +26,7 @@ const OAUTH_PROVIDERS = new Set(['GOOGLE', 'YANDEX', 'MAILRU'])
  *
  * Renders nothing when no providers are enabled.
  */
-export function ExternalAuthButtons() {
+export function ExternalAuthButtons({ className }: { className?: string } = {}) {
   const { t } = useTranslation()
   const { botUsername } = useBranding()
 
@@ -45,7 +46,7 @@ export function ExternalAuthButtons() {
   if (oauth.length === 0 && !telegramOidc && !telegramWidget) return null
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div className={cn('flex w-full flex-col gap-3', className)}>
       <div className="flex items-center gap-3">
         <span className="h-px flex-1 bg-[color:var(--color-border-soft)]" />
         <span className="text-xs text-[color:var(--brand-muted-foreground)]">{t('auth.orContinueWith')}</span>

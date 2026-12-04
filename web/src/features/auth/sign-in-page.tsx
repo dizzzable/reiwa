@@ -232,7 +232,7 @@ export default function SignInPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.15 }}
-          className="entry-panel w-full px-5 py-6"
+          className="entry-panel flex w-full flex-col px-5 py-6"
         >
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
@@ -386,29 +386,20 @@ export default function SignInPage() {
             </PressPlate>
           </div>
           </motion.form>
-        </motion.div>
 
-        {/* External sign-in (renders nothing when no providers are enabled).
-            Below the sheet: the providers are another way IN, the sheet is the
-            form itself. */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.32 }}
-          className="w-full"
-        >
-          <ExternalAuthButtons />
-        </motion.div>
+          {/* EVERYTHING THE VISITOR CAN PRESS IS ON THE ONE SHEET (owner,
+              04.12.2026): the divider, the providers and the way out used to
+              sit under the glass as loose buttons, so the screen read as a form
+              with things scattered beneath it. They live on the same piece of
+              glass now, in the same padding, which is what makes it one tile.
 
-        {/* The way out, under the sheet: a quiet glass capsule, not a second
-            brand-coloured action. */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-          className="flex justify-center"
-        >
-          <GuestSupportLink />
+              Both blocks own their vertical rhythm instead of a wrapper doing
+              it: each renders NOTHING when its feature is off, and a wrapper's
+              margin would then leave an empty band (or an empty capsule-height
+              gap) where the operator has no providers and no guest chat. */}
+          <ExternalAuthButtons className="mt-5" />
+
+          <GuestSupportLink className="mt-4 self-center" />
         </motion.div>
       </div>
     </div>

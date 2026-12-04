@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LifeBuoy } from 'lucide-react'
 
 import { getGuestSupportConfig } from '@/lib/api-client'
+import { cn } from '@/lib/utils'
 
 /**
  * Discreet entry point to the anonymous (guest) support chat, shown on the
@@ -17,8 +18,12 @@ import { getGuestSupportConfig } from '@/lib/api-client'
  * link never appears when the operator has switched the anonymous chat off.
  * Shares the `['guest-support-config']` query key with the guest support page
  * so the config is fetched once and cached across the flow.
+ *
+ * `className` lands on the capsule ITSELF, not on a wrapper: a screen that puts
+ * it on the entry sheet can space and centre it without leaving an empty gap on
+ * the screens where the operator has the chat switched off (this renders `null`).
  */
-export function GuestSupportLink() {
+export function GuestSupportLink({ className }: { className?: string } = {}) {
   const { t } = useTranslation()
   const { data } = useQuery({
     queryKey: ['guest-support-config'],
@@ -31,7 +36,10 @@ export function GuestSupportLink() {
   return (
     <Link
       to="/support/guest"
-      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground backdrop-blur-xl transition-colors hover:border-(--brand-ink)/40 hover:text-foreground"
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground backdrop-blur-xl transition-colors hover:border-(--brand-ink)/40 hover:text-foreground',
+        className,
+      )}
     >
       <LifeBuoy className="h-3.5 w-3.5" />
       {t('guestSupport.entry')}

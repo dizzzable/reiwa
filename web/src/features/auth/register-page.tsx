@@ -711,41 +711,28 @@ export default function RegisterPage() {
             </PressPlate>
           </motion.form>
         )}
+
+          {/* ONE TILE, as on sign-in (owner, 04.12.2026): the providers, the way
+              back to sign-in and the way out live on the same sheet as the form.
+              Each block carries its own top margin because it renders NOTHING
+              when its feature is off — a wrapper's margin would then leave a gap
+              where the operator has no providers or no guest chat. */}
+          <ExternalAuthButtons className="mt-5" />
+
+          <div className="mt-5 flex flex-col items-center gap-3 text-center">
+            <p className="text-sm text-[color:var(--brand-muted-foreground)]">
+              {t('register.hasAccount')}{' '}
+              <Link to="/login" className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
+                {t('register.signIn')}
+              </Link>
+            </p>
+            <GuestSupportLink />
+          </div>
         </motion.div>
 
         {/* Reader for the document behind a consent checkbox. Mounted outside the
             form so opening it never submits anything. */}
         <LegalDocumentDialog document={openDocument} onClose={() => setOpenDocument(null)} />
-
-        {/* External sign-in / registration (renders nothing when disabled).
-            Below the sheet: providers are another way in, the sheet is the
-            form itself. */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.15 }}
-          className="mt-6 w-full"
-        >
-          <ExternalAuthButtons />
-        </motion.div>
-
-        {/* Sign-in link — always visible, under the sheet with the way out */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.2 }}
-          className="mt-6 text-center"
-        >
-          <p className="text-sm text-[color:var(--brand-muted-foreground)]">
-            {t('register.hasAccount')}{' '}
-            <Link to="/login" className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
-              {t('register.signIn')}
-            </Link>
-          </p>
-          <div className="mt-4 flex justify-center">
-            <GuestSupportLink />
-          </div>
-        </motion.div>
       </div>
     </div>
   )
