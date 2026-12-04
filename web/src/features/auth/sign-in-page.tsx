@@ -14,6 +14,8 @@ import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { ExternalAuthButtons } from './external-auth-buttons'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { keepQuery } from '@/lib/keep-query'
+import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { cn } from '@/lib/utils'
 import { nextDestinationQuery, readNextDestination, sanitizeNextDestination } from '@/lib/next-destination'
 import { useBranding } from '@/lib/branding-provider'
 import { useAccessMode } from '@/lib/use-access-mode'
@@ -69,12 +71,22 @@ export default function SignInPage() {
   // The account has no password yet (imported without one): where its reset
   // link went. Not an error — the way in for the real owner.
   const [passwordNotSet, setPasswordNotSet] = useState<PasswordNotSetDelivery | null>(null)
-  const { botUsername, branding } = useBranding()
+  // `entry` is read defensively: the provider always supplies it, but a caller
+  // that paints this page with a partial branding context (an older build's
+  // mock, a screen test) must still get the SHIPPED composition rather than a
+  // crash on the first switch it reads.
+  const brandingContext = useBranding()
+  const { botUsername, branding } = brandingContext
+  const entry = brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS
   // With e-mail registration on, an address signs in through this same field —
   // the panel takes it as the login. The field, its name and what is sent stay
   // one: only the words say that both identifiers work.
-  const { emailRegistration } = useAccessMode()
+  const { emailRegistration, registrationBlocked } = useAccessMode()
   const acceptsEmail = emailRegistration === true
+  // «Создать аккаунт» is not merely an operator preference: a closed
+  // registration makes the link a dead end, so it goes away whatever the
+  // branding section says.
+  const showCreateAccount = entry.showCreateAccount && !registrationBlocked
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -219,28 +231,42 @@ export default function SignInPage() {
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
       <EntryBackground intensity="medium" />
 
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center gap-8 py-8">
-        {/* Logo */}
-        <EntryBrandTile />
+      <div
+        className={cn(
+          'relative z-10 mx-auto flex min-h-full w-full flex-col items-center justify-center py-8',
+          ENTRY_WIDTH_CLASS[entry.width],
+          ENTRY_DENSITY_CLASS[entry.density].column,
+        )}
+      >
+        {/* Logo — the operator can take the mark off the screen. */}
+        {entry.showLogo && <EntryBrandTile />}
 
         {/* The entry sheet. Everything the visitor acts on — the title, the
             fields, the primary action and the two secondary ones — sits on one
-            piece of glass over the background. Opacity-only entrance: the glass
-            inputs inside carry backdrop-filter, and moving them (y-slide)
-            re-blurs their backdrop every frame on WebKit. */}
+            piece of glass over the background. `sheet: 'none'` drops the glass
+            and leaves the form on the operator's background; the paddings stay,
+            so the fields do not shift when it is switched off. Opacity-only
+            entrance: the glass inputs inside carry backdrop-filter, and moving
+            them (y-slide) re-blurs their backdrop every frame on WebKit. */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.15 }}
-          className="entry-panel flex w-full flex-col px-5 py-6"
+          className={cn(
+            'flex w-full flex-col',
+            ENTRY_DENSITY_CLASS[entry.density].sheet,
+            entry.sheet === 'glass' && 'entry-panel',
+          )}
         >
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
-              {t('auth.signInTitle')}
+              {entry.title ?? t('auth.signInTitle')}
             </h1>
-            <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
-              {t('auth.signInDescription')}
-            </p>
+            {entry.showSubtitle && (
+              <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
+                {entry.subtitle ?? t('auth.signInDescription')}
+              </p>
+            )}
           </div>
 
           {/* Form. Opacity-only entrance, same reason as the sheet above. */}
@@ -361,7 +387,7 @@ export default function SignInPage() {
               break outright (`whitespace-nowrap` in `stadiumClasses`): 13 px of
               «Создать аккаунт» plus this padding is ~124 px, so even a 320 px
               screen keeps one line. English and German measure shorter. */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className={cn('grid gap-3', showCreateAccount ? 'grid-cols-2' : 'grid-cols-1')}>
             <PressPlate className="min-w-0">
               <PressLink
                 to={keepQuery('/recover')}
@@ -373,17 +399,19 @@ export default function SignInPage() {
                 {t('auth.forgotPasswordButton')}
               </PressLink>
             </PressPlate>
-            <PressPlate className="min-w-0">
-              <PressLink
-                to={keepQuery('/register')}
-                variant="secondary"
-                size="md"
-                className="px-3 text-[13px] sm:px-4 sm:text-sm"
-                watermark={branding.brandName}
-              >
-                {t('auth.createAccount')}
-              </PressLink>
-            </PressPlate>
+            {showCreateAccount && (
+              <PressPlate className="min-w-0">
+                <PressLink
+                  to={keepQuery('/register')}
+                  variant="secondary"
+                  size="md"
+                  className="px-3 text-[13px] sm:px-4 sm:text-sm"
+                  watermark={branding.brandName}
+                >
+                  {t('auth.createAccount')}
+                </PressLink>
+              </PressPlate>
+            )}
           </div>
           </motion.form>
 
@@ -396,10 +424,12 @@ export default function SignInPage() {
               Both blocks own their vertical rhythm instead of a wrapper doing
               it: each renders NOTHING when its feature is off, and a wrapper's
               margin would then leave an empty band (or an empty capsule-height
-              gap) where the operator has no providers and no guest chat. */}
-          <ExternalAuthButtons className="mt-5" />
+              gap) where the operator has no providers and no guest chat. The
+              operator can also switch either of them out of the screen
+              altogether («Экран входа» → «Провайдеры» / «Поддержка»). */}
+          {entry.showProviders && <ExternalAuthButtons className="mt-5" />}
 
-          <GuestSupportLink className="mt-4 self-center" />
+          {entry.showSupport && <GuestSupportLink className="mt-4 self-center" />}
         </motion.div>
       </div>
     </div>

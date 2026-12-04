@@ -1031,7 +1031,14 @@ function hasOptionalPlatformBranding(record: Record<string, unknown>, key: strin
     value === undefined ||
     (isRecord(value) &&
       (value["projectName"] === null || isString(value["projectName"])) &&
-      (value["webTitle"] === null || isString(value["webTitle"])))
+      (value["webTitle"] === null || isString(value["webTitle"])) &&
+      // «Экран входа» (owner, 04.12.2026): an OBJECT the SPA re-states field by
+      // field (`web/src/lib/entry-settings.ts`), so only the container is
+      // checked here. Its contents cannot fool a total reader, and refusing
+      // them would cost the operator the WHOLE branding snapshot — the very
+      // reason this guard is all-or-nothing (see `serversGlobe` in
+      // `web/src/types/branding.ts`).
+      (value["entry"] === undefined || isRecord(value["entry"])))
   );
 }
 

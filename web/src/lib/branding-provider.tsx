@@ -50,6 +50,7 @@ import {
 } from "@/lib/branding-provider-policy";
 import { reportClientError } from "@/lib/client-error-reporter";
 import { documentTitleOf } from "@/lib/document-title";
+import { resolveEntrySettings, type EntrySettings } from "@/lib/entry-settings";
 import {
   DEFAULT_BRANDING,
   DEFAULT_PUBLIC_CONFIG,
@@ -70,6 +71,13 @@ interface BrandingContextValue {
   readonly botUsername: string | null;
   readonly supportUsername: string | null;
   readonly emailEnabled: boolean;
+  /**
+   * «Экран входа»: the operator's composition of the sign-in and sign-up
+   * screens. Always complete — `resolveEntrySettings` fills every field from
+   * the shipped defaults, so a panel older than the section reads exactly like
+   * an install that never touched it.
+   */
+  readonly entry: EntrySettings;
   /** Effective representation of the operator-selected concept. */
   readonly themeMode: BrandingThemeMode;
   /** `true` only when the operator explicitly unlocked light/dark selection. */
@@ -88,6 +96,7 @@ const BrandingContext = createContext<BrandingContextValue>({
   botUsername: DEFAULT_PUBLIC_CONFIG.botUsername ?? null,
   supportUsername: DEFAULT_PUBLIC_CONFIG.supportUsername ?? null,
   emailEnabled: DEFAULT_PUBLIC_CONFIG.emailEnabled ?? false,
+  entry: resolveEntrySettings(undefined),
   themeMode: "dark",
   canChooseThemeMode: false,
   setThemeMode: () => undefined,
@@ -456,6 +465,7 @@ export function BrandingProvider({ children }: PropsWithChildren) {
       botUsername: config.botUsername ?? null,
       supportUsername: config.supportUsername ?? null,
       emailEnabled: config.emailEnabled ?? false,
+      entry: resolveEntrySettings(config.platformBranding?.entry),
       themeMode,
       canChooseThemeMode,
       setThemeMode,
@@ -471,7 +481,7 @@ export function BrandingProvider({ children }: PropsWithChildren) {
       // waiters instead of hanging on defaults forever.
       isLoading: isLoading || isPlaceholderData,
     }),
-    [effectiveBranding, config.locales, config.defaultLocale, config.defaultCurrency, config.customIcons, config.botUsername, config.supportUsername, config.emailEnabled, themeMode, canChooseThemeMode, setThemeMode, isLoading, isPlaceholderData],
+    [effectiveBranding, config.locales, config.defaultLocale, config.defaultCurrency, config.customIcons, config.botUsername, config.supportUsername, config.emailEnabled, config.platformBranding?.entry, themeMode, canChooseThemeMode, setThemeMode, isLoading, isPlaceholderData],
   );
 
   return (

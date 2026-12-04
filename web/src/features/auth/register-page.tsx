@@ -20,6 +20,8 @@ import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { AccessModeBanner } from '@/components/access-mode-banner'
 import { PolicyWaitNote } from '@/components/policy-wait-note'
+import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { cn } from '@/lib/utils'
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
@@ -68,7 +70,11 @@ async function sha256(message: string): Promise<string> {
 export default function RegisterPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const { branding } = useBranding()
+  const brandingContext = useBranding()
+  const { branding } = brandingContext
+  // Defensive, as on the sign-in screen: a partial branding context renders the
+  // shipped composition instead of crashing on the first switch read.
+  const entry = brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS
   const {
     registrationBlocked,
     restricted,
@@ -402,29 +408,45 @@ export default function RegisterPage() {
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
       <EntryBackground intensity="low" />
 
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
+      <div
+        className={cn(
+          'relative z-10 mx-auto flex min-h-full w-full flex-col justify-center py-8',
+          ENTRY_WIDTH_CLASS[entry.width],
+          ENTRY_DENSITY_CLASS[entry.density].column,
+        )}
+      >
         {/* The mark above the sheet, exactly as on /sign-in: the operator's
             logo (or the Reiwa mark) with a light traced from its own silhouette
             — not a "+" glyph inside a glowing square. The tile fades itself in,
             and the mark carries a drop-shadow glow, so it is never moved
-            geometrically (same rule as every entry screen). */}
-        <div className="mb-4 flex justify-center">
-          <EntryBrandTile />
-        </div>
+            geometrically (same rule as every entry screen). The branding
+            section can take it off the screen. */}
+        {entry.showLogo && (
+          <div className="mb-4 flex justify-center">
+            <EntryBrandTile />
+          </div>
+        )}
 
         {/* Same glass sheet as /sign-in: the title and the whole form live on
-            one piece of glass over the background. Opacity-only entrance — the
-            glass inputs inside carry backdrop-filter, and a y-slide re-blurs
-            their backdrop every frame on WebKit. */}
+            one piece of glass over the background; `sheet: 'none'` drops the
+            glass and keeps the paddings. Opacity-only entrance — the glass
+            inputs inside carry backdrop-filter, and a y-slide re-blurs their
+            backdrop every frame on WebKit. */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.08 }}
-          className="entry-panel w-full px-5 py-6"
+          className={cn(
+            'w-full',
+            ENTRY_DENSITY_CLASS[entry.density].sheet,
+            entry.sheet === 'glass' && 'entry-panel',
+          )}
         >
           <div className="mb-5 text-center">
             <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">{t('register.title')}</h1>
-            <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">{t('register.subtitle')}</p>
+            {entry.showSubtitle && (
+              <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">{t('register.subtitle')}</p>
+            )}
           </div>
 
           {/* Mode-aware body: blocked banner / invite gate / registration form */}
@@ -716,8 +738,9 @@ export default function RegisterPage() {
               back to sign-in and the way out live on the same sheet as the form.
               Each block carries its own top margin because it renders NOTHING
               when its feature is off — a wrapper's margin would then leave a gap
-              where the operator has no providers or no guest chat. */}
-          <ExternalAuthButtons className="mt-5" />
+              where the operator has no providers or no guest chat. The branding
+              section can switch either of them out of the screens entirely. */}
+          {entry.showProviders && <ExternalAuthButtons className="mt-5" />}
 
           <div className="mt-5 flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-[color:var(--brand-muted-foreground)]">
@@ -726,7 +749,7 @@ export default function RegisterPage() {
                 {t('register.signIn')}
               </Link>
             </p>
-            <GuestSupportLink />
+            {entry.showSupport && <GuestSupportLink />}
           </div>
         </motion.div>
 

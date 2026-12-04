@@ -777,6 +777,14 @@ export interface PublicConfig {
   platformBranding?: {
     projectName: string | null;
     webTitle: string | null;
+    /**
+     * «Экран входа»: which blocks the sign-in / sign-up screens show, their
+     * texts and the shape of their sheet (owner, 04.12.2026). The panel fills
+     * every field, and `resolveEntrySettings` re-states the whole object from
+     * `unknown`, so a panel older than it — or a hand-edited column — still
+     * yields a complete, safe answer.
+     */
+    entry?: unknown;
   };
   /**
    * Whether platform email delivery is configured + enabled. When `false`,
