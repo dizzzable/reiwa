@@ -50,6 +50,13 @@ import {
     CatmullRomCurve3,
     Vector3,
     CanvasTexture,
+    BufferGeometry,
+    Float32BufferAttribute,
+    Line,
+    ShaderMaterial,
+    Sprite,
+    SpriteMaterial,
+    AdditiveBlending,
 } from "three";
 import { geoEquirectangular, geoPath } from "d3-geo";
 
@@ -184,14 +191,142 @@ function latLngToPosition(
     return { x, y, z };
 }
 
+/**
+ * The great-circle path between two unit vectors, lifted off the surface so the
+ * line is a flight path rather than a scratch on the glass.
+ *
+ * A straight chord would cut THROUGH the planet — the far side of every route
+ * would vanish behind the sphere and the line would leave the surface at both
+ * ends. Spherical interpolation keeps it on the ball, and the `lift` bump peaks
+ * at the midpoint, which is also what makes the direction readable.
+ */
+function arcPoints(
+    from: { x: number; y: number; z: number },
+    to: { x: number; y: number; z: number },
+    radius: number,
+    segments: number,
+    lift: number
+): Float32Array {
+    const positions = new Float32Array((segments + 1) * 3);
+    const dot = Math.max(-1, Math.min(1, from.x * to.x + from.y * to.y + from.z * to.z));
+    const theta = Math.acos(dot);
+    const sinTheta = Math.sin(theta);
+    for (let i = 0; i <= segments; i += 1) {
+        const t = i / segments;
+        // Coincident points have no path; fall back to the point itself so the
+        // loop cannot divide by zero.
+        const a = sinTheta < 1e-6 ? 1 - t : Math.sin((1 - t) * theta) / sinTheta;
+        const b = sinTheta < 1e-6 ? t : Math.sin(t * theta) / sinTheta;
+        const x = a * from.x + b * to.x;
+        const y = a * from.y + b * to.y;
+        const z = a * from.z + b * to.z;
+        const length = Math.hypot(x, y, z) || 1;
+        const r = radius * (1 + lift * Math.sin(Math.PI * t));
+        positions[i * 3] = (x / length) * r;
+        positions[i * 3 + 1] = (y / length) * r;
+        positions[i * 3 + 2] = (z / length) * r;
+    }
+    return positions;
+}
+
+const ARC_VERTEX_SHADER = `
+    attribute float aT;
+    varying float vT;
+    void main() {
+        vT = aT;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+`;
+
+/**
+ * A dim line with one bright head travelling from `from` to `to`. Additive and
+ * depth-tested, so a route passing behind the planet is hidden by it — which is
+ * the whole point of a sphere.
+ */
+const ARC_FRAGMENT_SHADER = `
+    varying float vT;
+    uniform float uTime;
+    uniform float uSeed;
+    uniform vec3 uColor;
+    void main() {
+        float head = fract(uTime * 0.18 + uSeed);
+        float distanceToHead = abs(vT - head);
+        float pulse = smoothstep(0.22, 0.0, distanceToHead);
+        float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.94, vT);
+        gl_FragColor = vec4(uColor, (0.30 + 0.70 * pulse) * ends);
+    }
+`;
+
+/**
+ * A name as a sprite, so it turns with the globe and hides behind it.
+ *
+ * The canvas is measured to the word rather than fixed: at a fixed 512 px a
+ * three-word country name was clipped by its own texture, and the same scale for
+ * every label made short names shout as loudly as long ones.
+ */
+function makeLabelSprite(label: string, color: string): Sprite {
+    const font = "600 40px 'Segoe UI', system-ui, sans-serif";
+    // A canvas is the only way to measure text without a DOM node; when even
+    // that is unavailable the label simply falls back to a fixed width.
+    const probe = document.createElement("canvas").getContext("2d");
+    let textWidth = 220;
+    if (probe) {
+        probe.font = font;
+        textWidth = Math.ceil(probe.measureText(label).width) + 36;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(64, textWidth);
+    canvas.height = 72;
+    const context = canvas.getContext("2d");
+    if (context) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.font = font;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        // A dark rim first, so the word survives over the dotted land.
+        context.lineWidth = 8;
+        context.strokeStyle = "rgba(0, 0, 0, 0.85)";
+        context.strokeText(label, canvas.width / 2, canvas.height / 2);
+        context.fillStyle = color;
+        context.fillText(label, canvas.width / 2, canvas.height / 2);
+    }
+    const texture = new CanvasTexture(canvas);
+    const material = new SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+    });
+    const sprite = new Sprite(material);
+    const height = 0.115;
+    sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+    return sprite;
+}
+
 interface Marker {
     lat: number;
     lng: number;
+    /**
+     * The place's name, drawn beside the marker when `labels` is on. Absent
+     * leaves the dot bare — the entry screen is the only caller that asks for
+     * words, and it knows them in the reader's language.
+     */
+    label?: string;
 }
 interface MarkerConfig {
     markers: Marker[];
     color: string;
     size: number;
+    /** Draw each marker's `label` as a sprite beside it. */
+    labels?: boolean;
+    /**
+     * Draw travelling arcs between CONSECUTIVE markers — a route, not a
+     * complete graph: five places make four paths rather than ten, which is
+     * what reads as a route on an entry screen.
+     */
+    arcs?: boolean;
+    /** Arc colour; defaults to the marker colour. */
+    arcColor?: string;
 }
 interface DotsConfig {
     color: string;
@@ -273,7 +408,10 @@ export default function Globe({
      * actually changes.
      */
     const markersKey = markerConfig.markers
-        .map((m) => `${m.lat},${m.lng}`)
+        // The LABEL is part of the key: the words follow the reader's language,
+        // and a sprite built from the previous one would stay on screen after a
+        // switch unless the scene is rebuilt.
+        .map((m) => `${m.lat},${m.lng},${m.label ?? ''}`)
         .join(';');
 
     const dotColor = dots.color;
@@ -291,6 +429,11 @@ export default function Globe({
     const markerRadiusMultiplier = mapMarkerDotSizeUiToMultiplier(
         markerConfig.size
     );
+    // Read as booleans: the effect's dependency list must not see a new object
+    // when only these two switches change.
+    const markerLabels = markerConfig.labels === true;
+    const markerArcs = markerConfig.arcs === true;
+    const markerArcColor = markerConfig.arcColor;
     const scaleMultiplier = mapScaleUiToMultiplier(scale);
 
     useEffect(() => {
@@ -502,6 +645,18 @@ export default function Globe({
         let disposed = false;
         let dotInstances: InstancedMesh | Mesh | null = null;
         let markerMeshes: Mesh[] = [];
+        // Kept beside the marker meshes so `updateMarkers` can take the whole
+        // decoration down with them: a rebuild that left old sprites or arcs
+        // behind would stack a second set on every marker change.
+        let markerLabelSprites: Sprite[] = [];
+        // Each sprite with its LOCAL position, so the animate loop can ask
+        // whether the place it names is facing the camera at all.
+        let markerLabelEntries: { sprite: Sprite; position: Vector3 }[] = [];
+        let markerArcLines: Line[] = [];
+        let markerArcMaterials: ShaderMaterial[] = [];
+        // Seconds since the scene started, for the travelling heads. Advanced in
+        // `animate`, which the arcs also keep running (see `needsContinue`).
+        let arcTime = 0;
 
         const loadWorldData = async () => {
             try {
@@ -785,6 +940,24 @@ export default function Globe({
         const updateMarkers = () => {
             markerMeshes.forEach((mesh) => globeGroup.remove(mesh));
             markerMeshes = [];
+            // The decoration goes with the dots. Geometry and material are
+            // disposed here, not merely removed: `updateMarkers` runs again on
+            // every marker change, and a scene rebuild is not the only way this
+            // loop leaks.
+            markerLabelSprites.forEach((sprite) => {
+                globeGroup.remove(sprite);
+                (sprite.material as SpriteMaterial).map?.dispose();
+                (sprite.material as SpriteMaterial).dispose();
+            });
+            markerLabelSprites = [];
+            markerLabelEntries = [];
+            markerArcLines.forEach((line) => {
+                globeGroup.remove(line);
+                line.geometry.dispose();
+                (line.material as ShaderMaterial).dispose();
+            });
+            markerArcLines = [];
+            markerArcMaterials = [];
             if (markerConfig.markers && markerConfig.markers.length > 0) {
                 const markerSize = 0.01 * markerRadiusMultiplier;
                 const markerGeometry = new SphereGeometry(markerSize, 16, 16);
@@ -813,7 +986,87 @@ export default function Globe({
                     );
                     globeGroup.add(markerMesh);
                     markerMeshes.push(markerMesh);
+
+                    if (markerLabels && typeof marker.label === "string" && marker.label !== "") {
+                        const sprite = makeLabelSprite(
+                            marker.label,
+                            resolvedMarkerColor ?? "#ffffff"
+                        );
+                        // Above the dot along its own normal, so the word never
+                        // sits on the marker it names — and at two heights,
+                        // alternating: neighbours sit a few degrees apart, and
+                        // on one level their names printed on top of each other.
+                        const lift = 1.1 + (markerMeshes.length % 2) * 0.16;
+                        sprite.position.set(
+                            pos.x * globeRadius * lift,
+                            pos.y * globeRadius * lift,
+                            pos.z * globeRadius * lift
+                        );
+                        globeGroup.add(sprite);
+                        markerLabelSprites.push(sprite);
+                        markerLabelEntries.push({
+                            sprite,
+                            position: sprite.position.clone(),
+                        });
+                    }
                 });
+
+                if (markerArcs) {
+                    const arcColorObj = new Color(markerArcColor ?? resolvedMarkerColor ?? "#22c55e");
+                    const points = markerConfig.markers
+                        .filter(
+                            (marker) =>
+                                marker &&
+                                typeof marker.lat === "number" &&
+                                typeof marker.lng === "number"
+                        )
+                        .map((marker) => latLngToPosition(marker.lat, marker.lng));
+                    // Consecutive pairs: a route through the places, not every
+                    // possible link between them.
+                    for (let i = 0; i < points.length - 1; i += 1) {
+                        const positions = arcPoints(
+                            points[i],
+                            points[i + 1],
+                            globeRadius,
+                            72,
+                            // Hugging the surface, not orbiting it: at 0.22 the
+                            // routes cleared the silhouette and read as a ring
+                            // hovering around the planet.
+                            0.06
+                        );
+                        const geometry = new BufferGeometry();
+                        geometry.setAttribute(
+                            "position",
+                            new Float32BufferAttribute(positions, 3)
+                        );
+                        const arcAttribute = new Float32Array((positions.length / 3));
+                        for (let step = 0; step < arcAttribute.length; step += 1) {
+                            arcAttribute[step] = step / (arcAttribute.length - 1);
+                        }
+                        geometry.setAttribute(
+                            "aT",
+                            new Float32BufferAttribute(arcAttribute, 1)
+                        );
+                        const material = new ShaderMaterial({
+                            vertexShader: ARC_VERTEX_SHADER,
+                            fragmentShader: ARC_FRAGMENT_SHADER,
+                            uniforms: {
+                                uTime: { value: 0 },
+                                // A different head position per route, so five
+                                // paths do not pulse in lockstep.
+                                uSeed: { value: (i * 0.37) % 1 },
+                                uColor: { value: arcColorObj },
+                            },
+                            transparent: true,
+                            depthWrite: false,
+                            blending: AdditiveBlending,
+                        });
+                        const line = new Line(geometry, material);
+                        globeGroup.add(line);
+                        markerArcLines.push(line);
+                        markerArcMaterials.push(material);
+                    }
+                }
             }
         };
 
@@ -847,6 +1100,40 @@ export default function Globe({
 
         const animate = () => {
             let needsRender = false;
+            // The arcs animate themselves, so their presence keeps the loop —
+            // and the render call — alive even when the globe is told to stand
+            // still. `uTime` is in seconds; the frame delta is the same 1/60 the
+            // shader's speed constant was tuned against.
+            if (markerArcMaterials.length > 0) {
+                arcTime += 1 / 60;
+                for (const material of markerArcMaterials) {
+                    material.uniforms.uTime.value = arcTime;
+                }
+                needsRender = true;
+            }
+            // A name belongs to a PLACE, so it fades out as that place turns
+            // away: without this a label floated over the limb of the sphere,
+            // naming a country on the far side. The camera looks down -Z at the
+            // origin, so the world-space normal's Z is the facing measure.
+            if (markerLabelEntries.length > 0) {
+                for (const entry of markerLabelEntries) {
+                    const world = entry.position.clone().applyMatrix4(globeGroup.matrixWorld);
+                    const length = world.length() || 1;
+                    const facing = world.z / length;
+                    // A name near the pane's edge is clipped by the pane, not by
+                    // the globe — an island of «…нгапур» with no start reads as
+                    // a rendering bug. Project first and keep the words inside
+                    // the frame.
+                    const ndc = world.clone().project(camera);
+                    const insideFrame = Math.abs(ndc.x) < 0.82 && Math.abs(ndc.y) < 0.82;
+                    const opacity = insideFrame
+                        ? Math.max(0, Math.min(1, (facing - 0.15) / 0.3))
+                        : 0;
+                    entry.sprite.material.opacity = opacity;
+                    entry.sprite.visible = opacity > 0.02;
+                }
+                needsRender = true;
+            }
             const threshold = 0.01;
             if (
                 !isDragging &&
@@ -900,7 +1187,12 @@ export default function Globe({
             const hasLerpDelta =
                 Math.abs(dx) > threshold || Math.abs(dy) > threshold;
             const needsContinue =
-                isDragging || rotationSpeed !== 0 || hasVelocity || hasLerpDelta;
+                isDragging ||
+                rotationSpeed !== 0 ||
+                hasVelocity ||
+                hasLerpDelta ||
+                markerArcMaterials.length > 0 ||
+                markerLabelEntries.length > 0;
             if (needsContinue) {
                 animationFrameId = requestAnimationFrame(animate);
             } else {
@@ -1022,6 +1314,10 @@ export default function Globe({
               const material = mesh.material;
               if (Array.isArray(material)) material.forEach((one) => one.dispose());
               else material?.dispose?.();
+              // A label's material owns a canvas texture. `dispose()` on the
+              // material frees the material, not the texture it points at.
+              const map = (material as { map?: CanvasTexture } | undefined)?.map;
+              map?.dispose?.();
             });
             renderer.dispose();
             renderer.forceContextLoss();
@@ -1056,6 +1352,9 @@ export default function Globe({
         dotSpacing,
         dotSizeMultiplier,
         markerRadiusMultiplier,
+        markerLabels,
+        markerArcs,
+        markerArcColor,
         scaleMultiplier,
     ]);
 

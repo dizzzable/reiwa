@@ -73,6 +73,8 @@ export interface EntrySettings {
   /** 0–80, in percent. */
   readonly mediaScrim: number;
   readonly showMarkers: boolean;
+  /** Country names beside the markers and the travelling routes between them. */
+  readonly showRoutes: boolean;
 }
 
 /** What every install that never opened the section keeps: the shipped screen. */
@@ -95,6 +97,7 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   mediaUrl: null,
   mediaScrim: 35,
   showMarkers: true,
+  showRoutes: false,
 };
 
 /** The width each choice means, in the sheet's own max-width utilities. */
@@ -142,6 +145,7 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
       visual === "media" && isUsableMediaUrl(record.mediaUrl) ? (record.mediaUrl as string) : null,
     mediaScrim: readIntInRange(record.mediaScrim, 0, 80, DEFAULT_ENTRY_SETTINGS.mediaScrim),
     showMarkers: readBoolean(record.showMarkers, DEFAULT_ENTRY_SETTINGS.showMarkers),
+    showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
   };
 }
 

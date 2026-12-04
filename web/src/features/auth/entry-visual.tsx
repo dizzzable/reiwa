@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
 
 import {
   GLOBE_CATALOG,
@@ -38,13 +39,42 @@ const DitherGlobe = lazy(() => import('@/components/reactbits/originkit/DitherGl
  * places reads as «the network is everywhere», which is what a decoration on an
  * entry screen is for. With the switch off the planet is bare.
  */
-const DECORATIVE_MARKER_COUNTRIES = ['FI', 'NL', 'DE', 'TR', 'US'] as const
+/**
+ * The places named on the planet, spread across the world on purpose: a cluster
+ * in Europe printed its names on top of each other, and the routes read as
+ * short hops instead of a network.
+ */
+const DECORATIVE_MARKER_COUNTRIES = ['FI', 'TR', 'ZA', 'BR', 'SG'] as const
 
-function decorativeMarkers(preferences: GlobePreferences): { lat: number; lng: number }[] {
+/**
+ * The place's name in the READER'S language, from the platform's own region
+ * data — no dictionary to keep in step with 200-odd countries. A runtime
+ * without `Intl.DisplayNames` (or a code it refuses) leaves the label off, which
+ * is the same picture as `showRoutes: false` rather than an error.
+ */
+function regionName(code: string, language: string): string | undefined {
+  try {
+    // `short` first: «США» instead of «Соединённые Штаты Америки». The long form
+    // printed over its neighbours and was clipped by its own sprite texture.
+    const short = new Intl.DisplayNames([language], { type: 'region', style: 'short' })
+    const label = short.of(code)
+    return label ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+function decorativeMarkers(
+  preferences: GlobePreferences,
+  language: string,
+): { lat: number; lng: number; label?: string }[] {
   if (!GLOBE_CATALOG[preferences.variant].supportsMarkers) return []
-  return DECORATIVE_MARKER_COUNTRIES.map((code) => countryPoint(code))
-    .filter((point): point is readonly [number, number] => point !== null)
-    .map(([lat, lng]) => ({ lat, lng }))
+  return DECORATIVE_MARKER_COUNTRIES.map((code) => {
+    const point = countryPoint(code)
+    if (point === null) return null
+    const label = regionName(code, language)
+    return { lat: point[0], lng: point[1], ...(label === undefined ? {} : { label }) }
+  }).filter((marker): marker is { lat: number; lng: number; label?: string } => marker !== null)
 }
 
 export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
@@ -62,7 +92,11 @@ export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
       aria-hidden="true"
     >
       {entry.visual === 'globe' || entry.visual === 'globe-mesh' || entry.visual === 'dither' ? (
-        <PlanetStage variant={entry.visual} showMarkers={entry.showMarkers} />
+        <PlanetStage
+                variant={entry.visual}
+                showMarkers={entry.showMarkers}
+                showRoutes={entry.showRoutes}
+              />
       ) : entry.visual === 'media' ? (
         <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
       ) : entry.visual === 'brand' ? (
@@ -103,11 +137,14 @@ function useIsWideEnough(): boolean {
 function PlanetStage({
   variant,
   showMarkers,
+  showRoutes,
 }: {
   readonly variant: 'globe' | 'globe-mesh' | 'dither'
   readonly showMarkers: boolean
+  readonly showRoutes: boolean
 }) {
   const { branding, themeMode } = useBranding()
+  const { i18n } = useTranslation()
   const reduceMotion = useReducedMotion() === true
   const preferences = useMemo(() => {
     const stored = resolveGlobePreferences(
@@ -140,7 +177,7 @@ function PlanetStage({
     )
   }
 
-  const markers = showMarkers ? decorativeMarkers(preferences) : []
+  const markers = showMarkers ? decorativeMarkers(preferences, i18n.language) : []
   const p = preferences.props
   const n = (key: string, fallback: number) => (typeof p[key] === 'number' ? (p[key] as number) : fallback)
   const s = (key: string, fallback: string) => (typeof p[key] === 'string' ? (p[key] as string) : fallback)
@@ -174,7 +211,17 @@ function PlanetStage({
               density: n('dotDensity', 8),
               allDots: b('allDots', false),
             }}
-            markerConfig={{ markers, color: s('markerColor', '#22c55e'), size: n('markerSize', 40) }}
+            markerConfig={{
+              markers,
+              color: s('markerColor', '#22c55e'),
+              size: n('markerSize', 40),
+              // «Страны и маршруты»: the name over each dot and a travelling
+              // route between consecutive ones. Both are one switch, because a
+              // label without a route (or the reverse) reads as broken.
+              labels: showRoutes,
+              arcs: showRoutes,
+              arcColor: s('markerColor', '#22c55e'),
+            }}
           />
         ) : preferences.variant === 'globe-mesh' ? (
           <GlobeMesh
