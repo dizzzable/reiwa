@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from 'sonner'
 import { queryClient } from '@/lib/query-client'
 import { registerServiceWorker } from '@/lib/register-sw'
@@ -88,10 +87,13 @@ createRoot(root).render(
       <ConfigVersionWatcherMount queryClient={queryClient} />
       <BrowserRouter>
         <BrandingProvider>
-          <TooltipProvider delayDuration={300}>
-            <AppErrorBoundary>
-              <App />
-            </AppErrorBoundary>
+          {/* No `TooltipProvider` here: it was the only thing importing
+              `radix-ui` into the entry chunk, and nothing renders a `Tooltip`
+              — the import exists for a component no screen uses yet. Every
+              visitor paid ~23 KB (gzipped) for it before the sign-in form. */}
+          <AppErrorBoundary>
+            <App />
+          </AppErrorBoundary>
             <Toaster
               position="top-center"
               offset={16}
@@ -119,7 +121,6 @@ createRoot(root).render(
               // danger all arrived as the same near-black card.
               toastOptions={{ className: 'cabinet-toast' }}
             />
-          </TooltipProvider>
         </BrandingProvider>
       </BrowserRouter>
     </QueryClientProvider>
