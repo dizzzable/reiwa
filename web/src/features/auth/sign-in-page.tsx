@@ -158,11 +158,16 @@ export default function SignInPage() {
       setIsSubmitting(true)
 
       try {
-        // SHA-256 hash the password before sending
+        // BOTH SHAPES GO: the password itself — the panel verifies it and
+        // re-saves the row in the plain-text shape — and its SHA-256, which is
+        // what an account whose row still holds `scrypt(sha256(password))`
+        // needs to sign in. A captured request is no longer a password once the
+        // account has been through here.
         const passwordHash = await hashPassword(password)
 
         const response = await login({
           username: trimmedUsername,
+          password,
           passwordHash,
         })
 

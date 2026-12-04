@@ -61,6 +61,17 @@ const REDACT_PATHS: readonly string[] = [
   'req.body.passwordHash',
   'req.body.currentPasswordHash',
   'req.body.newPasswordHash',
+  // The passwords THEMSELVES, which survive the hash-era comment above: the
+  // cabinet sends clear text beside the digest now, and a logged body would put
+  // it in the log files verbatim. `password` and `*.password` above cover only
+  // the top level and one nesting; these are the request-body ones.
+  'currentPassword',
+  'newPassword',
+  '*.currentPassword',
+  '*.newPassword',
+  'req.body.password',
+  'req.body.currentPassword',
+  'req.body.newPassword',
 ];
 
 export function createLogger(options: CreateLoggerOptions): Logger {

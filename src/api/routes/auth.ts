@@ -174,16 +174,36 @@ const claimSchema = z.object({
     .regex(/^[a-f0-9]+$/i, "Password hash must be a valid hex string"),
 });
 
-const loginSchema = z.object({
-  username: z
-    .string()
-    .min(1, "Username is required")
-    .max(254, "Username exceeds maximum length"),
-  passwordHash: z
-    .string()
-    .min(1, "Password is required")
-    .max(128, "Password exceeds maximum length"),
-});
+/**
+ * Sign-in body.
+ *
+ * `password` is the CLEAR TEXT (inside TLS), and `passwordHash` is
+ * `sha256(password)` from a cabinet that still computes it — the shape the
+ * cabinet sent INSTEAD of the password until this change, and what lets an
+ * account whose row still holds `scrypt(sha256(password))` sign in while it has
+ * not been through the new path. At least one of the two is required.
+ */
+const loginSchema = z
+  .object({
+    username: z
+      .string()
+      .min(1, "Username is required")
+      .max(254, "Username exceeds maximum length"),
+    password: z
+      .string()
+      .min(1, "Password is required")
+      .max(256, "Password exceeds maximum length")
+      .optional(),
+    passwordHash: z
+      .string()
+      .min(1, "Password is required")
+      .max(128, "Password exceeds maximum length")
+      .optional(),
+  })
+  .refine((value) => value.password !== undefined || value.passwordHash !== undefined, {
+    message: "Password is required",
+    path: ["password"],
+  });
 
 // `username` keeps its name for older bundles; it carries a login OR the e-mail
 // verified on the account.
@@ -250,16 +270,46 @@ async function continueAfterRevocation(
   }
 }
 
-const changePasswordSchema = z.object({
-  currentPasswordHash: z
-    .string()
-    .length(64, "Current password hash must be a 64-character SHA-256 hex string")
-    .regex(/^[a-f0-9]+$/i, "Current password hash must be a valid hex string"),
-  newPasswordHash: z
-    .string()
-    .length(64, "New password hash must be a 64-character SHA-256 hex string")
-    .regex(/^[a-f0-9]+$/i, "New password hash must be a valid hex string"),
-});
+/**
+ * Change-password body.
+ *
+ * Both passwords are CLEAR TEXT (inside TLS) — as they are on sign-in — and
+ * `currentPasswordHash` is `sha256(currentPassword)` from a cabinet that still
+ * computes it, which is what lets an account whose row holds the old,
+ * digest-derived shape through. The new password is stored in the plain-text
+ * shape by the panel whatever arrived here.
+ */
+const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, "Current password is required")
+      .max(256, "Current password exceeds maximum length")
+      .optional(),
+    currentPasswordHash: z
+      .string()
+      .length(64, "Current password hash must be a 64-character SHA-256 hex string")
+      .regex(/^[a-f0-9]+$/i, "Current password hash must be a valid hex string")
+      .optional(),
+    newPassword: z
+      .string()
+      .min(8, "New password must be at least 8 characters")
+      .max(256, "New password must be at most 256 characters")
+      .optional(),
+    newPasswordHash: z
+      .string()
+      .length(64, "New password hash must be a 64-character SHA-256 hex string")
+      .regex(/^[a-f0-9]+$/i, "New password hash must be a valid hex string")
+      .optional(),
+  })
+  .refine((value) => value.currentPassword !== undefined || value.currentPasswordHash !== undefined, {
+    message: "Current password is required",
+    path: ["currentPassword"],
+  })
+  .refine((value) => value.newPassword !== undefined || value.newPasswordHash !== undefined, {
+    message: "New password is required",
+    path: ["newPassword"],
+  });
 
 // ── Client error shaping ────────────────────────────────────────────────────
 // Public Mini App users must never see operator/env diagnostics (Origin/CSRF,
@@ -644,7 +694,7 @@ export function createAuthRouter(deps: {
           return;
         }
 
-        const { username, passwordHash } = parsed.data;
+        const { username, password, passwordHash } = parsed.data;
 
         if (!adminClient) {
           // Internal failure after credential validation attempt — treat as invalid credentials
@@ -652,7 +702,13 @@ export function createAuthRouter(deps: {
           return;
         }
 
-        // Proxy to Rezeis_Admin
+        // Proxy to Rezeis_Admin. The CLEAR TEXT goes first, the old digest
+        // beside it: the panel verifies the text, falls back to the digest for
+        // an account whose row still holds `scrypt(sha256(password))`, and
+        // re-saves that row from the text. A cabinet older than this route sends
+        // the digest ALONE — it stands in for the text, and no pair is claimed
+        // (the panel would ignore a digest that merely repeats the text).
+        const clearText = password ?? passwordHash ?? '';
         let result: {
           userId: string;
           requiresPasswordChange: boolean;
@@ -661,7 +717,11 @@ export function createAuthRouter(deps: {
         };
 
         try {
-          result = await adminClient.webAuth.login(username, passwordHash);
+          result = await adminClient.webAuth.login(
+            username,
+            clearText,
+            password === undefined ? undefined : passwordHash,
+          );
         } catch (loginError: unknown) {
           // A refused sign-in may be an account imported WITHOUT a password —
           // one the panel no longer lets anybody claim by typing one. Its owner
@@ -1054,19 +1114,25 @@ export function createAuthRouter(deps: {
         return;
       }
 
-      const { currentPasswordHash, newPasswordHash } = parsed.data;
+      const { currentPassword, currentPasswordHash, newPassword, newPasswordHash } = parsed.data;
 
       if (!adminClient) {
         res.status(503).json({ message: "Service unavailable. Please retry after 30 seconds." });
         return;
       }
 
-      // Proxy to Rezeis_Admin
+      // Proxy to Rezeis_Admin. WHAT IS SENT IS THE CLEAR TEXT, with the old
+      // digest beside it when the caller still computes one: an account whose
+      // row holds `scrypt(sha256(currentPassword))` changes its password here,
+      // and the panel writes the new one in the plain-text shape.
+      // A request carrying only digests — a cabinet older than this route — is
+      // forwarded as it always was, with the digest standing in for the text.
       const userId = req.webSession.userId;
       const result = await adminClient.webAuth.changePassword(
         userId,
-        currentPasswordHash,
-        newPasswordHash,
+        currentPassword ?? currentPasswordHash ?? '',
+        newPassword ?? newPasswordHash ?? '',
+        currentPassword === undefined ? undefined : currentPasswordHash,
       );
 
       // The panel signed every session of the account out as of the change.
@@ -1524,10 +1590,13 @@ export function createAuthRouter(deps: {
       }
 
       const telegramId = String(tgUser.id);
+      // The clear text first, the old digest beside it — as on sign-in. A
+      // request that carries only the digest keeps its old meaning.
       const result = await adminClient.webAuth.telegramClaim(
         telegramId,
         parsed.data.username,
-        parsed.data.passwordHash,
+        parsed.data.password ?? parsed.data.passwordHash ?? '',
+        parsed.data.password === undefined ? undefined : parsed.data.passwordHash,
       );
 
       if (result.status === "needs_admin_merge") {

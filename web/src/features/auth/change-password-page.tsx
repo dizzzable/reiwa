@@ -63,8 +63,12 @@ export default function ChangePasswordPage() {
         // password, so this can never replace one.
         savedLogin = (await setFirstPassword(newPasswordHash)).login
       } else {
+        // The current password goes in the clear with its digest beside it: the
+        // panel verifies the text, falls back to the digest for an account
+        // whose row still holds `scrypt(sha256(currentPassword))`, and writes
+        // the NEW password in the plain-text shape.
         const currentPasswordHash = await hashPassword(currentPassword)
-        await changePasswordAuth({ currentPasswordHash, newPasswordHash })
+        await changePasswordAuth({ currentPassword, currentPasswordHash, newPassword })
       }
 
       // Clear the requiresPasswordChange flag

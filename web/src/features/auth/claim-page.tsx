@@ -160,7 +160,11 @@ export default function ClaimPage() {
       const passwordHash = await hashPassword(password)
       if (mode === 'login') {
         // Bind this Telegram to the existing account and re-mint the session.
-        await linkExistingAccount(initData, username, passwordHash)
+        // The password goes in the clear with its digest beside it: the panel
+        // verifies the text, falls back to the digest for an account whose row
+        // still holds `scrypt(sha256(password))`, and re-saves that row from
+        // the text — so an account already upgraded still links here.
+        await linkExistingAccount(initData, username, password, passwordHash)
       } else {
         await claimAccount(username, passwordHash)
       }

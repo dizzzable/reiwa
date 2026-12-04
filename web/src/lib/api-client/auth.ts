@@ -12,6 +12,17 @@ export type LegalDocumentKey = LegalDocument["key"];
 
 export interface LoginRequest {
   username: string;
+  /**
+   * The password IN THE CLEAR (inside TLS). The digest below used to be the
+   * only thing sent, which made a captured request a password; the panel now
+   * verifies this and re-saves the row in the plain-text shape.
+   */
+  password: string;
+  /**
+   * `sha256(password)` — sent beside it so an account whose row still holds the
+   * old, digest-derived shape signs in, and stops being openable by the digest
+   * once it has been through this path.
+   */
   passwordHash: string;
 }
 
@@ -46,11 +57,14 @@ export interface AuthStatusResponse {
 }
 
 // ── Web password change ──────────────────────────────────────────────────────
+// Both passwords go in the clear (inside TLS), the old digest beside the current
+// one: an account whose row still holds `scrypt(sha256(currentPassword))` gets
+// through, and the panel stores the NEW one in the plain-text shape either way.
 export const changePasswordAuth = (data: {
+  currentPassword: string;
   currentPasswordHash: string;
-  newPasswordHash: string;
-}) =>
-  apiClient.post("/auth/change-password", data).then((r) => r.data);
+  newPassword: string;
+}) => apiClient.post("/auth/change-password", data).then((r) => r.data);
 
 // ── Telegram-init-data bootstrap ─────────────────────────────────────────────
 // Validates initData server-side and mints a WebSession (same model as
@@ -207,12 +221,13 @@ export interface LinkExistingResponse {
 export const linkExistingAccount = (
   initData: string,
   username: string,
+  password: string,
   passwordHash: string,
 ) =>
   apiClient
     .post<LinkExistingResponse>(
       "/auth/telegram/link-existing",
-      { username, passwordHash },
+      { username, password, passwordHash },
       { headers: { Authorization: `tma ${initData}` } },
     )
     .then((r) => r.data);

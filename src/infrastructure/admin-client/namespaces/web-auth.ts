@@ -231,11 +231,20 @@ export class WebAuthNamespace {
     );
   }
 
-  login(login: string, password: string): Promise<WebAuthLoginResult> {
+  /**
+   * Signs a subscriber in.
+   *
+   * `password` is the CLEAR TEXT (inside TLS) and `legacyDigest` is
+   * `sha256(password)`, sent only by a cabinet that still computes it: the panel
+   * tries the clear text first and falls back to the digest for an account whose
+   * row still holds the old shape, re-saving it from the clear text when the
+   * digest is what answered.
+   */
+  login(login: string, password: string, legacyDigest?: string): Promise<WebAuthLoginResult> {
     return this.transport.request<WebAuthLoginResult>(
       'POST',
       '/api/internal/web-auth/login',
-      { login, password },
+      { login, password, ...(legacyDigest === undefined ? {} : { passwordHash: legacyDigest }) },
     );
   }
 
@@ -246,16 +255,26 @@ export class WebAuthNamespace {
    * Returns a typed status: `linked` / `already_linked` carry the `userId` the
    * BFF re-mints a WebSession for; `needs_admin_merge` /
    * `web_account_has_other_telegram` are refusals surfaced to the user.
+   *
+   * `password` is the clear text; `legacyDigest` is `sha256(password)` from a
+   * cabinet that still computes it, and is what lets an account whose row holds
+   * `scrypt(sha256(password))` link here.
    */
   telegramClaim(
     telegramId: string,
     login: string,
     password: string,
+    legacyDigest?: string,
   ): Promise<WebAuthTelegramClaimResult> {
     return this.transport.request<WebAuthTelegramClaimResult>(
       'POST',
       '/api/internal/web-auth/telegram-claim',
-      { telegramId, login, password },
+      {
+        telegramId,
+        login,
+        password,
+        ...(legacyDigest === undefined ? {} : { passwordHash: legacyDigest }),
+      },
     );
   }
 
@@ -368,15 +387,29 @@ export class WebAuthNamespace {
     );
   }
 
+  /**
+   * Changes the password of an account the session already authenticates.
+   *
+   * Both passwords are CLEAR TEXT (inside TLS); `currentLegacyDigest` is
+   * `sha256(currentPassword)` from a cabinet that still computes it, and is what
+   * lets an account whose row holds the old, digest-derived shape through. The
+   * panel stores the NEW password in the plain-text shape either way.
+   */
   changePassword(
     userId: string,
     currentPassword: string,
     newPassword: string,
+    currentLegacyDigest?: string,
   ): Promise<WebAuthChangePasswordResult> {
     return this.transport.request<WebAuthChangePasswordResult>(
       'POST',
       '/api/internal/web-auth/change-password',
-      { userId, currentPassword, newPassword },
+      {
+        userId,
+        currentPassword,
+        newPassword,
+        ...(currentLegacyDigest === undefined ? {} : { currentPasswordHash: currentLegacyDigest }),
+      },
     );
   }
 

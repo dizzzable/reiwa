@@ -218,7 +218,7 @@ describe("ClaimPage — the link-existing escape hatch, with no Telegram SDK", (
     expect(
       api.linkExistingAccount,
       "the link request did not carry the launch payload — the BFF rejects an empty `Authorization: tma` with 400",
-    ).toHaveBeenCalledWith(INIT_DATA, "existing-user", "hashed-password");
+    ).toHaveBeenCalledWith(INIT_DATA, "existing-user", "existing-password", "hashed-password");
     expect(api.claimAccount).not.toHaveBeenCalled();
 
     // Linking is automatic and terminal: the BFF re-mints the WebSession as the

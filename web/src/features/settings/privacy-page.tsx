@@ -695,9 +695,16 @@ function ChangePasswordForm({ login, onSuccess }: { login: string; onSuccess: ()
 
   const mutation = useMutation({
     mutationFn: async () => {
+      // Both passwords in the clear, the current one's digest beside it: the
+      // panel verifies the text, falls back to the digest for an account whose
+      // row still holds `scrypt(sha256(password))`, and stores the new password
+      // in the plain-text shape.
       const currentHash = await sha256(currentPassword);
-      const newHash = await sha256(newPassword);
-      return changePasswordAuth({ currentPasswordHash: currentHash, newPasswordHash: newHash });
+      return changePasswordAuth({
+        currentPassword,
+        currentPasswordHash: currentHash,
+        newPassword,
+      });
     },
     onSuccess: () => {
       toast.success(t("privacy.passwordChanged"));

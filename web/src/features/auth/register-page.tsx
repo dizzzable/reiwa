@@ -295,7 +295,10 @@ export default function RegisterPage() {
       // Now attempt automatic sign-in
       let next = '/dashboard'
       try {
-        const loginResult = await login({ username, passwordHash })
+        // The password goes in the clear with its digest beside it, exactly as
+        // on the sign-in page: the panel verifies the text and re-saves the row
+        // in the plain-text shape (this account was just created in the old one).
+        const loginResult = await login({ username, password, passwordHash })
         // Sign-in succeeded — refresh the session; the cabinet opens after the
         // save-your-details screen.
         queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })

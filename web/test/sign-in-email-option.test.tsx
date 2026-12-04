@@ -210,11 +210,17 @@ describe("the sign-in form with the panel's e-mail switch", () => {
     expect(label).toBe(ru.auth.usernameOrEmail);
     expect(identifier?.getAttribute("placeholder")).toBe(ru.auth.usernameOrEmailPlaceholder);
 
-    // A login...
+    // A login... The password goes in the CLEAR with its digest beside it: the
+    // panel verifies the text and re-saves the row, and the digest keeps an
+    // account that has not been through that path yet signing in.
     await typeInto(identifier, "alice");
     await typeInto(field("input[name='password']"), PASSWORD);
     await submit();
-    expect(api.login.mock.calls[0]?.[0]).toEqual({ username: "alice", passwordHash: sha256(PASSWORD) });
+    expect(api.login.mock.calls[0]?.[0]).toEqual({
+      username: "alice",
+      password: PASSWORD,
+      passwordHash: sha256(PASSWORD),
+    });
 
     // ...and an address, through the same field.
     await typeInto(field("input[name='username']"), "alice@example.com");
@@ -222,6 +228,7 @@ describe("the sign-in form with the panel's e-mail switch", () => {
     await submit();
     expect(api.login.mock.calls[1]?.[0]).toEqual({
       username: "alice@example.com",
+      password: PASSWORD,
       passwordHash: sha256(PASSWORD),
     });
     expect(api.login).toHaveBeenCalledTimes(2);
