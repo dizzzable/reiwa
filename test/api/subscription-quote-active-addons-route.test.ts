@@ -108,6 +108,17 @@ describe("subscription quote route: the live add-ons an upgrade keeps", () => {
     expect(flat.activeAddOns).toEqual([DEVICES]);
   });
 
+  it("passes on the part of a two-part subscription the traffic was bought for, and only 'primary'/'secondary'", async () => {
+    const secondary = { ...TRAFFIC, part: "secondary" };
+    const primary = { ...TRAFFIC, value: 10, part: "primary" };
+    expect((await quote(panelQuote({ activeAddOns: [primary, secondary] }))).activeAddOns).toEqual([
+      primary,
+      secondary,
+    ]);
+    // No `part` at all is the older panel and the first part: passed on as it is.
+    expect((await quote(panelQuote({ activeAddOns: [DEVICES] }))).activeAddOns).toEqual([DEVICES]);
+  });
+
   it("adds nothing for a panel older than the field, none to list, or an empty list", async () => {
     expect(await quote(panelQuote())).not.toHaveProperty("activeAddOns");
     expect(await quote(panelQuote({ activeAddOns: null }))).not.toHaveProperty("activeAddOns");
@@ -130,6 +141,8 @@ describe("subscription quote route: the live add-ons an upgrade keeps", () => {
       { ...DEVICES, expiresAt: "2026-13-45T00:00:00.000Z" },
       { ...DEVICES, expiresAt: 1_760_000_000_000 },
       { type: "EXTRA_DEVICES", value: 2 },
+      { ...TRAFFIC, part: "third" },
+      { ...TRAFFIC, part: null },
     ];
     for (const malformed of malformedEntries) {
       const flat = await quote(panelQuote({ activeAddOns: [TRAFFIC, malformed] }));

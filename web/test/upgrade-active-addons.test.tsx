@@ -237,6 +237,18 @@ describe("upgrade review: the live add-ons the subscription keeps", () => {
 
     expect(text()).not.toContain(LINE_PREFIX);
   });
+
+  it("keeps the second part's traffic on a plan whose first part is unlimited", async () => {
+    // Bought for the second part of a two-part subscription: the new plan's
+    // first part being unlimited does not absorb it — the panel already judged
+    // it against the second part's own limit.
+    await review(
+      { ...PRICED, activeAddOns: [{ ...TRAFFIC, part: "secondary" }] },
+      { ...TARGET, trafficLimit: null },
+    );
+
+    expect(text()).toContain(`Опции останутся: +50 ГБ — до ${formatDate(TRAFFIC_UNTIL)}.`);
+  });
 });
 
 describe("the wording", () => {

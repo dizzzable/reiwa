@@ -85,6 +85,8 @@ interface ActiveAddOnKept {
   type: "EXTRA_TRAFFIC" | "EXTRA_DEVICES";
   value: number;
   expiresAt: string | null;
+  /** `'secondary'` when the panel says the traffic was bought for the second part of a two-part subscription. */
+  part?: "primary" | "secondary";
 }
 
 /** Far more than any subscription holds; a longer list is not a real answer. */
@@ -101,7 +103,10 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  * one once.
  *
  * Re-stated entry by entry: a known type, a whole positive value, and an ISO
- * instant or `null`. ALL OR NOTHING: one malformed entry drops the whole list,
+ * instant or `null`. `part` is optional and is passed on only as the panel's
+ * own `'primary'`/`'secondary'` — the part of a two-part subscription the
+ * traffic was bought for, which the SPA must not judge against the first
+ * part's limit. ALL OR NOTHING: one malformed entry drops the whole list,
  * because a list with a line missing would tell the customer that add-on ends
  * with the upgrade — something untrue, where no list says nothing. `null`, and
  * no line, also when the panel sends none (one older than the field: the
@@ -112,7 +117,7 @@ function readActiveAddOns(raw: unknown): ActiveAddOnKept[] | null {
   const kept: ActiveAddOnKept[] = [];
   for (const entry of raw as unknown[]) {
     if (entry === null || typeof entry !== "object") return null;
-    const { type, value, expiresAt } = entry as Record<string, unknown>;
+    const { type, value, expiresAt, part } = entry as Record<string, unknown>;
     if (type !== "EXTRA_TRAFFIC" && type !== "EXTRA_DEVICES") return null;
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) return null;
     if (
@@ -121,7 +126,8 @@ function readActiveAddOns(raw: unknown): ActiveAddOnKept[] | null {
     ) {
       return null;
     }
-    kept.push({ type, value, expiresAt });
+    if (part !== undefined && part !== "primary" && part !== "secondary") return null;
+    kept.push({ type, value, expiresAt, ...(part === undefined ? {} : { part }) });
   }
   return kept;
 }

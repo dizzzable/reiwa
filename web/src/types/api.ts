@@ -275,6 +275,14 @@ export interface ActiveAddOnKept {
   value: number;
   /** ISO instant; `null` — until the subscription ends (a new term with no end). */
   expiresAt: string | null;
+  /**
+   * The part of a subscription of two parts the traffic was bought for, when
+   * it is the SECOND one (the panel's `part`). Absent for the first part,
+   * devices, a subscription of one part, and an older panel. Read it through
+   * `describeActiveAddOns` (`features/upgrade/active-add-ons.ts`), never
+   * directly.
+   */
+  part?: "primary" | "secondary";
 }
 
 /** What an upgrade keeps above the new plan, as the BFF re-states it. */
