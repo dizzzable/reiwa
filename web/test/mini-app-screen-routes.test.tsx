@@ -148,10 +148,16 @@ let container: HTMLDivElement | null = null;
 let queryClient: QueryClient | null = null;
 
 async function settle(): Promise<void> {
-  for (let pass = 0; pass < 6; pass += 1) {
+  // The shell (layout, gates, handoff) is a lazy chunk now: after the route's
+  // own chunk resolves, at least one more import resolves in a later
+  // microtask. Poll for the probe instead of guessing a number of passes.
+  const deadline = Date.now() + 3_000;
+  for (;;) {
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
+    if (container?.querySelector('[data-probe="page"]') !== null) return;
+    if (Date.now() >= deadline) return;
   }
 }
 

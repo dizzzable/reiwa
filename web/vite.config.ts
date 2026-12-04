@@ -114,23 +114,58 @@ export default defineConfig({
         // effect modules, so leaving them to split naturally keeps each
         // lazily-loaded effect payload small instead of forcing one giant
         // vendor chunk.
-        manualChunks(id: string) {
-          if (!id.includes('node_modules')) return
-          // three / @react-three / postprocessing / ogl intentionally left to
-          // split naturally (see note above) so they stay lazily loaded.
-          if (/[\\/]node_modules[\\/](three|@react-three|postprocessing|ogl)[\\/]/.test(id))
-            return
-          if (/[\\/]node_modules[\\/]lottie-web[\\/]/.test(id)) return 'lottie-vendor'
-          if (/[\\/]node_modules[\\/](react-router|react-router-dom|@remix-run)[\\/]/.test(id))
-            return 'router-vendor'
-          if (/[\\/]node_modules[\\/]@tanstack[\\/]/.test(id)) return 'query-vendor'
-          if (/[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/.test(id)) return 'i18n-vendor'
-          if (/[\\/]node_modules[\\/](motion|framer-motion)[\\/]/.test(id)) return 'motion-vendor'
-          if (/[\\/]node_modules[\\/](radix-ui|@radix-ui)[\\/]/.test(id)) return 'radix-vendor'
-          if (/[\\/]node_modules[\\/]qrcode[\\/]/.test(id)) return 'qrcode-vendor'
-          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id))
-            return 'react-vendor'
-          return 'vendor'
+        //
+        // ── WHY `codeSplitting` AND NOT `manualChunks` ────────────────────
+        //
+        // `manualChunks` is only half-honoured by this bundler: it named the
+        // vendor chunks, but `react/jsx-runtime` — the one module EVERY chunk
+        // imports — ended up inside `motion-vendor`. So every page, the entry
+        // included, imported the 131 KB framer-motion chunk for its JSX
+        // runtime. Pinning the runtime with a `manualChunks` rule changed
+        // nothing (same chunk hashes). Explicit groups with priorities are the
+        // supported form, and the react group claims the runtime first.
+        codeSplitting: {
+          groups: [
+            // jsx-runtime / jsx-dev-runtime live here — priority over every
+            // other group, so no other chunk can swallow them.
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 100,
+            },
+            { name: 'lottie-vendor', test: /[\\/]node_modules[\\/]lottie-web[\\/]/, priority: 90 },
+            {
+              name: 'router-vendor',
+              test: /[\\/]node_modules[\\/](react-router|react-router-dom|@remix-run)[\\/]/,
+              priority: 90,
+            },
+            { name: 'query-vendor', test: /[\\/]node_modules[\\/]@tanstack[\\/]/, priority: 90 },
+            {
+              name: 'i18n-vendor',
+              test: /[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/,
+              priority: 90,
+            },
+            {
+              name: 'motion-vendor',
+              test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,
+              priority: 90,
+            },
+            {
+              name: 'radix-vendor',
+              test: /[\\/]node_modules[\\/](radix-ui|@radix-ui)[\\/]/,
+              priority: 90,
+            },
+            { name: 'qrcode-vendor', test: /[\\/]node_modules[\\/]qrcode[\\/]/, priority: 90 },
+            // Everything else, except the WebGL effects left to split
+            // naturally (see the note above).
+            {
+              name: 'vendor',
+              test: (id: string) =>
+                id.includes('node_modules') &&
+                !/[\\/]node_modules[\\/](three|@react-three|postprocessing|ogl)([\\/]|$)/.test(id),
+              priority: 0,
+            },
+          ],
         },
       },
     },

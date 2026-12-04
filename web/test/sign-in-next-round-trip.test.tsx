@@ -155,6 +155,20 @@ async function settle(): Promise<void> {
   }
 }
 
+/**
+ * The protected shell is a lazy chunk now, so a page inside it arrives one
+ * import later than the navigation above. Poll for it instead of growing the
+ * pass count: the assertion still says WHICH page it must be.
+ */
+async function settleUntil(ready: () => boolean): Promise<void> {
+  const deadline = Date.now() + 3_000;
+  while (!ready() && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
 /** What `useAdAttribution` does at the app root: ask for the session and keep the answer. */
 function SessionAskedAtRoot() {
   useSession();
@@ -216,6 +230,8 @@ async function submitForm(): Promise<void> {
 
 /** Types a login and password into the real form and sends it; the session exists from then on. */
 async function signInAnswering(answer: (typeof ANSWER)[keyof typeof ANSWER]): Promise<void> {
+  // The form is a lazy chunk: the redirect lands before its fields do.
+  await settleUntil(() => container?.querySelector('input[name="username"]') !== null);
   expect(renderedPage(), `not on the sign-in form: ${address()}`).toBeNull();
   api.login.mockImplementation(async () => {
     api.getSession.mockResolvedValue(signedIn(answer.requiresPasswordChange));
@@ -293,12 +309,17 @@ afterEach(() => {
 describe("a deep link survives a password sign-in", () => {
   it("/renew", async () => {
     await open("/renew");
+    // The web-home page that sends a signed-out visitor to the form is a lazy
+    // chunk now: wait for that navigation instead of assuming it happened
+    // inside `open`.
+    await settleUntil(() => address().startsWith("/sign-in"));
     // Anti-vacuity: the way in really was the form, with the destination on it.
     expect(address()).toBe("/sign-in?next=%2Frenew");
 
     await signInAnswering(ANSWER.plain);
 
     expect(address(), "the sign-in went to the dashboard and /renew is gone").toBe("/renew");
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("renew");
   });
 
@@ -309,6 +330,7 @@ describe("a deep link survives a password sign-in", () => {
     await signInAnswering(ANSWER.plain);
 
     expect(address()).toBe(CONNECT_LINK);
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("dashboard");
   });
 });
@@ -324,6 +346,7 @@ describe("a deep link survives a forced password change on the way", () => {
     await changePasswordAndContinue();
 
     expect(address()).toBe("/renew");
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("renew");
   });
 
@@ -336,6 +359,7 @@ describe("a deep link survives a forced password change on the way", () => {
     await changePasswordAndContinue();
 
     expect(address()).toBe(CONNECT_LINK);
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("dashboard");
   });
 });
@@ -349,6 +373,7 @@ describe("a step the server requires still goes first", () => {
     expect(address(), "the destination overrode a step the server required").toBe(
       "/finish-setup?next=%2Frenew",
     );
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("finish-setup");
   });
 });
@@ -373,6 +398,7 @@ describe("a destination that is not one", () => {
       expect(visited, "the form navigated to the hostile destination first").toEqual(["/dashboard"]);
       expect(window.location.origin).toBe("http://localhost:3000");
       expect(address()).toBe("/dashboard");
+      await settleUntil(() => renderedPage() !== null);
       expect(renderedPage()).toBe("dashboard");
     });
   }
@@ -391,6 +417,7 @@ describe("a destination that is not one", () => {
     await signInAnswering(ANSWER.plain);
 
     expect(address()).toBe("/dashboard");
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("dashboard");
   });
 });
@@ -402,7 +429,9 @@ describe("a sign-in with nowhere else to go", () => {
     await signInAnswering(ANSWER.plain);
 
     expect(address()).toBe("/dashboard");
+    await settleUntil(() => renderedPage() !== null);
     expect(renderedPage()).toBe("dashboard");
     expect(visited.some((entry) => entry.includes("next="))).toBe(false);
   });
 });
+

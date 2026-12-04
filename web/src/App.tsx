@@ -1,9 +1,5 @@
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router";
 import { lazy, Suspense } from "react";
-import StealthLayout from "@/components/layout/stealth-layout";
-import { LaunchAccountGate } from "@/features/auth/launch-account-switch";
-import { MagicLinkHandoff } from "@/features/auth/magic-link-handoff";
-import { ChannelGate } from "@/features/channel-gate/channel-gate";
 import { useAdAttribution } from "@/hooks/use-ad-attribution";
 import { useDeviceSignals } from "@/hooks/use-device-signals";
 import { useTelegramWebApp } from "@/hooks/use-telegram-webapp";
@@ -77,6 +73,26 @@ function WelcomeAlias() {
 }
 
 const ContextRouter = lazy(() => import("@/features/auth/context-router"));
+// ── THE SHELL IS NOT PART OF THE ENTRY PAGE ──────────────────────────────
+//
+// These four were static imports of this module, which put the authenticated
+// shell — the branded background, the page transition and the card effects
+// (all of them `motion`), the channel gate's dialog (radix) — into the chunk
+// every visitor downloads before the sign-in form. Each is only needed on its
+// own routes: `/sign-in` never renders `StealthLayout`, a plain browser never
+// opens `ChannelGate`. Loaded lazily, the entry page pays for the form and
+// nothing else, while the first protected route fetches the shell exactly as
+// it did before.
+const StealthLayout = lazy(() => import("@/components/layout/stealth-layout"));
+const LaunchAccountGate = lazy(() =>
+  import("@/features/auth/launch-account-switch").then((module) => ({ default: module.LaunchAccountGate })),
+);
+const MagicLinkHandoff = lazy(() =>
+  import("@/features/auth/magic-link-handoff").then((module) => ({ default: module.MagicLinkHandoff })),
+);
+const ChannelGate = lazy(() =>
+  import("@/features/channel-gate/channel-gate").then((module) => ({ default: module.ChannelGate })),
+);
 const WebHomePage = lazy(() => import("@/features/auth/web-home-page"));
 const TmaBootstrapPage = lazy(() => import("@/features/auth/tma-bootstrap-page"));
 
