@@ -19,3 +19,7 @@ Thumbs.db
 # Copied from the `flag-icons` dependency by web/scripts/sync-flags.mjs,
 # which `predev` and `prebuild` run. Generated, so not committed.
 web/public/flags/
+
+# Runtime cache the BFF keeps beside itself (branding assets fetched from the
+# panel). Generated on any start, never part of the tree.
+/.cache/
