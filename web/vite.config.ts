@@ -16,7 +16,29 @@ export default defineConfig({
       injectRegister: false,
       manifest: false, // We use our own manifest.webmanifest in public/
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // ── THE INSTALL DOWNLOADS THE SHELL, NOT THE WHOLE BUILD ──────────
+        //
+        // This used to precache every JS/CSS/font the build emits: 283 files,
+        // ~5 MB, fetched by the service worker right after the first load — on
+        // the same connection the customer's page is still using. On a phone
+        // that is seconds of contended bandwidth for screens they may never
+        // open.
+        //
+        // Only the shell is precached now: the document, its entry bundle and
+        // stylesheet, the pre-paint theme script, the Telegram loader, the PWA
+        // manifest and the icons. Every other chunk is hashed and immutable, so
+        // the static-assets route (`src/sw.ts`) caches it cache-first on the
+        // first request that needs it — same offline behaviour, without paying
+        // for the whole app up front.
+        globPatterns: [
+          'index.html',
+          'manifest.webmanifest',
+          'theme-bootstrap.js',
+          'telegram-webapp-loader.js',
+          'icons/**/*',
+          'assets/index-*.js',
+          'assets/index-*.css',
+        ],
         // 271 country flags, ~2 MB, of which a customer sees the handful their
         // operator actually uses. Precaching them would make every first load
         // pay for all of them; the browser fetches each one on demand instead.

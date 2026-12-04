@@ -729,15 +729,43 @@
   }
 
   function interpolateRgbStates(samples) {
+    // Dedupe DURING generation, exactly as `web/src/lib/app-background-contrast.ts`
+    // does — the answer is identical (first occurrence wins, same pair order),
+    // but the memory is not. Collecting every blend and calling `uniqueRgb` at
+    // the end is quadratic in memory: a preset with a few thousand samples
+    // pushes millions of three-element arrays so the next stage can keep the
+    // few thousand distinct colours it actually yields. This runs in <head>
+    // before React and blocks the first paint, so it is the one place the
+    // quadratic copy must not live.
+    //
+    // One bit per 24-bit colour: 2 MB flat, and faster than a Set keyed on the
+    // packed colour.
     var blended = [];
-    for (var left = 0; left < samples.length; left += 1) {
-      for (var right = left + 1; right < samples.length; right += 1) {
-        blended.push(mixRgb(samples[left], samples[right], 0.25));
-        blended.push(mixRgb(samples[left], samples[right], 0.5));
-        blended.push(mixRgb(samples[left], samples[right], 0.75));
+    var seen = new Uint8Array(1 << 21);
+    var count = samples.length;
+    for (var left = 0; left < count; left += 1) {
+      var lower = samples[left];
+      for (var right = left + 1; right < count; right += 1) {
+        var upper = samples[right];
+        for (var step = 1; step < 4; step += 1) {
+          var alpha = step / 4;
+          var red = mixChannel(lower[0], upper[0], alpha);
+          var green = mixChannel(lower[1], upper[1], alpha);
+          var blue = mixChannel(lower[2], upper[2], alpha);
+          var key = (red << 16) | (green << 8) | blue;
+          var slot = key >> 3;
+          var mask = 1 << (key & 7);
+          if ((seen[slot] & mask) !== 0) continue;
+          seen[slot] = seen[slot] | mask;
+          blended.push([red, green, blue]);
+        }
       }
     }
-    return uniqueRgb(blended);
+    return blended;
+  }
+
+  function mixChannel(left, right, alpha) {
+    return Math.round(left * (1 - alpha) + right * alpha);
   }
 
   function softLightBlend(source, backdrop) {
@@ -763,14 +791,6 @@
       return ((16 * value - 12) * value + 4) * value;
     }
     return Math.sqrt(value);
-  }
-
-  function mixRgb(left, right, alpha) {
-    return [
-      Math.round(left[0] * (1 - alpha) + right[0] * alpha),
-      Math.round(left[1] * (1 - alpha) + right[1] * alpha),
-      Math.round(left[2] * (1 - alpha) + right[2] * alpha),
-    ];
   }
 
   function uniqueRgb(samples) {
