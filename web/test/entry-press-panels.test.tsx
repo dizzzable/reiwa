@@ -298,6 +298,33 @@ describe("the press CTA of the entry screens", () => {
     // The primary CTA is the third press surface of the screen.
     expect(container?.querySelectorAll(".press-zone").length ?? 0).toBeGreaterThanOrEqual(3);
   });
+
+  it("keeps both secondary labels on ONE line, in a level pair", async () => {
+    // The pair is the thing that broke: «Создать аккаунт» wrapped inside its
+    // pill while «Забыли пароль» did not, so the two halves of one row grew to
+    // different heights and the screen read as a mistake. Two invariants hold
+    // it together — the shared pill recipe forbids a break, and these two
+    // links tighten the type so the longer label still fits its column.
+    mount(<SignInPage />);
+    await settle();
+
+    const links = Array.from(container?.querySelectorAll<HTMLAnchorElement>("a") ?? []);
+    const pair = [ru.auth.forgotPasswordButton, ru.auth.createAccount].map((label) => {
+      const link = links.find((candidate) => accessibleText(candidate) === label);
+      expect(link, `no link reads «${label}»`).toBeTruthy();
+      return link!;
+    });
+
+    for (const link of pair) {
+      expect(link.classList.contains("whitespace-nowrap"), `«${accessibleText(link)}» may wrap`).toBe(true);
+      expect(link.classList.contains("text-[13px]"), `«${accessibleText(link)}» keeps the wide type`).toBe(true);
+    }
+    // Same row, same width: one grid of two columns, and both halves stretch.
+    const row = pair[0].closest("div.grid");
+    expect(row, "the two actions are not in one grid row").not.toBeNull();
+    expect(row, "the two actions are not in one row").toBe(pair[1].closest("div.grid"));
+    expect(row?.className ?? "").toContain("grid-cols-2");
+  });
 });
 
 describe("the entry sheet", () => {

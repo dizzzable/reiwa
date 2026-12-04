@@ -350,23 +350,35 @@ export default function SignInPage() {
           {/* Secondary actions sit right under the primary one: recovery on the
               left, account creation on the right. Same dent + holographic
               watermark + brand tint as the CTA, only smaller — the hierarchy is
-              carried by size, not by a second hue. */}
+              carried by size, not by a second hue.
+
+              BOTH HALVES MUST LOOK LIKE A PAIR, at every width and in every
+              language. With the pill's default `md` padding «Создать аккаунт»
+              needs ~168 px and a 320–360 px phone gives each half ~135–158, so
+              the label wrapped while «Забыли пароль» did not, and the row sat
+              out of level. The type and the padding therefore shrink with the
+              column (`text-[13px] px-3`), and the shared recipe forbids the
+              break outright (`whitespace-nowrap` in `stadiumClasses`): 13 px of
+              «Создать аккаунт» plus this padding is ~124 px, so even a 320 px
+              screen keeps one line. English and German measure shorter. */}
           <div className="grid grid-cols-2 gap-3">
-            <PressPlate>
+            <PressPlate className="min-w-0">
               <PressLink
                 to={keepQuery('/recover')}
                 variant="secondary"
                 size="md"
+                className="px-3 text-[13px] sm:px-4 sm:text-sm"
                 watermark={branding.brandName}
               >
                 {t('auth.forgotPasswordButton')}
               </PressLink>
             </PressPlate>
-            <PressPlate>
+            <PressPlate className="min-w-0">
               <PressLink
                 to={keepQuery('/register')}
                 variant="secondary"
                 size="md"
+                className="px-3 text-[13px] sm:px-4 sm:text-sm"
                 watermark={branding.brandName}
               >
                 {t('auth.createAccount')}

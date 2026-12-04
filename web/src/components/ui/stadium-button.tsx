@@ -66,6 +66,14 @@ export function stadiumClasses({
 } = {}): string {
   return cn(
     'inline-flex items-center justify-center rounded-full font-medium',
+    // A PILL'S LABEL IS ONE LINE, ALWAYS. The recipe is `inline-flex` on a
+    // rounded-full height, so a wrapped label doubles the pill's content and
+    // pushes the two halves of a two-column row out of level — «Забыли пароль»
+    // stayed one line while «Создать аккаунт» broke into two and the pair read
+    // as a mistake. Callers that put a pill in a narrow column tighten the
+    // type instead (`sign-in-page.tsx`), so nothing is ever clipped: this only
+    // forbids the break itself.
+    'whitespace-nowrap',
     // Positioning context for the watermark layer, clipped to the pill.
     'relative isolate overflow-hidden',
     'transition-all duration-200 ease-out',
