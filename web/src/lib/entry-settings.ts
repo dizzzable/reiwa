@@ -169,7 +169,7 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     // something the browser can load (`https:` or a `data:` payload), which is
     // also the only thing the panel's DTO lets through.
     mediaUrl:
-      visual === "media" && isUsableMediaUrl(record.mediaUrl) ? (record.mediaUrl as string) : null,
+      visual === "media" && isEntryMediaUrl(record.mediaUrl) ? (record.mediaUrl as string) : null,
     mediaScrim: readIntInRange(record.mediaScrim, 0, 80, DEFAULT_ENTRY_SETTINGS.mediaScrim),
     showMarkers: readBoolean(record.showMarkers, DEFAULT_ENTRY_SETTINGS.showMarkers),
     showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
@@ -187,9 +187,24 @@ function readHexColor(value: unknown): string | null {
     : null;
 }
 
-/** `https:` or a `data:image|video` payload — the only sources a pane may use. */
-function isUsableMediaUrl(value: unknown): boolean {
-  return typeof value === "string" && /^(https:\/\/|data:(image|video)\/)/i.test(value.trim());
+/**
+ * Where the entry visual's media may come from: an absolute https URL, an
+ * inline `data:` payload, or a file the panel uploaded itself
+ * (`/uploads/branding/<name>.<ext>`). The third is what the panel's «Загрузить
+ * файл» returns — the cabinet relays those paths from its OWN origin (video
+ * included, with Range support), so a 100 MB clip is served from here.
+ */
+const MEDIA_URL =
+  /^(?:https:\/\/\S+|data:(?:image|video)\/[^\s]+|\/uploads\/branding\/[A-Za-z0-9][A-Za-z0-9_-]*\.(?:png|jpe?g|webp|mp4|webm))$/i;
+
+/**
+ * The single gate for a media source, shared by the resolver and the pane that
+ * renders it. The pane used to carry its own copy of this rule; every copy is a
+ * place where an uploaded `/uploads/branding/<file>` could be resolved by one
+ * and refused by the other, leaving an empty pane after a successful upload.
+ */
+export function isEntryMediaUrl(value: unknown): boolean {
+  return typeof value === "string" && MEDIA_URL.test(value.trim());
 }
 
 function readIntInRange(value: unknown, min: number, max: number, fallback: number): number {

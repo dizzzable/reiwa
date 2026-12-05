@@ -75,6 +75,24 @@ describe("resolveEntrySettings", () => {
     ).toBeNull();
   });
 
+  it("keeps a file the panel uploaded itself, and refuses anything that only looks like one", () => {
+    // «Загрузить файл» returns `/uploads/branding/<random>.<ext>`; the cabinet
+    // relays that path from its own origin, video included — dropping it here
+    // would show an empty pane right after a successful upload.
+    expect(
+      resolveEntrySettings({ visual: "media", mediaUrl: "/uploads/branding/a1b2c3.mp4" }).mediaUrl,
+    ).toBe("/uploads/branding/a1b2c3.mp4");
+
+    for (const refused of [
+      "/uploads/branding/../secret.mp4",
+      "/uploads/branding/nested/a.mp4",
+      "/uploads/branding/a.exe",
+      "/uploads/other/a.mp4",
+    ]) {
+      expect(resolveEntrySettings({ visual: "media", mediaUrl: refused }).mediaUrl, refused).toBeNull();
+    }
+  });
+
   it("reads the name and route colours, and refuses anything but #rrggbb", () => {
     expect(resolveEntrySettings({ labelColor: "#FFD166", routeColor: "#00ff00" })).toMatchObject({
       labelColor: "#ffd166",

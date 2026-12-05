@@ -11,6 +11,7 @@ import { countryPoint } from '@/features/servers/country-points'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { useBranding } from '@/lib/branding-provider'
 import type { EntryPlace, EntryRouteSpeed, EntrySettings } from '@/lib/entry-settings'
+import { isEntryMediaUrl } from '@/lib/entry-settings'
 
 /**
  * THE SECOND PANE OF THE DESKTOP ENTRY SCREEN (owner, 05.12.2026): what stands
@@ -347,11 +348,12 @@ function PlanetStage({
 }
 
 function MediaPane({ url, scrim }: { readonly url: string | null; readonly scrim: number }) {
-  // The resolver already refuses anything but `https:` and a `data:image|video`
-  // payload; this repeats the rule here because `url` may arrive from a caller
-  // that bypassed it (a test, a hand-built context), and a `javascript:` source
-  // in an `<img>` is not a stylesheet question.
-  if (url === null || !/^(https:\/\/|data:(image|video)\/)/i.test(url.trim())) return null
+  // The resolver already refuses anything but `https:`, a `data:image|video`
+  // payload, or an uploaded `/uploads/branding/<file>`; the same predicate is
+  // re-checked here because `url` may arrive from a caller that bypassed the
+  // resolver (a test, a hand-built context), and a `javascript:` source in an
+  // `<img>` is not a stylesheet question.
+  if (url === null || !isEntryMediaUrl(url)) return null
   const isVideo = /\.(mp4|webm)(\?|#|$)/i.test(url)
 
   return (

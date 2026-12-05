@@ -285,3 +285,21 @@ it("drops a media pane whose source is not something a browser may load", async 
 
   expect(container?.querySelector("[data-entry-visual='media'] img")).toBeNull();
 });
+
+it("plays a clip the panel uploaded itself, not only an https link", async () => {
+  // «Загрузить файл» in the panel returns `/uploads/branding/<file>` and the
+  // cabinet relays that path from its own origin — the pane used to accept only
+  // `https:` here, so a successfully uploaded clip rendered an empty pane.
+  state.entry = {
+    format: "split",
+    visual: "media",
+    mediaUrl: "/uploads/branding/a1b2c3.mp4",
+    mediaScrim: 0,
+  };
+  mount();
+  await settle();
+
+  const pane = container?.querySelector("[data-entry-visual='media']");
+  expect(pane, "the media pane is gone").not.toBeNull();
+  expect(pane?.querySelector("video")?.getAttribute("src")).toBe("/uploads/branding/a1b2c3.mp4");
+});
