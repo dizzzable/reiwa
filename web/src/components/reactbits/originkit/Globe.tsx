@@ -247,9 +247,10 @@ const ARC_FRAGMENT_SHADER = `
     varying float vT;
     uniform float uTime;
     uniform float uSeed;
+    uniform float uSpeed;
     uniform vec3 uColor;
     void main() {
-        float head = fract(uTime * 0.18 + uSeed);
+        float head = fract(uTime * 0.18 * uSpeed + uSeed);
         float distanceToHead = abs(vT - head);
         float pulse = smoothstep(0.22, 0.0, distanceToHead);
         float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.94, vT);
@@ -279,31 +280,51 @@ function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite
     // name does not jump sideways when the SVG lands.
     const flagWidth = flagUrl ? 58 : 0;
     const flagGap = flagUrl ? 12 : 0;
+    const pillPadding = 18;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(64, textWidth + flagWidth + flagGap);
-    canvas.height = 72;
+    canvas.width = Math.max(64, textWidth + flagWidth + flagGap + pillPadding * 2);
+    canvas.height = 84;
     const context = canvas.getContext("2d");
 
     const paint = (flag?: HTMLImageElement): void => {
         if (!context) return;
         context.clearRect(0, 0, canvas.width, canvas.height);
+        // A CHIP, not loose text: the reference implementation (owner's video,
+        // 05.12.2026) floats a dark rounded card over the planet, and a word
+        // with a rim read as a caption fighting the dots.
+        const radius = canvas.height / 2;
+        context.beginPath();
+        context.moveTo(radius, 2);
+        context.lineTo(canvas.width - radius, 2);
+        context.arc(canvas.width - radius, radius, radius - 2, -Math.PI / 2, Math.PI / 2);
+        context.lineTo(radius, canvas.height - 2);
+        context.arc(radius, radius, radius - 2, Math.PI / 2, -Math.PI / 2);
+        context.closePath();
+        context.fillStyle = "rgba(8, 12, 11, 0.78)";
+        context.fill();
+        context.lineWidth = 2;
+        context.strokeStyle = "rgba(255, 255, 255, 0.14)";
+        context.stroke();
+
         let textCenterX = canvas.width / 2;
         if (flagUrl) {
-            const flagHeight = 42;
+            const flagHeight = 44;
             const drawnWidth = (flagHeight * 4) / 3;
-            const left = canvas.width / 2 - (textWidth - 36) / 2 - flagGap - drawnWidth - 2;
+            const left = pillPadding + 4;
             if (flag) {
+                context.save();
+                // The flag sits in a rounded slot, as on the reference chip.
+                context.beginPath();
+                context.roundRect(left, (canvas.height - flagHeight) / 2, drawnWidth, flagHeight, 6);
+                context.clip();
                 context.drawImage(flag, left, (canvas.height - flagHeight) / 2, drawnWidth, flagHeight);
+                context.restore();
             }
             textCenterX = left + drawnWidth + flagGap + (textWidth - 36) / 2 + 6;
         }
         context.font = font;
         context.textAlign = "center";
         context.textBaseline = "middle";
-        // A dark rim first, so the word survives over the dotted land.
-        context.lineWidth = 8;
-        context.strokeStyle = "rgba(0, 0, 0, 0.85)";
-        context.strokeText(label, textCenterX, canvas.height / 2);
         context.fillStyle = color;
         context.fillText(label, textCenterX, canvas.height / 2);
     };
@@ -333,6 +354,41 @@ function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite
     const sprite = new Sprite(material);
     const height = 0.115;
     sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+    return sprite;
+}
+
+/**
+ * The bright dot that runs along a route.
+ *
+ * A separate sprite rather than a brighter pixel in the shader: the reference
+ * (owner's video, 05.12.2026) shows a soft glow BALL travelling the path, and a
+ * line shader cannot grow past its own width. Additive, so it lights the route
+ * under it instead of cutting a hole.
+ */
+function makeGlowSprite(color: string): Sprite {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (context) {
+        const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        gradient.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+        gradient.addColorStop(0.35, color);
+        gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, size, size);
+    }
+    const texture = new CanvasTexture(canvas);
+    const material = new SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        blending: AdditiveBlending,
+    });
+    const sprite = new Sprite(material);
+    sprite.scale.set(0.075, 0.075, 1);
     return sprite;
 }
 
@@ -368,6 +424,11 @@ interface MarkerConfig {
     arcs?: boolean;
     /** Arc colour; defaults to the marker colour. */
     arcColor?: string;
+    /**
+     * `slow` / `normal` / `fast` — the rate the route heads (and their glow
+     * dots) travel at. The panel's «Скорость маршрутов».
+     */
+    routeSpeed?: "slow" | "normal" | "fast";
 }
 interface DotsConfig {
     color: string;
@@ -477,6 +538,11 @@ export default function Globe({
     const markerArcs = markerConfig.arcs === true;
     const markerArcColor = markerConfig.arcColor;
     const markerLabelColor = markerConfig.labelColor;
+    // «Скорость маршрутов»: the shader's base rate times this. Three fixed
+    // steps, not a free number — 0.5 / 1 / 2 is visibly different, and a slider
+    // would invite a value nobody can describe.
+    const routeSpeedFactor =
+        markerConfig.routeSpeed === "slow" ? 0.5 : markerConfig.routeSpeed === "fast" ? 2 : 1;
     const scaleMultiplier = mapScaleUiToMultiplier(scale);
 
     useEffect(() => {
@@ -697,6 +763,9 @@ export default function Globe({
         let markerLabelEntries: { sprite: Sprite; position: Vector3 }[] = [];
         let markerArcLines: Line[] = [];
         let markerArcMaterials: ShaderMaterial[] = [];
+        // The glow dots that run along the routes, with the points they travel
+        // and their own phase, so five paths are not in lockstep.
+        let markerArcDots: { sprite: Sprite; positions: Float32Array; seed: number }[] = [];
         // Seconds since the scene started, for the travelling heads. Advanced in
         // `animate`, which the arcs also keep running (see `needsContinue`).
         let arcTime = 0;
@@ -1001,6 +1070,12 @@ export default function Globe({
             });
             markerArcLines = [];
             markerArcMaterials = [];
+            markerArcDots.forEach((dot) => {
+                globeGroup.remove(dot.sprite);
+                (dot.sprite.material as SpriteMaterial).map?.dispose();
+                (dot.sprite.material as SpriteMaterial).dispose();
+            });
+            markerArcDots = [];
             if (markerConfig.markers && markerConfig.markers.length > 0) {
                 const markerSize = 0.01 * markerRadiusMultiplier;
                 const markerGeometry = new SphereGeometry(markerSize, 16, 16);
@@ -1099,6 +1174,7 @@ export default function Globe({
                                 // A different head position per route, so five
                                 // paths do not pulse in lockstep.
                                 uSeed: { value: (i * 0.37) % 1 },
+                                uSpeed: { value: routeSpeedFactor },
                                 uColor: { value: arcColorObj },
                             },
                             transparent: true,
@@ -1109,6 +1185,16 @@ export default function Globe({
                         globeGroup.add(line);
                         markerArcLines.push(line);
                         markerArcMaterials.push(material);
+
+                        // The travelling glow dot, as on the reference: a ball of
+                        // light running the route, not a brighter pixel.
+                        const dot = makeGlowSprite(arcColorObj.getStyle());
+                        globeGroup.add(dot);
+                        markerArcDots.push({
+                            sprite: dot,
+                            positions,
+                            seed: (i * 0.37) % 1,
+                        });
                     }
                 }
             }
@@ -1155,11 +1241,33 @@ export default function Globe({
                 }
                 needsRender = true;
             }
+            // The dots ride the SAME phase the shader's head uses, so the light
+            // and the line agree about where the route currently is.
+            if (markerArcDots.length > 0) {
+                for (const dot of markerArcDots) {
+                    const phase = (arcTime * 0.18 * routeSpeedFactor + dot.seed) % 1;
+                    const samples = dot.positions.length / 3;
+                    const index = Math.min(samples - 1, Math.max(0, Math.round(phase * (samples - 1))));
+                    dot.sprite.position.set(
+                        dot.positions[index * 3]!,
+                        dot.positions[index * 3 + 1]!,
+                        dot.positions[index * 3 + 2]!
+                    );
+                    dot.sprite.visible = true;
+                }
+            }
             // A name belongs to a PLACE, so it fades out as that place turns
             // away: without this a label floated over the limb of the sphere,
             // naming a country on the far side. The camera looks down -Z at the
             // origin, so the world-space normal's Z is the facing measure.
             if (markerLabelEntries.length > 0) {
+                // Greedy collision culling in screen space. Latvia, Estonia and
+                // Russia sit a few degrees apart: with every chip drawn they
+                // printed on top of each other, and the reference (owner's
+                // video, 05.12.2026) shows ONE chip with flag pins elsewhere.
+                // A chip already on screen wins; a later one that would overlap
+                // it is dropped.
+                const placed: { x: number; y: number }[] = [];
                 for (const entry of markerLabelEntries) {
                     const world = entry.position.clone().applyMatrix4(globeGroup.matrixWorld);
                     const length = world.length() || 1;
@@ -1170,9 +1278,17 @@ export default function Globe({
                     // the frame.
                     const ndc = world.clone().project(camera);
                     const insideFrame = Math.abs(ndc.x) < 0.82 && Math.abs(ndc.y) < 0.82;
-                    const opacity = insideFrame
+                    let opacity = insideFrame
                         ? Math.max(0, Math.min(1, (facing - 0.15) / 0.3))
                         : 0;
+                    if (opacity > 0.02) {
+                        const crowded = placed.some(
+                            (spot) =>
+                                Math.abs(spot.x - ndc.x) < 0.24 && Math.abs(spot.y - ndc.y) < 0.16
+                        );
+                        if (crowded) opacity = 0;
+                        else placed.push({ x: ndc.x, y: ndc.y });
+                    }
                     entry.sprite.material.opacity = opacity;
                     entry.sprite.visible = opacity > 0.02;
                 }
@@ -1236,6 +1352,7 @@ export default function Globe({
                 hasVelocity ||
                 hasLerpDelta ||
                 markerArcMaterials.length > 0 ||
+                markerArcDots.length > 0 ||
                 markerLabelEntries.length > 0;
             if (needsContinue) {
                 animationFrameId = requestAnimationFrame(animate);
@@ -1400,6 +1517,7 @@ export default function Globe({
         markerArcs,
         markerArcColor,
         markerLabelColor,
+        routeSpeedFactor,
         scaleMultiplier,
     ]);
 

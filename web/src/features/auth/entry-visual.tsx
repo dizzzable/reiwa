@@ -10,7 +10,7 @@ import {
 import { countryPoint } from '@/features/servers/country-points'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { useBranding } from '@/lib/branding-provider'
-import type { EntrySettings } from '@/lib/entry-settings'
+import type { EntryRouteSpeed, EntrySettings } from '@/lib/entry-settings'
 
 /**
  * THE SECOND PANE OF THE DESKTOP ENTRY SCREEN (owner, 05.12.2026): what stands
@@ -67,9 +67,13 @@ function regionName(code: string, language: string): string | undefined {
 function decorativeMarkers(
   preferences: GlobePreferences,
   language: string,
+  countries: readonly string[],
 ): { lat: number; lng: number; label?: string; flagUrl?: string }[] {
   if (!GLOBE_CATALOG[preferences.variant].supportsMarkers) return []
-  return DECORATIVE_MARKER_COUNTRIES.map((code) => {
+  // Defensive: a partial branding context (an older mock, a hand-built one)
+  // means the shipped set, not a crash.
+  const places = countries !== undefined && countries.length > 0 ? countries : DECORATIVE_MARKER_COUNTRIES
+  return places.map((code) => {
     const point = countryPoint(code)
     if (point === null) return null
     const label = regionName(code, language)
@@ -110,6 +114,8 @@ export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
                 showRoutes={entry.showRoutes}
               labelColor={entry.labelColor}
               routeColor={entry.routeColor}
+              countries={entry.markerCountries}
+              routeSpeed={entry.routeSpeed}
               />
       ) : entry.visual === 'media' ? (
         <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
@@ -154,12 +160,16 @@ function PlanetStage({
   showRoutes,
   labelColor,
   routeColor,
+  countries,
+  routeSpeed,
 }: {
   readonly variant: 'globe' | 'globe-mesh' | 'dither'
   readonly showMarkers: boolean
   readonly showRoutes: boolean
   readonly labelColor: string | null
   readonly routeColor: string | null
+  readonly countries: readonly string[]
+  readonly routeSpeed: EntryRouteSpeed
 }) {
   const { branding, themeMode } = useBranding()
   const { i18n } = useTranslation()
@@ -195,7 +205,10 @@ function PlanetStage({
     )
   }
 
-  const markers = showMarkers ? decorativeMarkers(preferences, i18n.language) : []
+  // The operator's own places, or the shipped set when the list is empty.
+  const markers = showMarkers
+    ? decorativeMarkers(preferences, i18n.language, countries)
+    : []
   const p = preferences.props
   const n = (key: string, fallback: number) => (typeof p[key] === 'number' ? (p[key] as number) : fallback)
   const s = (key: string, fallback: string) => (typeof p[key] === 'string' ? (p[key] as string) : fallback)
@@ -241,6 +254,7 @@ function PlanetStage({
               // The operator's own colours, when they set any; otherwise the
               // marker colour, which is what the section shows by default.
               arcColor: routeColor ?? s('markerColor', '#22c55e'),
+              routeSpeed,
               labelColor: labelColor ?? undefined,
             }}
           />

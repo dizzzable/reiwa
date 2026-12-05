@@ -89,6 +89,21 @@ describe("resolveEntrySettings", () => {
     expect(resolveEntrySettings({}).routeColor).toBeNull();
   });
 
+  it("reads the operator's places, keeping only ISO codes", () => {
+    expect(
+      resolveEntrySettings({ markerCountries: ["fi", "TR", "fi", "XXX", "1"] }),
+    ).toMatchObject({ markerCountries: ["FI", "TR"] });
+    // Empty is the shipped set, not "no markers at all".
+    expect(resolveEntrySettings({}).markerCountries).toEqual([]);
+    expect(resolveEntrySettings({ markerCountries: "FI" }).markerCountries).toEqual([]);
+  });
+
+  it("reads the route speed, defaulting to normal", () => {
+    expect(resolveEntrySettings({ routeSpeed: "fast" }).routeSpeed).toBe("fast");
+    expect(resolveEntrySettings({ routeSpeed: "warp" }).routeSpeed).toBe("normal");
+    expect(resolveEntrySettings({}).routeSpeed).toBe("normal");
+  });
+
   it("keeps the scrim inside the range the panel can produce", () => {
     expect(resolveEntrySettings({ mediaScrim: 60 }).mediaScrim).toBe(60);
     expect(resolveEntrySettings({ mediaScrim: 300 }).mediaScrim).toBe(35);

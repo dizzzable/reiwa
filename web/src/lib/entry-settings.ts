@@ -28,6 +28,10 @@ export type EntryFormat = (typeof ENTRY_FORMATS)[number];
 export const ENTRY_SIDES = ["left", "right"] as const;
 export type EntrySide = (typeof ENTRY_SIDES)[number];
 
+/** Route animation speed; the shader multiplies its base rate by this. */
+export const ENTRY_ROUTE_SPEEDS = ["slow", "normal", "fast"] as const;
+export type EntryRouteSpeed = (typeof ENTRY_ROUTE_SPEEDS)[number];
+
 /**
  * What stands opposite the form in `split`. The three planets are the cabinet's
  * own globe toolkit, the same one the Servers sheet draws.
@@ -79,6 +83,10 @@ export interface EntrySettings {
   readonly labelColor: string | null;
   /** `#rrggbb` for the routes; `null` follows the markers. */
   readonly routeColor: string | null;
+  /** ISO alpha-2 places; EMPTY means the shipped set. */
+  readonly markerCountries: readonly string[];
+  /** Route animation speed. */
+  readonly routeSpeed: EntryRouteSpeed;
 }
 
 /** What every install that never opened the section keeps: the shipped screen. */
@@ -106,6 +114,10 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   // panel and arrives here only in `#rrggbb`.
   labelColor: null,
   routeColor: null,
+  // Empty — the shipped set of places; the operator's own list (or one taken
+  // from their Remnawave nodes) replaces it.
+  markerCountries: [],
+  routeSpeed: "normal",
 };
 
 /** The width each choice means, in the sheet's own max-width utilities. */
@@ -156,6 +168,8 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
     labelColor: readHexColor(record.labelColor),
     routeColor: readHexColor(record.routeColor),
+    markerCountries: readCountryCodes(record.markerCountries),
+    routeSpeed: readOneOf(record.routeSpeed, ENTRY_ROUTE_SPEEDS, DEFAULT_ENTRY_SETTINGS.routeSpeed),
   };
 }
 
@@ -196,4 +210,21 @@ function readOptionalText(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * The operator's places: ISO alpha-2, upper-cased, de-duplicated, at most 12.
+ * Anything else is dropped rather than repaired — a three-letter code is not a
+ * country the planet can place.
+ */
+function readCountryCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const codes = new Set<string>();
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const code = entry.trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(code)) codes.add(code);
+    if (codes.size >= 12) break;
+  }
+  return [...codes];
 }
