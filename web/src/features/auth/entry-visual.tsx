@@ -10,7 +10,7 @@ import {
 import { countryPoint } from '@/features/servers/country-points'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { useBranding } from '@/lib/branding-provider'
-import type { EntryRouteSpeed, EntrySettings } from '@/lib/entry-settings'
+import type { EntryPlace, EntryRouteSpeed, EntrySettings } from '@/lib/entry-settings'
 
 /**
  * THE SECOND PANE OF THE DESKTOP ENTRY SCREEN (owner, 05.12.2026): what stands
@@ -44,7 +44,7 @@ const DitherGlobe = lazy(() => import('@/components/reactbits/originkit/DitherGl
  * in Europe printed its names on top of each other, and the routes read as
  * short hops instead of a network.
  */
-const DECORATIVE_MARKER_COUNTRIES = ['FI', 'TR', 'ZA', 'BR', 'SG'] as const
+const DEFAULT_PLACES = ['FI', 'TR', 'ZA', 'BR', 'SG'] as const
 
 /**
  * The place's name in the READER'S language, from the platform's own region
@@ -67,16 +67,23 @@ function regionName(code: string, language: string): string | undefined {
 function decorativeMarkers(
   preferences: GlobePreferences,
   language: string,
-  countries: readonly string[],
-): { lat: number; lng: number; label?: string; flagUrl?: string }[] {
+  places: readonly EntryPlace[],
+): { lat: number; lng: number; label?: string; detail?: string; flagUrl?: string }[] {
   if (!GLOBE_CATALOG[preferences.variant].supportsMarkers) return []
   // Defensive: a partial branding context (an older mock, a hand-built one)
   // means the shipped set, not a crash.
-  const places = countries !== undefined && countries.length > 0 ? countries : DECORATIVE_MARKER_COUNTRIES
-  return places.map((code) => {
+  const chosen =
+    places !== undefined && places.length > 0
+      ? places
+      : DEFAULT_PLACES.map((code) => ({ code, city: null, pingMs: null }))
+  return chosen.map((place) => {
+    const code = place.code
     const point = countryPoint(code)
     if (point === null) return null
-    const label = regionName(code, language)
+    // The operator's own city wins over the country's name: «Рига» tells a
+    // customer more than «Латвия», and it is what the reference shows.
+    const label = place.city ?? regionName(code, language)
+    const detail = place.pingMs === null ? undefined : `${place.pingMs} ms`
     // The cabinet's own flag set (`public/flags/`, synced from `flag-icons`) —
     // the same files the server list draws. `BASE_URL` rather than a leading
     // slash: the cabinet can be served from a sub-path.
@@ -85,11 +92,19 @@ function decorativeMarkers(
       lat: point[0],
       lng: point[1],
       ...(label === undefined ? {} : { label }),
+      ...(detail === undefined ? {} : { detail }),
       flagUrl,
     }
   }).filter(
-    (marker): marker is { lat: number; lng: number; label?: string; flagUrl: string } =>
-      marker !== null,
+    (
+      marker,
+    ): marker is {
+      lat: number
+      lng: number
+      label?: string
+      detail?: string
+      flagUrl: string
+    } => marker !== null,
   )
 }
 
@@ -108,15 +123,22 @@ export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
       aria-hidden="true"
     >
       {entry.visual === 'globe' || entry.visual === 'globe-mesh' || entry.visual === 'dither' ? (
-        <PlanetStage
-                variant={entry.visual}
-                showMarkers={entry.showMarkers}
-                showRoutes={entry.showRoutes}
+        <div className="relative flex h-full w-full flex-col">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <PlanetStage
+              variant={entry.visual}
+              showMarkers={entry.showMarkers}
+              showRoutes={entry.showRoutes}
               labelColor={entry.labelColor}
               routeColor={entry.routeColor}
-              countries={entry.markerCountries}
+              places={entry.places}
               routeSpeed={entry.routeSpeed}
-              />
+            />
+          </div>
+          {/* The strip under the planet, as on the reference: the same places,
+              with their city and latency, readable without hovering anything. */}
+          <EntryPlaceStrip places={entry.places} />
+        </div>
       ) : entry.visual === 'media' ? (
         <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
       ) : entry.visual === 'brand' ? (
@@ -154,13 +176,49 @@ function useIsWideEnough(): boolean {
   return wide
 }
 
+/**
+ * The strip under the planet: every chosen place, with its flag, its own name
+ * and the operator's latency — the reference's carousel (owner's video,
+ * 05.12.2026). Static cards, not a looping marquee: a card that slides away is
+ * a card the reader cannot finish.
+ */
+function EntryPlaceStrip({ places }: { readonly places: readonly EntryPlace[] }) {
+  const { i18n } = useTranslation()
+  if (places === undefined || places.length === 0) return null
+  return (
+    <div className="flex w-full gap-2 overflow-x-auto px-6 pb-6 pt-2" data-entry-place-strip>
+      {places.map((place) => {
+        const name = regionName(place.code, i18n.language) ?? place.code
+        const flagUrl = `${import.meta.env.BASE_URL}flags/${place.code.toLowerCase()}.svg`
+        return (
+          <div
+            key={place.code}
+            className="flex min-w-[148px] shrink-0 items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 backdrop-blur"
+          >
+            <img src={flagUrl} alt="" className="h-6 w-8 rounded-[3px] object-cover" />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-[color:var(--brand-foreground)]">
+                {place.city ?? name}
+              </p>
+              <p className="truncate text-[11px] text-[color:var(--brand-muted-foreground)]">
+                {name}
+                {place.pingMs === null ? '' : ` · ${place.pingMs} ms`}
+              </p>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function PlanetStage({
   variant,
   showMarkers,
   showRoutes,
   labelColor,
   routeColor,
-  countries,
+  places,
   routeSpeed,
 }: {
   readonly variant: 'globe' | 'globe-mesh' | 'dither'
@@ -168,7 +226,7 @@ function PlanetStage({
   readonly showRoutes: boolean
   readonly labelColor: string | null
   readonly routeColor: string | null
-  readonly countries: readonly string[]
+  readonly places: readonly EntryPlace[]
   readonly routeSpeed: EntryRouteSpeed
 }) {
   const { branding, themeMode } = useBranding()
@@ -207,7 +265,7 @@ function PlanetStage({
 
   // The operator's own places, or the shipped set when the list is empty.
   const markers = showMarkers
-    ? decorativeMarkers(preferences, i18n.language, countries)
+    ? decorativeMarkers(preferences, i18n.language, places)
     : []
   const p = preferences.props
   const n = (key: string, fallback: number) => (typeof p[key] === 'number' ? (p[key] as number) : fallback)

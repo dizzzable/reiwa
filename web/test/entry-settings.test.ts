@@ -89,13 +89,25 @@ describe("resolveEntrySettings", () => {
     expect(resolveEntrySettings({}).routeColor).toBeNull();
   });
 
-  it("reads the operator's places, keeping only ISO codes", () => {
+  it("reads the operator's places: a code, a city and a bounded latency", () => {
     expect(
-      resolveEntrySettings({ markerCountries: ["fi", "TR", "fi", "XXX", "1"] }),
-    ).toMatchObject({ markerCountries: ["FI", "TR"] });
+      resolveEntrySettings({
+        places: [
+          { code: "fi", city: "Хельсинки", pingMs: 24 },
+          { code: "FI", city: "duplicate", pingMs: 1 },
+          { code: "XXX", city: "no country", pingMs: 5 },
+          { code: "TR", city: "  ", pingMs: 90000 },
+        ],
+      }).places,
+    ).toEqual([
+      { code: "FI", city: "Хельсинки", pingMs: 24 },
+      // A blank city is «the country's own name», and an out-of-range latency is
+      // no latency — neither is repaired into something the screen cannot mean.
+      { code: "TR", city: null, pingMs: null },
+    ]);
     // Empty is the shipped set, not "no markers at all".
-    expect(resolveEntrySettings({}).markerCountries).toEqual([]);
-    expect(resolveEntrySettings({ markerCountries: "FI" }).markerCountries).toEqual([]);
+    expect(resolveEntrySettings({}).places).toEqual([]);
+    expect(resolveEntrySettings({ places: "FI" }).places).toEqual([]);
   });
 
   it("reads the route speed, defaulting to normal", () => {

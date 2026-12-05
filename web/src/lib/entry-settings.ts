@@ -29,6 +29,13 @@ export const ENTRY_SIDES = ["left", "right"] as const;
 export type EntrySide = (typeof ENTRY_SIDES)[number];
 
 /** Route animation speed; the shader multiplies its base rate by this. */
+/** One place on the entry planet: a country, its city and the operator's ping. */
+export interface EntryPlace {
+  readonly code: string;
+  readonly city: string | null;
+  readonly pingMs: number | null;
+}
+
 export const ENTRY_ROUTE_SPEEDS = ["slow", "normal", "fast"] as const;
 export type EntryRouteSpeed = (typeof ENTRY_ROUTE_SPEEDS)[number];
 
@@ -83,8 +90,8 @@ export interface EntrySettings {
   readonly labelColor: string | null;
   /** `#rrggbb` for the routes; `null` follows the markers. */
   readonly routeColor: string | null;
-  /** ISO alpha-2 places; EMPTY means the shipped set. */
-  readonly markerCountries: readonly string[];
+  /** The operator's places; EMPTY means the shipped set. */
+  readonly places: readonly EntryPlace[];
   /** Route animation speed. */
   readonly routeSpeed: EntryRouteSpeed;
 }
@@ -116,7 +123,7 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   routeColor: null,
   // Empty — the shipped set of places; the operator's own list (or one taken
   // from their Remnawave nodes) replaces it.
-  markerCountries: [],
+  places: [],
   routeSpeed: "normal",
 };
 
@@ -168,7 +175,7 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
     labelColor: readHexColor(record.labelColor),
     routeColor: readHexColor(record.routeColor),
-    markerCountries: readCountryCodes(record.markerCountries),
+    places: readEntryPlaces(record.places),
     routeSpeed: readOneOf(record.routeSpeed, ENTRY_ROUTE_SPEEDS, DEFAULT_ENTRY_SETTINGS.routeSpeed),
   };
 }
@@ -217,14 +224,24 @@ function readOptionalText(value: unknown): string | null {
  * Anything else is dropped rather than repaired — a three-letter code is not a
  * country the planet can place.
  */
-function readCountryCodes(value: unknown): string[] {
+function readEntryPlaces(value: unknown): EntryPlace[] {
   if (!Array.isArray(value)) return [];
-  const codes = new Set<string>();
+  const places: EntryPlace[] = [];
+  const seen = new Set<string>();
   for (const entry of value) {
-    if (typeof entry !== 'string') continue;
-    const code = entry.trim().toUpperCase();
-    if (/^[A-Z]{2}$/.test(code)) codes.add(code);
-    if (codes.size >= 12) break;
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+    const code = typeof record.code === 'string' ? record.code.trim().toUpperCase() : '';
+    if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
+    seen.add(code);
+    const city = typeof record.city === 'string' && record.city.trim() !== '' ? record.city.trim().slice(0, 40) : null;
+    const ping = record.pingMs;
+    places.push({
+      code,
+      city,
+      pingMs: typeof ping === 'number' && Number.isFinite(ping) && ping >= 0 && ping <= 9999 ? Math.round(ping) : null,
+    });
+    if (places.length >= 12) break;
   }
-  return [...codes];
+  return places;
 }

@@ -265,7 +265,9 @@ const ARC_FRAGMENT_SHADER = `
  * three-word country name was clipped by its own texture, and the same scale for
  * every label made short names shout as loudly as long ones.
  */
-function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite {
+function makeLabelSprite(label: string, color: string, flagUrl?: string, detail?: string): Sprite {
+    // «Рига · 99 ms»: the operator's own words, as on the reference chip.
+    const text = detail ? `${label}  ·  ${detail}` : label;
     const font = "600 40px 'Segoe UI', system-ui, sans-serif";
     // A canvas is the only way to measure text without a DOM node; when even
     // that is unavailable the label simply falls back to a fixed width.
@@ -273,7 +275,7 @@ function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite
     let textWidth = 220;
     if (probe) {
         probe.font = font;
-        textWidth = Math.ceil(probe.measureText(label).width) + 36;
+        textWidth = Math.ceil(probe.measureText(text).width) + 36;
     }
 
     // The flag slot is reserved whether or not the image ever arrives, so the
@@ -326,7 +328,7 @@ function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite
         context.textAlign = "center";
         context.textBaseline = "middle";
         context.fillStyle = color;
-        context.fillText(label, textCenterX, canvas.height / 2);
+        context.fillText(text, textCenterX, canvas.height / 2);
     };
 
     paint();
@@ -354,6 +356,58 @@ function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite
     const sprite = new Sprite(material);
     const height = 0.115;
     sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+    return sprite;
+}
+
+/**
+ * A flag-only pin, as on the reference: the map carries a small flag for every
+ * place, and the words live in the one floating card.
+ */
+function makePinSprite(flagUrl: string): Sprite {
+    const width = 66;
+    const height = 44;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (context) {
+        context.clearRect(0, 0, width, height);
+        context.save();
+        context.beginPath();
+        context.roundRect(2, 2, width - 4, height - 4, 8);
+        context.clip();
+        context.fillStyle = "rgba(8, 12, 11, 0.9)";
+        context.fillRect(0, 0, width, height);
+        context.restore();
+        context.lineWidth = 2;
+        context.strokeStyle = "rgba(255, 255, 255, 0.28)";
+        context.beginPath();
+        context.roundRect(2, 2, width - 4, height - 4, 8);
+        context.stroke();
+    }
+    const texture = new CanvasTexture(canvas);
+    const material = new SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+    });
+    const sprite = new Sprite(material);
+    const spriteHeight = 0.052;
+    sprite.scale.set((spriteHeight * width) / height, spriteHeight, 1);
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+        if (!context) return;
+        context.save();
+        context.beginPath();
+        context.roundRect(4, 4, width - 8, height - 8, 6);
+        context.clip();
+        context.drawImage(image, 4, 4, width - 8, height - 8);
+        context.restore();
+        texture.needsUpdate = true;
+    };
+    image.src = flagUrl;
     return sprite;
 }
 
@@ -407,6 +461,8 @@ interface Marker {
      * the name alone.
      */
     flagUrl?: string;
+    /** `99 ms` — the operator's own latency, printed after the name. */
+    detail?: string;
 }
 interface MarkerConfig {
     markers: Marker[];
@@ -761,6 +817,11 @@ export default function Globe({
         // Each sprite with its LOCAL position, so the animate loop can ask
         // whether the place it names is facing the camera at all.
         let markerLabelEntries: { sprite: Sprite; position: Vector3 }[] = [];
+        // The flag-only pins every place gets: on the reference (owner's video,
+        // 05.12.2026) the map is covered in small flags, and ONE card floats
+        // with the name and the latency. Chips alone could not do that: three
+        // European places are a few degrees apart and printed on each other.
+        let markerPins: Sprite[] = [];
         let markerArcLines: Line[] = [];
         let markerArcMaterials: ShaderMaterial[] = [];
         // The glow dots that run along the routes, with the points they travel
@@ -1063,6 +1124,12 @@ export default function Globe({
             });
             markerLabelSprites = [];
             markerLabelEntries = [];
+            markerPins.forEach((pin) => {
+                globeGroup.remove(pin);
+                (pin.material as SpriteMaterial).map?.dispose();
+                (pin.material as SpriteMaterial).dispose();
+            });
+            markerPins = [];
             markerArcLines.forEach((line) => {
                 globeGroup.remove(line);
                 line.geometry.dispose();
@@ -1109,7 +1176,8 @@ export default function Globe({
                         const sprite = makeLabelSprite(
                             marker.label,
                             markerLabelColor ?? resolvedMarkerColor ?? "#ffffff",
-                            marker.flagUrl
+                            marker.flagUrl,
+                            marker.detail
                         );
                         // Above the dot along its own normal, so the word never
                         // sits on the marker it names — and at two heights,
@@ -1127,6 +1195,19 @@ export default function Globe({
                             sprite,
                             position: sprite.position.clone(),
                         });
+                    }
+                    // Every place also gets its flag-only pin, whether or not the
+                    // card is showing: that is what makes the map read as a
+                    // network rather than a handful of labels.
+                    if (marker.flagUrl) {
+                        const pin = makePinSprite(marker.flagUrl);
+                        pin.position.set(
+                            pos.x * globeRadius * 1.02,
+                            pos.y * globeRadius * 1.02,
+                            pos.z * globeRadius * 1.02
+                        );
+                        globeGroup.add(pin);
+                        markerPins.push(pin);
                     }
                 });
 
@@ -1261,37 +1342,44 @@ export default function Globe({
             // naming a country on the far side. The camera looks down -Z at the
             // origin, so the world-space normal's Z is the facing measure.
             if (markerLabelEntries.length > 0) {
-                // Greedy collision culling in screen space. Latvia, Estonia and
-                // Russia sit a few degrees apart: with every chip drawn they
-                // printed on top of each other, and the reference (owner's
-                // video, 05.12.2026) shows ONE chip with flag pins elsewhere.
-                // A chip already on screen wins; a later one that would overlap
-                // it is dropped.
-                const placed: { x: number; y: number }[] = [];
-                for (const entry of markerLabelEntries) {
+                // ONE card at a time, as on the reference (owner's video,
+                // 05.12.2026): the map carries a flag pin for every place and a
+                // single floating card for the one most squarely facing the
+                // camera. Culling by overlap was not enough — Latvia, Estonia
+                // and Russia are a few degrees apart, so three cards fought for
+                // the same pixels.
+                let bestIndex = -1;
+                let bestFacing = -1;
+                let bestX = 0;
+                let bestY = 0;
+                for (let index = 0; index < markerLabelEntries.length; index += 1) {
+                    const entry = markerLabelEntries[index]!;
                     const world = entry.position.clone().applyMatrix4(globeGroup.matrixWorld);
                     const length = world.length() || 1;
                     const facing = world.z / length;
-                    // A name near the pane's edge is clipped by the pane, not by
-                    // the globe — an island of «…нгапур» with no start reads as
-                    // a rendering bug. Project first and keep the words inside
-                    // the frame.
                     const ndc = world.clone().project(camera);
-                    const insideFrame = Math.abs(ndc.x) < 0.82 && Math.abs(ndc.y) < 0.82;
-                    let opacity = insideFrame
-                        ? Math.max(0, Math.min(1, (facing - 0.15) / 0.3))
-                        : 0;
-                    if (opacity > 0.02) {
-                        const crowded = placed.some(
-                            (spot) =>
-                                Math.abs(spot.x - ndc.x) < 0.24 && Math.abs(spot.y - ndc.y) < 0.16
-                        );
-                        if (crowded) opacity = 0;
-                        else placed.push({ x: ndc.x, y: ndc.y });
+                    const insideFrame = Math.abs(ndc.x) < 0.78 && Math.abs(ndc.y) < 0.78;
+                    if (!insideFrame || facing <= 0.15) continue;
+                    if (facing > bestFacing) {
+                        bestFacing = facing;
+                        bestIndex = index;
+                        bestX = ndc.x;
+                        bestY = ndc.y;
                     }
-                    entry.sprite.material.opacity = opacity;
-                    entry.sprite.visible = opacity > 0.02;
                 }
+                for (let index = 0; index < markerLabelEntries.length; index += 1) {
+                    const sprite = markerLabelEntries[index]!.sprite;
+                    const chosen = index === bestIndex;
+                    sprite.material.opacity = chosen
+                        ? Math.max(0, Math.min(1, (bestFacing - 0.15) / 0.3))
+                        : 0;
+                    sprite.visible = chosen && sprite.material.opacity > 0.02;
+                }
+                // Kept so the compiler does not drop the projection above: the
+                // values are the card's screen position, used by nothing else yet
+                // (the carousel under the planet owns the words).
+                void bestX;
+                void bestY;
                 needsRender = true;
             }
             const threshold = 0.01;
