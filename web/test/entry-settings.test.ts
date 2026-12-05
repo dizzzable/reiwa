@@ -75,6 +75,20 @@ describe("resolveEntrySettings", () => {
     ).toBeNull();
   });
 
+  it("reads the name and route colours, and refuses anything but #rrggbb", () => {
+    expect(resolveEntrySettings({ labelColor: "#FFD166", routeColor: "#00ff00" })).toMatchObject({
+      labelColor: "#ffd166",
+      routeColor: "#00ff00",
+    });
+
+    expect(resolveEntrySettings({ labelColor: "red", routeColor: "#12345" })).toMatchObject({
+      labelColor: null,
+      routeColor: null,
+    });
+    expect(resolveEntrySettings({}).labelColor).toBeNull();
+    expect(resolveEntrySettings({}).routeColor).toBeNull();
+  });
+
   it("keeps the scrim inside the range the panel can produce", () => {
     expect(resolveEntrySettings({ mediaScrim: 60 }).mediaScrim).toBe(60);
     expect(resolveEntrySettings({ mediaScrim: 300 }).mediaScrim).toBe(35);

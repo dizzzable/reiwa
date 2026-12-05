@@ -75,6 +75,10 @@ export interface EntrySettings {
   readonly showMarkers: boolean;
   /** Country names beside the markers and the travelling routes between them. */
   readonly showRoutes: boolean;
+  /** `#rrggbb` for the names over the planet; `null` follows the markers. */
+  readonly labelColor: string | null;
+  /** `#rrggbb` for the routes; `null` follows the markers. */
+  readonly routeColor: string | null;
 }
 
 /** What every install that never opened the section keeps: the shipped screen. */
@@ -98,6 +102,10 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   mediaScrim: 35,
   showMarkers: true,
   showRoutes: false,
+  // `null` — follow the marker colour. The operator's own hex is set in the
+  // panel and arrives here only in `#rrggbb`.
+  labelColor: null,
+  routeColor: null,
 };
 
 /** The width each choice means, in the sheet's own max-width utilities. */
@@ -146,7 +154,16 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     mediaScrim: readIntInRange(record.mediaScrim, 0, 80, DEFAULT_ENTRY_SETTINGS.mediaScrim),
     showMarkers: readBoolean(record.showMarkers, DEFAULT_ENTRY_SETTINGS.showMarkers),
     showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
+    labelColor: readHexColor(record.labelColor),
+    routeColor: readHexColor(record.routeColor),
   };
+}
+
+/** `#rrggbb`, or `null` — anything else would be a colour three.js cannot use. */
+function readHexColor(value: unknown): string | null {
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim())
+    ? value.trim().toLowerCase()
+    : null;
 }
 
 /** `https:` or a `data:image|video` payload — the only sources a pane may use. */

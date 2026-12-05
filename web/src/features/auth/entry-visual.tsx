@@ -67,14 +67,26 @@ function regionName(code: string, language: string): string | undefined {
 function decorativeMarkers(
   preferences: GlobePreferences,
   language: string,
-): { lat: number; lng: number; label?: string }[] {
+): { lat: number; lng: number; label?: string; flagUrl?: string }[] {
   if (!GLOBE_CATALOG[preferences.variant].supportsMarkers) return []
   return DECORATIVE_MARKER_COUNTRIES.map((code) => {
     const point = countryPoint(code)
     if (point === null) return null
     const label = regionName(code, language)
-    return { lat: point[0], lng: point[1], ...(label === undefined ? {} : { label }) }
-  }).filter((marker): marker is { lat: number; lng: number; label?: string } => marker !== null)
+    // The cabinet's own flag set (`public/flags/`, synced from `flag-icons`) —
+    // the same files the server list draws. `BASE_URL` rather than a leading
+    // slash: the cabinet can be served from a sub-path.
+    const flagUrl = `${import.meta.env.BASE_URL}flags/${code.toLowerCase()}.svg`
+    return {
+      lat: point[0],
+      lng: point[1],
+      ...(label === undefined ? {} : { label }),
+      flagUrl,
+    }
+  }).filter(
+    (marker): marker is { lat: number; lng: number; label?: string; flagUrl: string } =>
+      marker !== null,
+  )
 }
 
 export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
@@ -96,6 +108,8 @@ export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
                 variant={entry.visual}
                 showMarkers={entry.showMarkers}
                 showRoutes={entry.showRoutes}
+              labelColor={entry.labelColor}
+              routeColor={entry.routeColor}
               />
       ) : entry.visual === 'media' ? (
         <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
@@ -138,10 +152,14 @@ function PlanetStage({
   variant,
   showMarkers,
   showRoutes,
+  labelColor,
+  routeColor,
 }: {
   readonly variant: 'globe' | 'globe-mesh' | 'dither'
   readonly showMarkers: boolean
   readonly showRoutes: boolean
+  readonly labelColor: string | null
+  readonly routeColor: string | null
 }) {
   const { branding, themeMode } = useBranding()
   const { i18n } = useTranslation()
@@ -220,7 +238,10 @@ function PlanetStage({
               // label without a route (or the reverse) reads as broken.
               labels: showRoutes,
               arcs: showRoutes,
-              arcColor: s('markerColor', '#22c55e'),
+              // The operator's own colours, when they set any; otherwise the
+              // marker colour, which is what the section shows by default.
+              arcColor: routeColor ?? s('markerColor', '#22c55e'),
+              labelColor: labelColor ?? undefined,
             }}
           />
         ) : preferences.variant === 'globe-mesh' ? (

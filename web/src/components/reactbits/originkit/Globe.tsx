@@ -253,7 +253,7 @@ const ARC_FRAGMENT_SHADER = `
         float distanceToHead = abs(vT - head);
         float pulse = smoothstep(0.22, 0.0, distanceToHead);
         float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.94, vT);
-        gl_FragColor = vec4(uColor, (0.30 + 0.70 * pulse) * ends);
+        gl_FragColor = vec4(uColor, (0.38 + 0.62 * pulse) * ends);
     }
 `;
 
@@ -264,7 +264,7 @@ const ARC_FRAGMENT_SHADER = `
  * three-word country name was clipped by its own texture, and the same scale for
  * every label made short names shout as loudly as long ones.
  */
-function makeLabelSprite(label: string, color: string): Sprite {
+function makeLabelSprite(label: string, color: string, flagUrl?: string): Sprite {
     const font = "600 40px 'Segoe UI', system-ui, sans-serif";
     // A canvas is the only way to measure text without a DOM node; when even
     // that is unavailable the label simply falls back to a fixed width.
@@ -274,23 +274,56 @@ function makeLabelSprite(label: string, color: string): Sprite {
         probe.font = font;
         textWidth = Math.ceil(probe.measureText(label).width) + 36;
     }
+
+    // The flag slot is reserved whether or not the image ever arrives, so the
+    // name does not jump sideways when the SVG lands.
+    const flagWidth = flagUrl ? 58 : 0;
+    const flagGap = flagUrl ? 12 : 0;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(64, textWidth);
+    canvas.width = Math.max(64, textWidth + flagWidth + flagGap);
     canvas.height = 72;
     const context = canvas.getContext("2d");
-    if (context) {
+
+    const paint = (flag?: HTMLImageElement): void => {
+        if (!context) return;
         context.clearRect(0, 0, canvas.width, canvas.height);
+        let textCenterX = canvas.width / 2;
+        if (flagUrl) {
+            const flagHeight = 42;
+            const drawnWidth = (flagHeight * 4) / 3;
+            const left = canvas.width / 2 - (textWidth - 36) / 2 - flagGap - drawnWidth - 2;
+            if (flag) {
+                context.drawImage(flag, left, (canvas.height - flagHeight) / 2, drawnWidth, flagHeight);
+            }
+            textCenterX = left + drawnWidth + flagGap + (textWidth - 36) / 2 + 6;
+        }
         context.font = font;
         context.textAlign = "center";
         context.textBaseline = "middle";
         // A dark rim first, so the word survives over the dotted land.
         context.lineWidth = 8;
         context.strokeStyle = "rgba(0, 0, 0, 0.85)";
-        context.strokeText(label, canvas.width / 2, canvas.height / 2);
+        context.strokeText(label, textCenterX, canvas.height / 2);
         context.fillStyle = color;
-        context.fillText(label, canvas.width / 2, canvas.height / 2);
-    }
+        context.fillText(label, textCenterX, canvas.height / 2);
+    };
+
+    paint();
+
     const texture = new CanvasTexture(canvas);
+    // Same-origin assets, but the flag is an SVG and the sprite is redrawn once
+    // it has been rasterised — the alternative was waiting before drawing the
+    // label at all, which painted nothing for the first frames.
+    if (flagUrl) {
+        const image = new Image();
+        image.decoding = "async";
+        image.onload = () => {
+            paint(image);
+            texture.needsUpdate = true;
+        };
+        image.src = flagUrl;
+    }
+
     const material = new SpriteMaterial({
         map: texture,
         transparent: true,
@@ -312,6 +345,12 @@ interface Marker {
      * words, and it knows them in the reader's language.
      */
     label?: string;
+    /**
+     * A small flag drawn before the name, from the cabinet's OWN `/flags/<iso>.svg`
+     * set — not the emoji, which Windows paints as two letters. Absent leaves
+     * the name alone.
+     */
+    flagUrl?: string;
 }
 interface MarkerConfig {
     markers: Marker[];
@@ -319,6 +358,8 @@ interface MarkerConfig {
     size: number;
     /** Draw each marker's `label` as a sprite beside it. */
     labels?: boolean;
+    /** Colour of those names; defaults to the marker colour. */
+    labelColor?: string;
     /**
      * Draw travelling arcs between CONSECUTIVE markers — a route, not a
      * complete graph: five places make four paths rather than ten, which is
@@ -410,8 +451,9 @@ export default function Globe({
     const markersKey = markerConfig.markers
         // The LABEL is part of the key: the words follow the reader's language,
         // and a sprite built from the previous one would stay on screen after a
-        // switch unless the scene is rebuilt.
-        .map((m) => `${m.lat},${m.lng},${m.label ?? ''}`)
+        // switch unless the scene is rebuilt. The FLAG URL rides along for the
+        // same reason.
+        .map((m) => `${m.lat},${m.lng},${m.label ?? ''},${m.flagUrl ?? ''}`)
         .join(';');
 
     const dotColor = dots.color;
@@ -434,6 +476,7 @@ export default function Globe({
     const markerLabels = markerConfig.labels === true;
     const markerArcs = markerConfig.arcs === true;
     const markerArcColor = markerConfig.arcColor;
+    const markerLabelColor = markerConfig.labelColor;
     const scaleMultiplier = mapScaleUiToMultiplier(scale);
 
     useEffect(() => {
@@ -990,7 +1033,8 @@ export default function Globe({
                     if (markerLabels && typeof marker.label === "string" && marker.label !== "") {
                         const sprite = makeLabelSprite(
                             marker.label,
-                            resolvedMarkerColor ?? "#ffffff"
+                            markerLabelColor ?? resolvedMarkerColor ?? "#ffffff",
+                            marker.flagUrl
                         );
                         // Above the dot along its own normal, so the word never
                         // sits on the marker it names — and at two heights,
@@ -1355,6 +1399,7 @@ export default function Globe({
         markerLabels,
         markerArcs,
         markerArcColor,
+        markerLabelColor,
         scaleMultiplier,
     ]);
 
