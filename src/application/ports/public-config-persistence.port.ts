@@ -546,6 +546,11 @@ function publicConfigChecks(value: Record<string, unknown>): readonly PublicConf
     inRoot("platformBranding", "not-a-valid-platform-branding", () => hasOptionalPlatformBranding(value, "platformBranding")),
     inRoot("emailEnabled", "not-a-boolean", () => hasOptionalBoolean(value, "emailEnabled")),
     inRoot("telegramSupportButton", "not-a-boolean", () => hasOptionalBoolean(value, "telegramSupportButton")),
+    // «Цены в кабинете» (owner, 05.12.2026): two booleans the SPA re-states
+    // field by field, so only the container is checked here — refusing its
+    // contents would cost the operator the whole snapshot.
+    inRoot("pricingDisplay", "not-a-valid-pricing-display", () =>
+      value["pricingDisplay"] === undefined || isRecord(value["pricingDisplay"])),
     inBranding("planCardStyles", "not-a-valid-plan-card-style-map", () => hasOptionalPlanCardStyles(branding, "planCardStyles")),
     { fields: ["branding.navItems"], run: () => describeNavItems(branding) },
     inBranding("navGap", "out-of-range[0..24]", () => hasOptionalNumberInRange(branding, "navGap", 0, 24)),

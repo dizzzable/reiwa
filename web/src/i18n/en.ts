@@ -369,6 +369,12 @@ export const en: RuDict = {
     fromDuration_few: 'from {{count}} days',
     fromDuration_many: 'from {{count}} days',
     fromDuration_other: 'from {{count}} days',
+    // «Цены в кабинете»: the effective monthly rate instead of the period total.
+    perMonth: 'per month',
+    forPeriod_one: 'for {{count}} month',
+    forPeriod_few: 'for {{count}} months',
+    forPeriod_many: 'for {{count}} months',
+    forPeriod_other: 'for {{count}} months',
     cashbackUpTo_one: 'up to +{{count}} point',
     cashbackUpTo_few: 'up to +{{count}} points',
     cashbackUpTo_many: 'up to +{{count}} points',

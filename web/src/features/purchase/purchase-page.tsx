@@ -40,6 +40,12 @@ import {
 } from "./plan-unavailable";
 import type { GatewayOption } from "@/stores/purchase.store";
 import type { Plan, PlanDuration } from "@/types/api";
+import {
+  DEFAULT_PRICE_DISPLAY,
+  effectiveMonthlyRate,
+  periodMonths,
+  showsMonthlyRate,
+} from "@/lib/price-display";
 import { cn, startCheckoutRedirect } from "@/lib/utils";
 import {
   autopayRefusalMessage,
@@ -83,6 +89,9 @@ export function SelectDuration({
   onSelect: (d: PlanDuration) => void;
 }) {
   const { t } = useTranslation();
+  // Defensive, as on the tariff card: a partial branding context means the
+  // shipped price, not a crash.
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const lastNav = usePurchaseStore((s) => s.lastNav);
 
   // Auto-select + advance when the plan offers exactly one duration — but
@@ -140,6 +149,17 @@ export function SelectDuration({
                     displayPrice.discountSource !== "NONE" &&
                     displayPrice.originalPrice !== undefined;
                   const sym = CURRENCY_SYMBOLS[displayPrice.currency] ?? "";
+                  const total = Number(displayPrice.price);
+                  // «Цены в кабинете» (owner, 05.12.2026): with EMR on, the
+                  // headline is the monthly rate and the period total sits under
+                  // it — unless the operator removed the total. The discount
+                  // badge and the struck-through price follow the SAME unit, or
+                  // a −20 % would sit next to a number it does not describe.
+                  const monthly = priceDisplay.emr && showsMonthlyRate(dur.days);
+                  const headline = monthly ? effectiveMonthlyRate(total, dur.days) : total;
+                  const original = monthly
+                    ? effectiveMonthlyRate(Number(displayPrice.originalPrice ?? total), dur.days)
+                    : Number(displayPrice.originalPrice ?? total);
                   return (
                     <>
                       {hasDiscount && (
@@ -149,14 +169,26 @@ export function SelectDuration({
                           </span>
                           <span className="text-[11px] text-muted-foreground line-through">
                             {sym}
-                            {Number(displayPrice.originalPrice).toFixed(2)}
+                            {original.toFixed(2)}
                           </span>
                         </div>
                       )}
                       <p className="text-(--brand-ink-text) font-semibold">
                         {sym}
-                        {Number(displayPrice.price).toFixed(2)}
+                        {headline.toFixed(2)}
+                        {monthly && (
+                          <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                            {t("plans.perMonth")}
+                          </span>
+                        )}
                       </p>
+                      {monthly && priceDisplay.showPeriodTotal && (
+                        <span className="text-[11px] text-muted-foreground">
+                          {sym}
+                          {total.toFixed(2)}{" "}
+                          {t("plans.forPeriod", { count: periodMonths(dur.days) })}
+                        </span>
+                      )}
                     </>
                   );
                 })()}

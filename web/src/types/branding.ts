@@ -792,6 +792,12 @@ export interface PublicConfig {
    * there's no way to deliver a code, so offering them would be a dead end.
    */
   emailEnabled?: boolean;
+  /**
+   * «Цены в кабинете» (owner, 05.12.2026): `emr` prints the effective monthly
+   * rate, `showPeriodTotal` keeps the period total beside it. Typed `unknown`
+   * because `resolvePriceDisplay` is total — it re-states the whole object.
+   */
+  pricingDisplay?: unknown;
 }
 
 /** One operator-uploaded custom icon. Mirrors the backend `CustomIconInterface`. */

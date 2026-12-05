@@ -22,6 +22,12 @@ import { CustomIconView } from "@/components/ui/custom-icon-view";
 import { EmojiText } from "@/components/ui/emoji-text";
 import { customIconId, isEmojiIcon, resolvePlanIcon } from "./plan-icons";
 import { resolvePlanCardStyle, readablePriceColor } from "./plan-card-visual";
+import {
+  DEFAULT_PRICE_DISPLAY,
+  effectiveMonthlyRate,
+  periodMonths,
+  showsMonthlyRate,
+} from "@/lib/price-display";
 
 /** `:slug:` — a custom-emoji shortcode, as `components/ui/emoji-text` reads it. */
 const CUSTOM_EMOJI = /:[a-z0-9_]+:/;
@@ -50,6 +56,12 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 export function getLowestPlanPrice(
   plan: Plan,
   preferredCurrency: string,
+  /**
+   * Which number to minimise. `total` is the card's shipped «от»; `monthly` is
+   * what «от X в месяц» must mean — the CHEAPEST rate, which is usually the
+   * longest period, not the cheapest total.
+   */
+  by: "total" | "monthly" = "total",
 ): {
   amount: number;
   currency: string;
@@ -84,11 +96,18 @@ export function getLowestPlanPrice(
   const rub = all.filter((p) => p.currency === "RUB");
   const list = preferred.length ? preferred : usd.length ? usd : rub.length ? rub : all;
   const minDays = Math.min(...all.map((p) => p.days));
-  const min = list.reduce((m, p) => (p.amount < m.amount ? p : m), list[0]!);
+  const score = (entry: (typeof list)[number]): number =>
+    by === 'monthly' && showsMonthlyRate(entry.days)
+      ? effectiveMonthlyRate(entry.amount, entry.days)
+      : entry.amount;
+  const min = list.reduce((m, p) => (score(p) < score(m) ? p : m), list[0]!);
   return {
     amount: min.amount,
     currency: min.currency,
-    days: minDays,
+    // With EMR the label describes the period whose RATE won, not the
+    // shortest one — otherwise «от 249/мес (12 месяцев)» could name the wrong
+    // period.
+    days: by === 'monthly' ? min.days : minDays,
     originalAmount: min.originalAmount,
     discountPercent: min.discountPercent,
     discountSource: min.discountSource,
@@ -123,9 +142,19 @@ interface TariffCardProps {
 
 export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardProps) {
   const { t } = useTranslation();
-  const { branding, defaultCurrency, customIcons } = useBranding();
+  // Read defensively: a screen test or an older build may paint this card with
+  // a partial branding context, and the shipped behaviour — the period total —
+  // is what it must get rather than a crash on the first price.
+  const brandingContext = useBranding();
+  const { branding, defaultCurrency, customIcons } = brandingContext;
+  const priceDisplay = brandingContext.priceDisplay ?? DEFAULT_PRICE_DISPLAY;
 
-  const price = getLowestPlanPrice(plan, defaultCurrency);
+  // With EMR on, the card's «от» must be the cheapest MONTHLY rate, not the
+  // cheapest total (which is usually the one-month plan and the highest rate).
+  const price = getLowestPlanPrice(plan, defaultCurrency, priceDisplay.emr ? 'monthly' : 'total');
+  // A monthly rate is shown only when the section asks for it AND the chosen
+  // period bills for at least a month — a 7-day plan has no honest monthly price.
+  const monthlyRate = price !== null && priceDisplay.emr && showsMonthlyRate(price.days);
   const cashbackPoints = getMaxPlanCashbackPoints(plan);
   const customId = customIconId(plan.icon);
   const custom = customId ? customIcons.find((c) => c.id === customId) : undefined;
@@ -331,7 +360,9 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
                   </span>
                   <span className="text-[11px] line-through opacity-[0.45]">
                     {CURRENCY_SYMBOLS[price.currency] ?? ""}
-                    {price.originalAmount.toFixed(2)}
+                    {monthlyRate
+                      ? effectiveMonthlyRate(price.originalAmount, price.days).toFixed(2)
+                      : price.originalAmount.toFixed(2)}
                   </span>
                 </div>
               )}
@@ -344,11 +375,33 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
                 }}
               >
                 {t("plans.from")} {CURRENCY_SYMBOLS[price.currency] ?? ""}
-                {price.amount.toFixed(2)}
+                {monthlyRate
+                  ? effectiveMonthlyRate(price.amount, price.days).toFixed(2)
+                  : price.amount.toFixed(2)}
+                {monthlyRate && (
+                  <span className="ml-1 text-[11px] font-normal opacity-[0.85]">
+                    {t("plans.perMonth")}
+                  </span>
+                )}
               </span>
-              <span className="text-[11px] opacity-[0.60]">
-                {t("plans.fromDuration", { count: price.days })}
-              </span>
+              {/* «Цены в кабинете» (owner, 05.12.2026): with EMR on, the rate is
+                  the headline and the period's own total stays beside it unless
+                  the operator removed it — the rate must be checkable. */}
+              {monthlyRate ? (
+                <>
+                  {priceDisplay.showPeriodTotal && (
+                    <span className="text-[11px] opacity-[0.60]">
+                      {CURRENCY_SYMBOLS[price.currency] ?? ""}
+                      {price.amount.toFixed(2)}{" "}
+                      {t("plans.forPeriod", { count: periodMonths(price.days) })}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-[11px] opacity-[0.60]">
+                  {t("plans.fromDuration", { count: price.days })}
+                </span>
+              )}
             </>
           )}
         </div>

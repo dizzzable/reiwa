@@ -377,6 +377,12 @@ export const ru = {
     fromDuration_few: 'от {{count}} дней',
     fromDuration_many: 'от {{count}} дней',
     fromDuration_other: 'от {{count}} дней',
+    // «Цены в кабинете»: EMR — цена в месяц вместо суммы за период.
+    perMonth: 'в месяц',
+    forPeriod_one: 'за {{count}} месяц',
+    forPeriod_few: 'за {{count}} месяца',
+    forPeriod_many: 'за {{count}} месяцев',
+    forPeriod_other: 'за {{count}} месяцев',
     // Кэшбэк баллами. Карточка описывает ВЕСЬ тариф целиком, поэтому здесь
     // максимум по срокам — отсюда «до». Точное число за конкретный срок
     // показывает шаг выбора срока в покупке.
