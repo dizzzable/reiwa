@@ -50,6 +50,7 @@ import { QUEST_ID_RE, replyWithQuestChannelPrompt, type ChannelTarget } from './
 import { buildMainKeyboard, resolveSupportDeepLink, isTelegramSafeButtonUrl, attachSigninTokenToUrl, supportPrefill } from '../widgets/main-keyboard.js';
 import { pickScreenText, buildScreenKeyboard } from './screen-renderer.js';
 import { resolveTrialButton, type TrialEligibilityShape } from '../widgets/trial-button.js';
+import { resolveRenewButton } from '../widgets/renew-button.js';
 import type { BotConfig, Subscription, TgCustomEmojiEntity } from '../../infrastructure/bot-config/types.js';
 import { isUneditableMessageError } from './edit-message.js';
 import { TtlMap } from '../../infrastructure/channel-gate/ttl-map.js';
@@ -271,7 +272,16 @@ async function buildWelcomeView(
   // subscription-less users that deep-links into the cabinet (Mini App when
   // available, else the magic-link URL) where the trial activates. Best-effort:
   // any probe failure simply hides the button rather than blocking the menu.
+  //
+  // «Продлить» (completeness D3) is the mirror for a customer who already has a
+  // subscription: the bot screen offered no way to the renewal page. It is only
+  // resolved when no trial button took the top row — the two never show together.
+  const cabinetUrlFor = (path: string): string | null =>
+    deps.urls.publicWebUrl !== null && deps.urls.publicWebUrl !== undefined
+      ? attachSigninTokenToUrl(`${deps.urls.publicWebUrl}${path}`, signinToken)
+      : null;
   let trialButton = null;
+  let renewButton = null;
   if (deps.adminClient !== null && tgUser !== undefined) {
     const subscribed = hasActiveSubscription(subscriptions);
     if (!subscribed) {
@@ -297,16 +307,27 @@ async function buildWelcomeView(
           deps.logger?.warn({ err, telegramId: tgUser.id }, 'bot/start: trial catalog probe failed');
         }
       }
-      const cabinetUrl =
-        deps.urls.publicWebUrl !== null && deps.urls.publicWebUrl !== undefined
-          ? attachSigninTokenToUrl(`${deps.urls.publicWebUrl}/dashboard`, signinToken)
-          : null;
       trialButton = resolveTrialButton({
         hasActiveSubscription: false,
         eligibility,
         paidTrialPriceLabel,
         miniAppUrl,
-        cabinetUrl,
+        cabinetUrl: cabinetUrlFor('/dashboard'),
+        botEmojis: botCfg.botEmojis,
+        customEmojis: botCfg.customEmojis,
+        ownerHasPremium: botCfg.botEmojiOwnerHasPremium,
+        translator: deps.translator,
+        lang,
+      });
+    }
+    // A customer who already has a subscription — active or expired — gets the
+    // renewal door instead. An expired one is exactly the customer to renew, and
+    // not one a trial is offered to.
+    if (trialButton === null && subscriptions.length > 0) {
+      renewButton = resolveRenewButton({
+        hasSubscription: true,
+        miniAppUrl,
+        cabinetUrl: cabinetUrlFor('/renew'),
         botEmojis: botCfg.botEmojis,
         customEmojis: botCfg.customEmojis,
         ownerHasPremium: botCfg.botEmojiOwnerHasPremium,
@@ -325,6 +346,7 @@ async function buildWelcomeView(
     supportUrl,
     signinToken,
     trialButton,
+    renewButton,
     botEmojis: botCfg.botEmojis,
     customEmojis: botCfg.customEmojis,
     ownerHasPremium: botCfg.botEmojiOwnerHasPremium,

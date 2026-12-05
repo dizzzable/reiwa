@@ -30,6 +30,8 @@ export const RU_PACK: Readonly<Record<string, string>> = {
   'menu.btn_lang': '🌐 Язык',
   'menu.btn_trial_free': 'Попробовать бесплатно',
   'menu.btn_trial_paid': 'Попробовать за {{price}}',
+  // Кнопка «Продлить» над меню у того, у кого подписка уже есть (D3).
+  'menu.btn_renew': '🔁 Продлить подписку',
   // Четыре кнопки, которые ДЕЙСТВИТЕЛЬНО рисуются главной клавиатурой. Их не
   // было в паке вовсе: подпись бралась из настроек оператора, а та одна на оба
   // языка — англоязычный клиент видел «Мой кабинет».
@@ -65,8 +67,6 @@ export const RU_PACK: Readonly<Record<string, string>> = {
     '🚫 Регистрация в сервисе временно отключена. Свяжитесь с поддержкой, если у вас уже есть аккаунт.',
   'access_mode.invited_no_code':
     '✉️ Сейчас регистрация только по приглашению. Откройте бота по invite-ссылке от друга или партнёра.',
-  'access_mode.purchase_blocked':
-    '🛒 Покупка временно недоступна. Действующие подписки можно продлевать как обычно.',
 
   // ── Telegram account linking (code submitted from web cabinet) ──────────────
   'link.success': '✅ Telegram успешно привязан к вашему аккаунту.',
@@ -266,6 +266,8 @@ export const RU_PACK: Readonly<Record<string, string>> = {
   // The toast over the current main menu, drawn in place of the old message
   // (`bot/pages/stale-button.ts`, `dynamic-screen.ts`). Plain text: a toast.
   'menu.updated': 'Меню обновилось',
+  // Ответ на любой текст, который не команда: бот раньше молчал (D1).
+  'menu.unknown_action': '🤖 Не понял. Вот меню — выберите действие.',
 
   // ── Days pluralization ──────────────────────────────────────────────────────
   'day.one': 'день',

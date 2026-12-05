@@ -5,7 +5,9 @@
  * - Premium emoji (icon_custom_emoji_id on buttons, custom_emoji entities in text)
  * - Dynamic keyboard from admin panel config
  * - Multi-language support (i18n with backend translations)
- * - Profile, devices, VPN connection commands
+ * - Commands: /start, /help, /lang, /rules, /paysupport; the menu's other
+ *   entries open Mini App pages of the cabinet (plans, renewal, devices,
+ *   referrals, promo codes) — there are no separate bot commands for them
  * - Language selection (/lang)
  * - Channel subscription enforcement
  * - Colored buttons (style: primary/success/danger)
@@ -80,6 +82,7 @@ import {
   registerStaleButtonPage,
   registerStartPage,
   registerSupportCommandPage,
+  registerUnknownInputPage,
 } from './pages/index.js';
 import {
   notifyOperatorBotStarted,
@@ -493,6 +496,10 @@ async function startBot(): Promise<void> {
   // handler after it: it takes whatever data reaches it. The order is pinned by
   // `test/bot/callback-routing.test.ts`.
   registerStaleButtonPage(bot, pageDeps);
+  // The last handler for TEXT: anything typed into the chat that no command
+  // claimed gets «Не понял. Вот меню» and a button back (`pages/unknown-input.ts`,
+  // completeness `cabinet-bot` D1). It answers only in the customer's own chat.
+  registerUnknownInputPage(bot, pageDeps);
 
   // ── Error handler ──────────────────────────────────────────────────────────
 

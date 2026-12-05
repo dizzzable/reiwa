@@ -78,6 +78,13 @@ vi.mock("@/features/wheel/wheel-page", () => probe("wheel"));
 vi.mock("@/features/events/events-page", () => probe("events"));
 vi.mock("@/features/activity/activity-page", () => probe("activity"));
 vi.mock("@/features/settings/settings-page", () => probe("settings"));
+vi.mock("@/features/settings/privacy-page", () => probe("privacy"));
+vi.mock("@/features/settings/notifications-page", () => probe("notifications"));
+vi.mock("@/features/settings/notifications-feed-page", () => probe("notifications-feed"));
+vi.mock("@/features/settings/notifications-settings-page", () => probe("notifications-settings"));
+vi.mock("@/features/settings/payment-methods-page", () => probe("payment-methods"));
+vi.mock("@/features/settings/my-addons-page", () => probe("my-add-ons"));
+vi.mock("@/features/settings/promocodes-page", () => probe("promocodes"));
 vi.mock("@/features/settings/transactions-page", () => probe("transactions"));
 vi.mock("@/features/settings/faq-page", () => probe("faq"));
 vi.mock("@/features/support/support-page", () => probe("support"));
@@ -114,6 +121,13 @@ const MINI_APP_PAGES: ReadonlyArray<readonly [route: string, page: string]> = [
   ["/events", "events"],
   ["/activity", "activity"],
   ["/settings", "settings"],
+  ["/settings/privacy", "privacy"],
+  ["/settings/notifications", "notifications"],
+  ["/settings/notifications/feed", "notifications-feed"],
+  ["/settings/notifications/settings", "notifications-settings"],
+  ["/settings/payment-methods", "payment-methods"],
+  ["/settings/add-ons", "my-add-ons"],
+  ["/settings/promocodes", "promocodes"],
   ["/settings/transactions", "transactions"],
   ["/settings/faq", "faq"],
   ["/support", "support"],

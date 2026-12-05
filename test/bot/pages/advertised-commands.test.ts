@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { BOT_COMMANDS } from '../../../src/core/enums/command.enum.js';
@@ -96,5 +98,32 @@ describe('advertised slash commands', () => {
 
     const duplicates = seen.filter((name, i) => seen.indexOf(name) !== i);
     expect(duplicates).toStrictEqual([]);
+  });
+});
+
+/**
+ * The README and `main.ts`'s own header promised commands the bot had no
+ * handler for — «меню, подписки, покупка, промокод, рефералы» — while the bot
+ * answered five commands and sent everything else to the Mini App (completeness
+ * `cabinet-bot` A1). The list the bot really has is `BOT_COMMANDS`; a README
+ * that lists another one is a place where the next person looks first.
+ */
+describe('what the bot’s own documentation advertises', () => {
+  const README = new URL('../../../README.md', import.meta.url);
+  const MAIN = new URL('../../../src/bot/main.ts', import.meta.url);
+
+  it('lists exactly the commands the bot answers', () => {
+    const readme = readFileSync(README, 'utf8');
+    const line = readme.split('\n').find((row) => row.startsWith('- Команды:'));
+    expect(line, 'the README lost its «Команды:» line').toBeDefined();
+    const listed = [...(line as string).matchAll(/`\/([a-z]+)`/g)].map((match) => match[1]);
+    expect(listed).toStrictEqual([...BOT_COMMANDS]);
+  });
+
+  it('does not promise profile, device or VPN commands in the bot header', () => {
+    const main = readFileSync(MAIN, 'utf8');
+    expect(main).not.toContain('Profile, devices, VPN connection commands');
+    // The same sentence names where those things really live.
+    expect(main).toContain('Mini App pages of the cabinet');
   });
 });

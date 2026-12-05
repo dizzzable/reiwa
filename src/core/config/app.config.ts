@@ -163,12 +163,6 @@ const schema = z.object({
    */
   BOT_DEV_ID: z.coerce.number().int().positive().optional(),
   /**
-   * Webhook secret token. Telegram returns this string on every webhook
-   * delivery so the receiver can authenticate the call. Only used when
-   * BOT_SETUP_WEBHOOK is true.
-   */
-  BOT_SECRET_TOKEN: optionalString,
-  /**
    * TCP port for the bot's built-in cache-invalidate HTTP listener.
    * Bound to `0.0.0.0` inside the docker network so rezeis-admin can
    * push a synchronous cache-bust when an operator saves bot config.

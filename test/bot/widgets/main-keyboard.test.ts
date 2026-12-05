@@ -95,6 +95,58 @@ describe('resolveBinding', () => {
   it('defaults to callback for unknown ids', () => {
     expect(resolveBinding('nonsense')).toEqual({ kind: 'callback' });
   });
+
+  // The six ids older menus carried were sent as callback data that no page
+  // answered; the panel draws that edge red and the tap got «Меню обновилось».
+  // They open the cabinet page that does the job instead (completeness A1/B3).
+  it('sends the legacy menu ids to the cabinet page that does the job', () => {
+    expect(resolveBinding('subscription')).toEqual({ kind: 'webapp', path: '/subscription' });
+    expect(resolveBinding('buy')).toEqual({ kind: 'webapp', path: '/plans' });
+    expect(resolveBinding('promo')).toEqual({ kind: 'webapp', path: '/promo' });
+    expect(resolveBinding('referrals')).toEqual({ kind: 'webapp', path: '/referrals' });
+    expect(resolveBinding('profile')).toEqual({ kind: 'webapp', path: '/settings' });
+    expect(resolveBinding('activity')).toEqual({ kind: 'webapp', path: '/activity' });
+  });
+});
+
+describe('buildMainKeyboard — the renew button', () => {
+  const renewButton = {
+    text: 'Продлить',
+    miniAppUrl: 'https://cabinet.example/app/renew',
+    url: 'https://cabinet.example/renew?signin=abc',
+  };
+
+  it('puts «Продлить» on its own row at the top, as a primary Mini App button', () => {
+    const kb = buildMainKeyboard({
+      buttons: [btn({ id: 'rules', label: 'Rules' })],
+      miniAppUrl: 'https://cabinet.example/app',
+      publicWebUrl: 'https://cabinet.example',
+      lang: 'ru',
+      translator: passthroughTranslator,
+      renewButton,
+    });
+    expect(kb.inline_keyboard[0]).toHaveLength(1);
+    expect(kb.inline_keyboard[0][0]).toMatchObject({
+      text: 'Продлить',
+      style: 'primary',
+      web_app: { url: 'https://cabinet.example/app/renew' },
+    });
+  });
+
+  it('falls back to the cabinet’s renewal page when there is no Mini App', () => {
+    const kb = buildMainKeyboard({
+      buttons: [],
+      miniAppUrl: null,
+      publicWebUrl: 'https://cabinet.example',
+      lang: 'ru',
+      translator: passthroughTranslator,
+      renewButton: { text: 'Продлить', url: renewButton.url },
+    });
+    expect(kb.inline_keyboard[0][0]).toMatchObject({
+      text: 'Продлить',
+      url: 'https://cabinet.example/renew?signin=abc',
+    });
+  });
 });
 
 describe('buildMainKeyboard', () => {

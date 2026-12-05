@@ -76,6 +76,8 @@ describe('the code a share link carries', () => {
       state: 'ready',
       telegramLink: 'https://t.me/reiwa_bot?start=ref_reiwa-id-1',
       webLink: `${window.location.origin}/ref/reiwa-id-1`,
+      // Nothing to revoke in this mode: the permanent code is not an invite.
+      inviteId: null,
     })
     expect(api.createReferralInvite).not.toHaveBeenCalled()
   })
@@ -88,7 +90,23 @@ describe('the code a share link carries', () => {
       state: 'ready',
       telegramLink: 'https://t.me/reiwa_bot?start=ref_tok-9',
       webLink: `${window.location.origin}/ref/tok-9`,
+      // The panel answered without an id, so there is no handle to revoke by.
+      inviteId: null,
     })
+  })
+
+  it('carries the invite id the revoke action names, from either shape the panel answers with', async () => {
+    // The cabinet can take a link back only by the invite's id, and the panel
+    // answers with `{ invite: { token, id } }` or `{ token, id }`.
+    api.getReferralSummary.mockResolvedValue({ admissionRequiresInvite: true })
+    api.createReferralInvite.mockResolvedValue({ invite: { token: 'tok-11', id: 'inv-11' } })
+    await mount()
+    expect(seen).toMatchObject({ state: 'ready', inviteId: 'inv-11' })
+
+    act(() => root?.unmount())
+    api.createReferralInvite.mockResolvedValue({ token: 'tok-12', id: 'inv-12' })
+    await mount()
+    expect(seen).toMatchObject({ state: 'ready', inviteId: 'inv-12' })
   })
 
   it('reads the invite in the other shape the panel answers with too', async () => {

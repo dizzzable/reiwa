@@ -15,7 +15,6 @@ export type {
   BotFeatures,
   BotMenuButton,
   BotVisualConfig,
-  MenuTextEmojiIds,
   Plan,
   Subscription,
   SubscriptionPart,

@@ -28,6 +28,8 @@ export const EN_PACK: Readonly<Record<string, string>> = {
   'menu.btn_lang': '🌐 Language',
   'menu.btn_trial_free': 'Try for free',
   'menu.btn_trial_paid': 'Try for {{price}}',
+  // The «Продлить» button above the menu for a customer with a subscription (D3).
+  'menu.btn_renew': '🔁 Renew subscription',
   'menu.btn_webapp': 'Open the app',
   'menu.btn_cabinet': 'My cabinet',
   'menu.btn_invite': 'Invite a friend',
@@ -60,8 +62,6 @@ export const EN_PACK: Readonly<Record<string, string>> = {
     '🚫 Registration is currently disabled. Contact support if you already have an account.',
   'access_mode.invited_no_code':
     '✉️ Registration is currently invite-only. Open the bot via an invite link from a friend or partner.',
-  'access_mode.purchase_blocked':
-    '🛒 New purchases are temporarily unavailable. Existing subscriptions can be renewed as usual.',
 
   // ── Telegram account linking (code submitted from web cabinet) ──────────────
   'link.success': '✅ Telegram has been linked to your account.',
@@ -249,6 +249,8 @@ export const EN_PACK: Readonly<Record<string, string>> = {
 
   // ── A button the bot no longer knows ────────────────────────────────────────
   'menu.updated': 'Menu updated',
+  // The answer to any text that is not a command: the bot used to stay silent (D1).
+  'menu.unknown_action': '🤖 I didn’t get that. Here is the menu — pick an action.',
 
   // ── Days pluralization ──────────────────────────────────────────────────────
   'day.one': 'day',

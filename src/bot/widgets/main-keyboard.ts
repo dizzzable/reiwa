@@ -107,13 +107,18 @@ export const BUTTON_KIND_MAP: Readonly<Record<string, ButtonBinding>> = {
   invite: { kind: 'callback' },
   rules: { kind: 'callback' },
   help: { kind: 'support_url' },
-  // Legacy buttons that older deployments may still have configured
-  subscription: { kind: 'callback' },
-  buy: { kind: 'callback' },
-  promo: { kind: 'callback' },
-  referrals: { kind: 'callback' },
-  profile: { kind: 'callback' },
-  activity: { kind: 'callback' },
+  // Legacy buttons that older deployments may still have configured. They open
+  // the cabinet's own page through the Mini App. The ids used to be emitted as
+  // callback data that no handler answered, so a tap only got «Меню обновилось»
+  // (completeness `cabinet-bot` A1/B3). The panel migrates saved rows to the
+  // same target (`InternalBotConfigService.migrateLegacyMenuButtons`); this map
+  // covers a config that arrives without an `actionType` at all.
+  subscription: { kind: 'webapp', path: '/subscription' },
+  buy: { kind: 'webapp', path: '/plans' },
+  promo: { kind: 'webapp', path: '/promo' },
+  referrals: { kind: 'webapp', path: '/referrals' },
+  profile: { kind: 'webapp', path: '/settings' },
+  activity: { kind: 'webapp', path: '/activity' },
   // `/plans`, not the `/subscribe` it was: the cabinet never had that page,
   // and a Mini App opened on a path with no page shows the home screen.
   vpn: { kind: 'webapp', path: '/plans' },
@@ -230,6 +235,12 @@ export interface MainKeyboardOptions {
   /** Optional primary trial button rendered at the top for eligible users. */
   readonly trialButton?: TrialButtonSpec | null;
   /**
+   * Optional «Продлить» button rendered at the top for a customer who already
+   * has a subscription — the bot screen's own door to the renewal page
+   * (`resolveRenewButton`, completeness `cabinet-bot` D3).
+   */
+  readonly renewButton?: RenewButtonSpec | null;
+  /**
    * Operator emoji registry + custom-emoji packs, so button labels resolve
    * `{{KEY}}` / `:slug:` tokens to glyphs and promote a leading premium token
    * to the button's `icon_custom_emoji_id`. Optional/additive.
@@ -255,6 +266,20 @@ export interface TrialButtonSpec {
   /** Magic-link cabinet URL (already `?signin=` stamped). Used for `url` kind. */
   readonly url?: string | null;
   /** Mini App URL — preferred target when Telegram-safe. */
+  readonly miniAppUrl?: string | null;
+}
+
+/**
+ * The «Продлить» button a customer with a subscription sees at the top of the
+ * main menu: same shape as the trial one, `primary` instead of `success`
+ * (`resolveRenewButton`, completeness `cabinet-bot` D3).
+ */
+export interface RenewButtonSpec {
+  readonly text: string;
+  readonly iconCustomEmojiId?: string | null;
+  /** Cabinet `/renew` URL, already `?signin=` stamped. */
+  readonly url?: string | null;
+  /** Mini App `/renew` URL — preferred target when Telegram-safe. */
   readonly miniAppUrl?: string | null;
 }
 
@@ -452,7 +477,7 @@ function isSameOrigin(url: string, cabinetUrl: string | null | undefined): boole
  * `onePerRow=false` (max 2 per row).
  */
 export function buildMainKeyboard(options: MainKeyboardOptions): InlineKeyboard {
-  const { buttons, miniAppUrl, publicWebUrl, lang, translator, supportUrl, signinToken, trialButton, botEmojis, customEmojis, ownerHasPremium } = options;
+  const { buttons, miniAppUrl, publicWebUrl, lang, translator, supportUrl, signinToken, trialButton, renewButton, botEmojis, customEmojis, ownerHasPremium } = options;
   const visible = [...buttons]
     .filter((b) => b.visible)
     .sort((a, b) => a.order - b.order);
@@ -483,6 +508,24 @@ export function buildMainKeyboard(options: MainKeyboardOptions): InlineKeyboard 
       kb.webApp({ text: trialButton.text, ...trialExtras }, trialButton.miniAppUrl as string).row();
     } else if (isTelegramSafeButtonUrl(trialButton.url)) {
       kb.url({ text: trialButton.text, ...trialExtras }, trialButton.url as string).row();
+    }
+  }
+
+  // «Продлить» — the customer with a subscription had no door to renewal from
+  // the bot screen itself (completeness `cabinet-bot` D3). Own row, `primary`.
+  if (renewButton !== null && renewButton !== undefined) {
+    const renewExtras: { icon_custom_emoji_id?: string; style: 'primary' } = { style: 'primary' };
+    if (
+      renewButton.iconCustomEmojiId !== null &&
+      renewButton.iconCustomEmojiId !== undefined &&
+      renewButton.iconCustomEmojiId.length > 0
+    ) {
+      renewExtras.icon_custom_emoji_id = renewButton.iconCustomEmojiId;
+    }
+    if (isTelegramSafeButtonUrl(renewButton.miniAppUrl)) {
+      kb.webApp({ text: renewButton.text, ...renewExtras }, renewButton.miniAppUrl as string).row();
+    } else if (isTelegramSafeButtonUrl(renewButton.url)) {
+      kb.url({ text: renewButton.text, ...renewExtras }, renewButton.url as string).row();
     }
   }
 

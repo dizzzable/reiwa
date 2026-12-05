@@ -677,6 +677,13 @@ export const en: RuDict = {
     inviteSlotsRemaining: '{{count}} remaining',
     inviteLinkUnavailable: 'An invite link can’t be issued right now. Try again later, or check whether you have invites left.',
     inviteSlotsFull: 'All slots used',
+    // Revoking the single-use invite link: it stops admitting new friends. The
+    // next visit to this page mints a new one and spends an invite slot.
+    revokeInvite: 'Revoke the link',
+    revokeInviteHint: 'The link will stop working. A new one is issued the next time this page is opened and spends an invite slot.',
+    revokeInviteDone: 'Link revoked',
+    revokeInviteFailed: 'Could not revoke the link',
+    revokeInviteConfirm: 'Revoke',
     // Desktop sidebar card. The reward unit is the operator’s choice, so
     // both forms exist and neither is a default.
     cardTitle: 'Invite a friend',

@@ -45,6 +45,7 @@ import {
   registerRulesPage,
   registerStaleButtonPage,
   registerStartPage,
+  registerUnknownInputPage,
   type PageRegistrar,
 } from '../../src/bot/pages/index.js';
 import { CALLBACK_ANSWER_MAX_CHARS, fitCallbackAnswer } from '../../src/bot/lib/callback-answer.js';
@@ -94,6 +95,10 @@ const PAGES: ReadonlyArray<readonly [string, PageRegistrar]> = [
   ['registerSupportCommandPage', registerSupportCommandPage],
   ['registerDynamicScreenPage', registerDynamicScreenPage],
   ['registerStaleButtonPage', registerStaleButtonPage],
+  // The last handler for TEXT, registered after the stale-button page. It takes
+  // `message:text` only — no callback query — so nothing it registers can take
+  // data the stale-button page answers.
+  ['registerUnknownInputPage', registerUnknownInputPage],
 ];
 
 function screen(shortId: string, name: string, textRu: string): BotScreen {
@@ -258,11 +263,15 @@ describe('callback routing — every page, in main.ts order', () => {
     const main = readFileSync(resolve(__dirname, '../../src/bot/main.ts'), 'utf8');
     const order = [...main.matchAll(/\b(register\w+Page)\(bot, pageDeps\)/g)].map((m) => m[1]);
     expect(order).toEqual(PAGES.map(([name]) => name));
-    expect(order.at(-1)).toBe('registerStaleButtonPage');
+    // The stale-button page is the last handler that can take a CALLBACK, and
+    // the only page registered after it is the text catch-all — which registers
+    // `message:text` and nothing else (`pages/unknown-input.ts`).
+    expect(order.at(-2)).toBe('registerStaleButtonPage');
+    expect(order.at(-1)).toBe('registerUnknownInputPage');
     // …and no handler is registered after the last of them: none of grammY's
     // registering methods (`on`, `use`, `callbackQuery`, …) is called on `bot`.
     const registering = new Set(Object.getOwnPropertyNames(Composer.prototype).filter((n) => n !== 'constructor'));
-    const last = main.indexOf('registerStaleButtonPage(bot, pageDeps)');
+    const last = main.indexOf('registerUnknownInputPage(bot, pageDeps)');
     expect(last).toBeGreaterThan(-1);
     const calledAfter = [...main.slice(last).matchAll(/\bbot\.(\w+)\(/g)].map((m) => m[1]);
     expect(calledAfter).toContain('catch');

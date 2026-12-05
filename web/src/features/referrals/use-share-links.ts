@@ -32,7 +32,17 @@ export type ShareLinks =
   | { readonly state: 'pending' }
   /** Under «только по приглашениям» with no invite to be had — no slot left, or the panel refused. */
   | { readonly state: 'unavailable' }
-  | { readonly state: 'ready'; readonly telegramLink: string; readonly webLink: string }
+  | {
+      readonly state: 'ready'
+      readonly telegramLink: string
+      readonly webLink: string
+      /**
+       * The single-use invite behind these links, when there IS one. It is what
+       * `revokeInvite` names, and the only reason the revoke action is offered
+       * at all: the permanent-code mode has nothing to revoke.
+       */
+      readonly inviteId?: string | null
+    }
 
 /** An invite's token from either shape the panel answers with. */
 function inviteToken(answer: unknown): string | null {
@@ -41,6 +51,15 @@ function inviteToken(answer: unknown): string | null {
   const nested = (answer as { invite?: { token?: unknown } | null }).invite?.token
   const token = typeof nested === 'string' ? nested : direct
   return typeof token === 'string' && token.length > 0 ? token : null
+}
+
+/** The invite's id from either shape — the handle `revokeInvite` takes. */
+function inviteId(answer: unknown): string | null {
+  if (typeof answer !== 'object' || answer === null) return null
+  const direct = (answer as { id?: unknown }).id
+  const nested = (answer as { invite?: { id?: unknown } | null }).invite?.id
+  const id = typeof nested === 'string' ? nested : direct
+  return typeof id === 'string' && id.length > 0 ? id : null
 }
 
 export function useShareLinks(): ShareLinks {
@@ -76,11 +95,13 @@ export function useShareLinks(): ShareLinks {
   if (summary.isPending) return { state: 'pending' }
 
   let code: string
+  let usableInviteId: string | null = null
   if (needsInvite) {
     if (invite.isPending) return { state: 'pending' }
     const token = inviteToken(invite.data)
     if (token === null) return { state: 'unavailable' }
     code = token
+    usableInviteId = inviteId(invite.data)
   } else {
     code = String(summary.data?.referralCode ?? session?.id ?? session?.telegramId ?? session?.username ?? '')
   }
@@ -91,5 +112,5 @@ export function useShareLinks(): ShareLinks {
   // lets the card show the link on one line and keeps the QR code smaller.
   const webLink = `${window.location.origin}/ref/${encodeURIComponent(code)}`
   const telegramLink = botUsername ? `https://t.me/${botUsername}?start=ref_${code}` : webLink
-  return { state: 'ready', telegramLink, webLink }
+  return { state: 'ready', telegramLink, webLink, inviteId: usableInviteId }
 }

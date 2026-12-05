@@ -31,6 +31,9 @@
  *                   resolves an admin-defined BotFlow screen.
  *  - `stale-button` — the last handler: a button nothing above knows gets
  *                   «Меню обновилось» and the current main menu.
+ *  - `unknown-input` — the last handler for TEXT: anything typed into the chat
+ *                   that no command claimed gets «Не понял. Вот меню» and a
+ *                   button back to it (completeness `cabinet-bot` D1).
  */
 export { registerDynamicScreenPage } from './dynamic-screen.js';
 export { registerSupportCommandPage } from './support-command.js';
@@ -47,6 +50,7 @@ export { registerQuestChannelPage } from './quest-channel.js';
 export { registerRulesPage } from './rules.js';
 export { registerStaleButtonPage } from './stale-button.js';
 export { registerStartPage } from './start.js';
+export { registerUnknownInputPage } from './unknown-input.js';
 export { replyWithEntities } from './reply.js';
 export type {
   BotContext,

@@ -5,7 +5,6 @@ export interface BotEmojiEntry {
 }
 
 export type BotEmojiMap = Record<string, BotEmojiEntry>
-export type MenuTextEmojiIds = Record<string, string>
 
 export interface BotVisualConfig {
   welcomeMessage: string
@@ -56,24 +55,17 @@ export interface BotVisualConfig {
 /**
  * Feature switches from the panel.
  *
- * Two of these are read here and are operator-controlled; the other four are
- * constants on the panel side and are read NOWHERE in this repo. Before
- * building anything on one of them, grep first — the panel has no control for
- * them precisely because a switch with no reader is worse than no switch.
+ * Both are read here and are operator-controlled. Four more were sent as
+ * constants for years and read nowhere; they were removed from the payload and
+ * the panel's type on 06.12.2026 (completeness `cabinet-bot` C2). Before
+ * building anything on a switch, grep first — a switch with no reader is worse
+ * than no switch.
  */
 export interface BotFeatures {
   /** Read by the invite hub and inline mode. */
   referralsEnabled: boolean
   /** Read by `/start` and the menu. */
   miniAppEnabled: boolean
-  /** Not read anywhere in reiwa. */
-  promoCodesEnabled: boolean
-  /** Not read anywhere in reiwa. */
-  trialEnabled: boolean
-  /** Not read anywhere in reiwa. */
-  activityFeedEnabled: boolean
-  /** Not read anywhere in reiwa. */
-  partnersEnabled: boolean
 }
 
 /**
@@ -152,7 +144,6 @@ export interface BotConfig {
   /** Additive: absent on a panel older than the menu-button field. */
   menuButton?: BotMenuButtonConfig
   botEmojis: BotEmojiMap
-  menuTextCustomEmojiIds: MenuTextEmojiIds
   /**
    * Flat translation map keyed by `<i18n key>` or `button.<id>.<lang>`.
    * Populated from rezeis-admin's `BotText` table by the
@@ -212,7 +203,14 @@ export interface BotScreen {
   name: string
   textRu: string
   textEn: string
-  parseMode: 'html' | 'markdown' | 'plain'
+  /**
+   * How the bot renders the screen's text. Only `html` changes anything: such a
+   * screen is sent with `parse_mode: 'HTML'`, everything else (including a panel
+   * that still says `markdown`) goes through the entity renderer as plain text.
+   * The panel's storage enum no longer holds `markdown` — the bot never rendered
+   * it as MarkdownV2 (completeness `cabinet-bot` B2).
+   */
+  parseMode: 'html' | 'plain'
   mediaType: 'photo' | 'video' | 'document' | 'animation' | null
   mediaFileId: string | null
   mediaUrl: string | null
