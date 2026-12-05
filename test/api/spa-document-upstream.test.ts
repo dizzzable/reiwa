@@ -24,6 +24,8 @@ import type { PublicConfigSnapshot } from '../../src/application/ports/public-co
 const OPERATOR_PUBLIC_CONFIG: PublicConfigSnapshot = {
   branding: {
     brandName: 'Northern Lights VPN',
+    // The operator's own slogan: the link preview's description (05.12.2026).
+    tagline: 'Свет быстрее, чем вы успеете моргнуть',
     logoUrl: '/uploads/branding/northern-lights.svg',
     pwaIconUrl: '/uploads/branding/northern-lights.png',
     primary: '#6750a4',
@@ -137,19 +139,28 @@ describe('SPA document upstream lookups', () => {
         config: {
           NODE_ENV: 'test',
           REIWA_BOT_INTERNAL_URL: 'http://127.0.0.1:1',
+          // The cabinet's own address, which is what makes the operator's
+          // stored `/uploads/branding/…` icon a usable `og:image`.
+          REIWA_DOMAIN: 'https://cab.example',
         } as never,
       });
 
       const response = await get(app, route);
 
       expect(response.status).toBe(200);
-      // The branded shell, named after the operator (`document-title.ts`), and
-      // nothing of the landing's — neither its title nor a description or image.
+      // The branded shell, named after the operator (`document-title.ts`), with
+      // the operator's slogan and icon in the preview — and nothing of the
+      // landing's.
       expect(response.body).toContain('<meta name="apple-mobile-web-app-title" content="Northern Lights VPN" />');
       expect(response.body).toContain('<title>Northern Lights VPN</title>');
       expect(response.body).toContain('<meta property="og:title" content="Northern Lights VPN" />');
       expect(response.body).not.toContain('Лендинг из панели');
-      expect(response.body).not.toMatch(/og:description|og:image|name="description"/);
+      expect(response.body).toContain(
+        '<meta property="og:description" content="Свет быстрее, чем вы успеете моргнуть" />',
+      );
+      expect(response.body).toContain(
+        '<meta property="og:image" content="https://cab.example/uploads/branding/northern-lights.png" />',
+      );
       expect(getReiwaPublicConfig).toHaveBeenCalledTimes(1);
       expect(panel.getEffective).not.toHaveBeenCalled();
       expect(panel.reached, 'the document reached for the panel landing').not.toContain('landing');

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { useBranding } from '@/lib/branding-provider'
 import { bootstrapTelegram } from '@/lib/api-client'
@@ -191,7 +191,7 @@ export default function BootstrapPage() {
     // screen (measured: a 461px word inside a 311px column). Clipping it
     // is what the root already did; a horizontal scrollbar would be new.
     <div className="scroll-area relative h-dvh overflow-x-hidden bg-(--brand-bg-primary)">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
 
       <div className="relative z-10 flex min-h-full flex-col items-center justify-center gap-8 px-8 py-8 text-center">
         {/* Logo/brand */}

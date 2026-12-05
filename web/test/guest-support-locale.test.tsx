@@ -26,6 +26,9 @@ const api = vi.hoisted(() => ({
   closeGuestConversation: vi.fn(),
   getGuestSupportConfig: vi.fn(async () => ({ enabled: true, turnstileSiteKey: null })),
   supportGuestAttachmentUrl: vi.fn(() => ""),
+  // `AttachGuestConversation` (rendered by the page) hands this to its mutation
+  // while rendering; no session exists in this file, so the call is never made.
+  attachGuestConversation: vi.fn(async () => ({ ok: true })),
 }));
 
 vi.mock("@/lib/api-client", async () => {

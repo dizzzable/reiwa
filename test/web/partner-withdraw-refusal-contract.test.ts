@@ -5,6 +5,7 @@ import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  cancelWithdrawal,
   createWithdrawal,
   readWithdrawalAnswer,
   readWithdrawalRefusal,
@@ -221,6 +222,34 @@ describe('each coded refusal reaches the withdrawal dialog', () => {
       });
       expect(readWithdrawalRefusal(answer.error)).toEqual({ code: 'WITHDRAWAL_BELOW_MINIMUM', minWithdrawalAmount: null });
     }
+  });
+});
+
+describe('the customer calls a pending request back', () => {
+  it('forwards the customer and the withdrawal id to the panel, and answers with the row', async () => {
+    // `CANCELED` is written by the panel now: the amount is credited back in the
+    // same transaction that moves the status, so the cabinet's balance has to be
+    // re-read — this pins the route the page calls.
+    panelReply = {
+      status: 200,
+      body: { id: 'w-1', status: 'CANCELED', amount: 20_000, partnerId: 'partner-1' },
+    };
+
+    const answer = await cancelWithdrawal('w-1');
+
+    expect(answer).toMatchObject({ id: 'w-1', status: 'CANCELED' });
+    expect(panelCalls).toContain(`POST /api/internal/user/${USER_ID}/partner/withdrawals/w-1/cancel`);
+  });
+
+  it('keeps the panel’s refusal for a request that is no longer pending', async () => {
+    panelReply = panelRefusal(400, 'WITHDRAWAL_NOT_PENDING', 'Only pending withdrawals can be cancelled');
+
+    const error = await failureOf(() => cancelWithdrawal('w-1'));
+    const response = (error as { response?: { status?: unknown } }).response;
+
+    // Not a 401/403: a refusal must never send the customer to sign-in.
+    expect(response?.status).toBe(400);
+    expect(panelCalls).toContain(`POST /api/internal/user/${USER_ID}/partner/withdrawals/w-1/cancel`);
   });
 });
 

@@ -7,6 +7,7 @@ import { LinkifiedText } from '@/components/linkified-text'
 import { toast } from 'sonner'
 
 import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
+import { AttachGuestConversation } from '@/features/support/attach-guest-conversation'
 import {
   collectViewableAttachments,
   indexOfAttachment,
@@ -178,6 +179,12 @@ export default function GuestSupportPage(): JSX.Element {
           <h1 className="text-xl font-semibold text-foreground">{t('guestSupport.title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('guestSupport.subtitle')}</p>
         </header>
+
+        {/* A signed-in visitor here still holds the conversation in the guest
+            cookie. Without this the thread they are reading never reaches
+            their account — the BFF's `POST /support/guest/attach` had no
+            caller. */}
+        <AttachGuestConversation className="mb-4" />
 
         {linkFailed !== null && (
           <div role="alert" className="glass-card mb-4 flex items-center justify-between gap-3 p-4 text-sm">

@@ -182,5 +182,76 @@ export function createPushRouter(deps: {
     }
   });
 
+  // ── GET /api/v1/push/subscriptions ─────────────────────────────────────────
+  //
+  // The browsers this account has push bound to. The screen had one switch that
+  // meant "this browser" and nothing else, while a push could be going to an
+  // old phone with no way to see it — let alone remove it.
+  //
+  // Account-scoped: the id comes from the verified session, never from the
+  // query, so one subscriber cannot enumerate another's devices. The panel
+  // answers with the endpoint's HOST only (an endpoint is a capability URL).
+  router.get("/push/subscriptions", async (req: Request, res: Response) => {
+    if (!req.webSession || !req.webSessionId) {
+      res.status(401).json({ message: "Unauthorized" });
+      return;
+    }
+    if (!adminClient) {
+      res.status(503).json({ message: "Service unavailable. Please retry after 30 seconds." });
+      return;
+    }
+    try {
+      const result = await adminClient.push.listSubscriptions(req.webSession.userId);
+      res.json({ subscriptions: result.subscriptions });
+    } catch (e: unknown) {
+      // A panel older than this route answers 404: draw nothing rather than an
+      // error on a screen that otherwise works.
+      if (isUpstreamStatus(e, 404)) {
+        res.json({ subscriptions: [] });
+        return;
+      }
+      getRequestLogger(req).error(
+        { err: describeUpstreamError(e).message },
+        "push/subscriptions failed",
+      );
+      res.status(502).json({ message: "Failed to load subscriptions" });
+    }
+  });
+
+  // ── DELETE /api/v1/push/subscriptions/:id ──────────────────────────────────
+  //
+  // Scoping is the panel's (`userId` + id in one WHERE clause), and the id here
+  // is one the panel itself issued to this account.
+  router.delete("/push/subscriptions/:id", async (req: Request, res: Response) => {
+    if (!req.webSession || !req.webSessionId) {
+      res.status(401).json({ message: "Unauthorized" });
+      return;
+    }
+    if (!adminClient) {
+      res.status(503).json({ message: "Service unavailable. Please retry after 30 seconds." });
+      return;
+    }
+    const subscriptionId = String(req.params["id"] ?? "");
+    if (subscriptionId.length === 0) {
+      res.status(400).json({ message: "id is required" });
+      return;
+    }
+    try {
+      await adminClient.push.removeSubscription(req.webSession.userId, subscriptionId);
+      res.json({ success: true });
+    } catch (e: unknown) {
+      if (isUpstreamStatus(e, 404)) {
+        // Already removed is the outcome that was asked for.
+        res.json({ success: true });
+        return;
+      }
+      getRequestLogger(req).error(
+        { err: describeUpstreamError(e).message },
+        "push/subscriptions/:id failed",
+      );
+      res.status(502).json({ message: "Failed to remove the subscription" });
+    }
+  });
+
   return router;
 }

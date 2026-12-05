@@ -71,13 +71,82 @@ function identityBody(identity: UserIdentity): Record<string, unknown> {
   return {};
 }
 
+/** What the payment-history screen asks the panel for besides the identity. */
+export interface TransactionListQuery {
+  /** 1-based page number; the panel clamps it. */
+  readonly page?: number;
+  /** Rows per page; the panel clamps it. */
+  readonly limit?: number;
+  /** Only rows in this state. */
+  readonly status?: string;
+}
+
+/**
+ * The transaction states the panel's ledger can answer with. The route rejects
+ * anything else rather than forwarding it, so a typo in the cabinet cannot turn
+ * into a 400 from the panel on a screen that only wanted its history.
+ */
+const TRANSACTION_STATUSES = ['PENDING', 'COMPLETED', 'CANCELED', 'REFUNDED', 'FAILED'] as const;
+
+function transactionQuery(query: TransactionListQuery): string {
+  const parts: string[] = [];
+  if (typeof query.page === 'number' && Number.isInteger(query.page) && query.page > 0) {
+    parts.push(`page=${query.page}`);
+  }
+  if (typeof query.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0) {
+    parts.push(`limit=${query.limit}`);
+  }
+  if (
+    typeof query.status === 'string' &&
+    (TRANSACTION_STATUSES as readonly string[]).includes(query.status)
+  ) {
+    parts.push(`status=${query.status}`);
+  }
+  return parts.join('&');
+}
+
+/**
+ * Paging for a feed that is only a list — the notification inbox.
+ */
+export interface PageListQuery {
+  /** 1-based page number; the panel clamps it. */
+  readonly page?: number;
+  /** Rows per page; the panel clamps it. */
+  readonly limit?: number;
+}
+
+function pageQuery(query: PageListQuery): string {
+  const parts: string[] = [];
+  if (typeof query.page === 'number' && Number.isInteger(query.page) && query.page > 0) {
+    parts.push(`page=${query.page}`);
+  }
+  if (typeof query.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0) {
+    parts.push(`limit=${query.limit}`);
+  }
+  return parts.join('&');
+}
+
 export class ActivityNamespace {
   constructor(private readonly transport: AdminTransport) {}
 
-  getTransactions(identity: UserIdentity): Promise<unknown> {
+  /**
+   * One page of the subscriber's payment history.
+   *
+   * `page`/`limit`/`status` used to be dropped here, so the cabinet's own
+   * paging controls changed nothing: the panel answered the first fifty rows of
+   * whatever it had, every time. They are forwarded now — sanitised, because
+   * this is the only place a crafted query would otherwise reach the panel.
+   */
+  getTransactions(
+    identity: UserIdentity,
+    query: TransactionListQuery = {},
+  ): Promise<unknown> {
+    const search = [identityQuery(identity), transactionQuery(query)]
+      .filter((part) => part.length > 0)
+      .join('&');
     return this.transport.request(
       'GET',
-      `/api/internal/user/transactions?${identityQuery(identity)}`,
+      `/api/internal/user/transactions${search.length > 0 ? `?${search}` : ''}`,
     );
   }
 
@@ -88,10 +157,23 @@ export class ActivityNamespace {
     );
   }
 
-  getNotifications(identity: UserIdentity): Promise<unknown> {
+  /**
+   * One page of the subscriber's notification feed.
+   *
+   * Same contract as `getTransactions`: the cabinet sends its page, the panel
+   * clamps it and answers `{ notifications, total, page, limit }`. Without the
+   * forwarded parameters every page was the first fifty rows.
+   */
+  getNotifications(
+    identity: UserIdentity,
+    query: PageListQuery = {},
+  ): Promise<unknown> {
+    const search = [identityQuery(identity), pageQuery(query)]
+      .filter((part) => part.length > 0)
+      .join('&');
     return this.transport.request(
       'GET',
-      `/api/internal/user/notifications?${identityQuery(identity)}`,
+      `/api/internal/user/notifications${search.length > 0 ? `?${search}` : ''}`,
     );
   }
 

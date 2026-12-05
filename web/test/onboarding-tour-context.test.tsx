@@ -11,12 +11,13 @@
  *   - `isActive` — the spotlight tour is on screen;
  *   - `autoStartPending` — it is about to start by itself: a customer who has
  *     not seen it, on the dashboard, with an active subscription and no card
- *     still being made, in the 600 ms before the start.
+ *     still being made, from the moment it is due until the spotlight opens
+ *     (or until the page fails to become ready and the wait is given up).
  *
- * And one guard: once the auto-start has fired, the tour is never "pending"
- * again in that provider's life — even when the server never confirmed it was
- * seen (a failed request), which would otherwise leave it due forever and keep
- * everything waiting on it hidden.
+ * And one guard: once the auto-start has stopped waiting, the tour is never
+ * "pending" again in that provider's life — even when the server never
+ * confirmed it was seen (a failed request), which would otherwise leave it due
+ * forever and keep everything waiting on it hidden.
  */
 
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -60,6 +61,8 @@ vi.mock("motion/react", async () => {
 
 import { OnboardingTourProvider, useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
 
+import { stubTourTargetRects } from "./support/tour-target-box";
+
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 const seen: Array<{ isActive: boolean; autoStartPending: boolean }> = [];
@@ -80,7 +83,7 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
-async function mount(): Promise<void> {
+async function mount({ withCard = true }: { withCard?: boolean } = {}): Promise<void> {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -89,13 +92,20 @@ async function mount(): Promise<void> {
     root?.render(
       <QueryClientProvider client={client}>
         <OnboardingTourProvider>
-          <div data-tour="subscription-card" />
+          {withCard ? <div data-tour="subscription-card" /> : null}
           <Probe />
         </OnboardingTourProvider>
       </QueryClientProvider>,
     );
   });
   await advance(0);
+}
+
+/** The card the tour spotlights, dropped into the page after the fact. */
+function insertCard(): void {
+  const card = document.createElement("div");
+  card.dataset.tour = "subscription-card";
+  document.body.append(card);
 }
 
 function skipButton(): HTMLButtonElement | undefined {
@@ -108,6 +118,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
+  // jsdom lays nothing out, so the tour's anchors need a box before the
+  // readiness wait can ever call the page ready (`support/tour-target-box.ts`).
+  stubTourTargetRects();
   window.sessionStorage.clear();
   window.localStorage.clear();
   seen.length = 0;
@@ -122,20 +135,28 @@ afterEach(async () => {
     await act(async () => mounted.unmount());
   }
   container?.remove();
+  // A card inserted by a case lives on `body` and would make the NEXT case's
+  // page look ready before it has drawn anything.
+  document.body.replaceChildren();
   root = null;
   container = null;
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("useOnboardingContext — the tour's public state", () => {
-  it("pending before the auto-start, active while it runs, neither once it is skipped", async () => {
-    await mount();
+  it("pending while the page is not ready, active while it runs, neither once it is skipped", async () => {
+    // THE pending window moved. It is no longer a fixed 600 ms sleep; it is the
+    // time the dashboard takes to draw the first step's element. So the page is
+    // mounted without it first, and the card arrives on the next look.
+    await mount({ withCard: false });
     expect(state(), "not pending in the moment before the tour").toBe("false/true");
 
-    await advance(700);
-    expect(skipButton(), "the tour did not start").toBeDefined();
+    await act(async () => insertCard());
+    await advance(200);
+    expect(skipButton(), "the tour did not start once the page was ready").toBeDefined();
     expect(state()).toBe("true/false");
 
     await act(async () => skipButton()!.click());
@@ -149,7 +170,7 @@ describe("useOnboardingContext — the tour's public state", () => {
     // the state that would leave the tour due for ever.
     api.setOnboardingCompleted.mockRejectedValue(new Error("offline"));
     await mount();
-    await advance(700);
+    await advance(100);
     await act(async () => skipButton()!.click());
     await advance(5_000);
 

@@ -40,6 +40,78 @@ export function shouldAutoStartOnboardingTour({
   );
 }
 
+/**
+ * How long the auto-start waits for the page to become ready.
+ *
+ * The tour used to sleep 600 ms and then start regardless. On a fast device the
+ * first step's card was there; on a slow one the spotlight opened onto a page
+ * that had not drawn the card yet, ringed nothing, and dimmed the whole screen
+ * under a tooltip pointing at an empty spot. A fixed number cannot tell the two
+ * apart — the page can only be asked.
+ */
+export const ONBOARDING_TOUR_TARGET_TIMEOUT_MS = 5_000;
+
+/** How often the wait asks. Cheap: one `querySelector` + one rect. */
+export const ONBOARDING_TOUR_TARGET_POLL_MS = 100;
+
+/**
+ * The box the first step's element occupies, as measured in the page.
+ * Zero on either axis means there is nothing to ring: the element is detached,
+ * collapsed, or hidden.
+ */
+export interface OnboardingTourTargetBox {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Can the first step be spotlighted right now?
+ *
+ * Both axes, because that is the same test the spotlight itself applies before
+ * it draws a ring (`spotlight-overlay.tsx`). An element that is in the DOM with
+ * a zero box is not a target.
+ */
+export function onboardingTourTargetIsReady(
+  box: OnboardingTourTargetBox | null | undefined,
+): boolean {
+  return box !== null && box !== undefined && box.width > 0 && box.height > 0;
+}
+
+/**
+ * What the auto-start should do, one beat at a time.
+ *
+ *   - `not-due` — the conditions say no (another page, seen already, no active
+ *     subscription, a card still being made, a hint on screen).
+ *   - `wait` — due, but the page has not drawn the first step's element yet.
+ *     The tour stays due: nothing is marked seen, nothing is started.
+ *   - `start` — due and the element is there with an area to ring.
+ *   - `give-up` — due, and the wait ran out. The tour must NOT start on an
+ *     empty page, and it must NOT be marked seen either: it stays owed, and
+ *     «Обучение заново» in Settings can still run it later.
+ *
+ * `give-up` is what keeps a slow page from burning the customer's one
+ * auto-start, which is the whole reason this is a decision and not a
+ * `setTimeout`.
+ */
+export type OnboardingTourStartDecision = "not-due" | "wait" | "start" | "give-up";
+
+export interface OnboardingTourStartInput extends OnboardingTourAutoStartInput {
+  /** The first step's element, measured now; null when the page has none. */
+  readonly targetBox: OnboardingTourTargetBox | null;
+  /** How long the wait has been running. */
+  readonly waitedMs: number;
+}
+
+export function decideOnboardingTourStart({
+  targetBox,
+  waitedMs,
+  ...conditions
+}: OnboardingTourStartInput): OnboardingTourStartDecision {
+  if (!shouldAutoStartOnboardingTour(conditions)) return "not-due";
+  if (onboardingTourTargetIsReady(targetBox)) return "start";
+  return waitedMs >= ONBOARDING_TOUR_TARGET_TIMEOUT_MS ? "give-up" : "wait";
+}
+
 export interface OnboardingTourOverlayWaitInput {
   readonly pathname: string;
   readonly shouldAutoStart: boolean;

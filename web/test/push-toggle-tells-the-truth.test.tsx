@@ -30,6 +30,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   getPushPublicKey: vi.fn(async () => ({ publicKey: "BPublicKey" })),
+  // «Устройства с push»: the page reads the account's browsers on mount, so the
+  // read must answer with the shape the route does (`{ subscriptions }`) and
+  // the remove with its `{ success }`. The empty list is a customer with no
+  // other browser; the section then says so instead of drawing rows.
+  getPushSubscriptions: vi.fn(async () => ({ subscriptions: [] })),
+  removePushSubscription: vi.fn(async () => ({ success: true })),
   getNotificationPreferences: vi.fn(),
   updateNotificationPreferences: vi.fn(),
 }));

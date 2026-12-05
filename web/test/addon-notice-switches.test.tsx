@@ -22,6 +22,11 @@ import { ru } from "@/i18n/ru";
 
 const api = vi.hoisted(() => ({
   getPushPublicKey: vi.fn(async () => ({ publicKey: "" })),
+  // «Устройства с push» reads the account's browsers on mount; the route's
+  // shape is `{ subscriptions }`, and an empty account list adds no rows to
+  // the switches this file counts.
+  getPushSubscriptions: vi.fn(async () => ({ subscriptions: [] })),
+  removePushSubscription: vi.fn(async () => ({ success: true })),
   getNotificationPreferences: vi.fn(),
   updateNotificationPreferences: vi.fn(),
 }));

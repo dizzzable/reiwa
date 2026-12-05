@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { ShieldCheck, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { BrandLogo } from '@/components/ui/brand-logo'
 import { SESSION_QUERY_KEY, useSession } from '@/hooks/use-session'
 import { claimAccount, linkExistingAccount } from '@/lib/api-client'
@@ -12,18 +12,18 @@ import { hashPassword } from '@/lib/crypto'
 import { nextDestinationQuery, readNextDestination } from '@/lib/next-destination'
 import { readTelegramLaunchInitData } from '@/lib/telegram-launch-params'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
+import { validateLoginName, validateNewPassword } from './credential-rules'
 
-// ── Validation (mirrors register-page rules) ─────────────────────────────────
+// ── Validation ───────────────────────────────────────────────────────────────
+//
+// ONE policy for a new login and a new password, shared with registration and
+// `/finish-setup` (`credential-rules.ts`) and taken from the panel: 3–64 of
+// `A-Za-z0-9._-`, password 8–256. This screen used to stop at 32 characters and
+// refuse a dot, i.e. it refused the very "longer / dot" logins the lenient
+// validator below exists for.
 
-const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,32}$/
-
-function validateUsername(value: string): string | null {
-  if (!value) return 'required'
-  if (value.length < 3) return 'tooShort'
-  if (value.length > 32) return 'tooLong'
-  if (!USERNAME_REGEX.test(value)) return 'invalidChars'
-  return null
-}
+const validateUsername = validateLoginName;
+const validatePassword = validateNewPassword;
 
 /**
  * Lenient validator for the "log in to an existing account" mode: the user
@@ -34,13 +34,6 @@ function validateUsername(value: string): string | null {
 function validateLoginUsername(value: string): string | null {
   if (!value) return 'required'
   if (value.length > 64) return 'tooLong'
-  return null
-}
-
-function validatePassword(value: string): string | null {
-  if (!value) return 'required'
-  if (value.length < 8) return 'tooShort'
-  if (value.length > 128) return 'tooLong'
   return null
 }
 
@@ -236,7 +229,7 @@ export default function ClaimPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="low" />
+      <EntryBackground intensity="low" />
 
       <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
         {/* Header */}

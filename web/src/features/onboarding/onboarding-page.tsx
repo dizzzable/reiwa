@@ -49,16 +49,31 @@ export default function OnboardingPage() {
   const isLast = step === STEPS.length - 1
   const current = STEPS[step]
 
+  /**
+   * Finish or skip: back to the cabinet, and NOTHING is marked.
+   *
+   * This page is a manual read now — the way in is the Settings row, not a
+   * first-run redirect — and it must leave the onboarding flag alone. That flag
+   * is what the dashboard's spotlight tour reads (`shouldAutoStart`); writing
+   * `onboardingCompleted = true` here is precisely what made the tour never
+   * start for a subscriber who had just activated a trial. Whoever opens this
+   * page from Settings still gets the tour, and the tour still marks itself
+   * seen when it actually runs.
+   */
+  function leave() {
+    navigate('/dashboard', { replace: true })
+  }
+
   function next() {
     if (isLast) {
-      navigate('/dashboard', { replace: true })
+      leave()
     } else {
       setStep((s) => s + 1)
     }
   }
 
   function skip() {
-    navigate('/dashboard', { replace: true })
+    leave()
   }
 
   return (

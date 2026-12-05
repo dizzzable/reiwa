@@ -6,8 +6,10 @@
  * via `data-tour` selectors.
  *
  * Auto-starts on first mount when `shouldAutoStart` is true (user hasn't
- * completed the tour yet). Can also be triggered programmatically via the
- * `start()` method exposed through context.
+ * completed the tour yet), once the dashboard has drawn the first step's
+ * element. Can also be triggered programmatically via the `start()` method
+ * exposed through context, which is the only way in from Settings — both the
+ * replay and the «Знакомство» page are manual.
  */
 
 import { AnimatePresence } from "motion/react";
@@ -23,7 +25,7 @@ import {
   HINT_PRESENCE_CHANGED_EVENT,
   isHintOnScreen,
 } from "@/features/hints/hint-presence";
-import { useOnboardingTour } from "@/hooks/use-onboarding-tour";
+import { TOUR_STEPS, useOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { getAllSubscriptions } from "@/lib/api-client";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import {
@@ -31,9 +33,12 @@ import {
   SUBSCRIPTION_PROVISIONING_RECEIPTS_CHANGED_EVENT,
 } from "@/lib/subscription-provisioning-receipt";
 import {
+  decideOnboardingTourStart,
+  ONBOARDING_TOUR_TARGET_POLL_MS,
   onboardingTourMayStillStart,
   shouldAutoStartOnboardingTour,
 } from "./onboarding-tour-policy";
+import { measureOnboardingTourTarget } from "./tour-target-measure";
 
 interface OnboardingContextValue {
   /** Programmatically start (or restart) the spotlight tour (real mode). */
@@ -104,9 +109,10 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
   });
   const hasActiveSubscription =
     subsData?.subscriptions?.some((s) => s.status === "ACTIVE" || s.status === "LIMITED") ?? false;
-  // Set when the auto-start timer fires. The flag the start reads
-  // (`shouldAutoStart`) only falls once the server confirms the tour was seen,
-  // so without this a failed confirmation would leave the tour "due" forever.
+  // Set when the auto-start stops waiting — whether it started the tour or
+  // gave up waiting for the page. The flag the start reads (`shouldAutoStart`)
+  // only falls once the server confirms the tour was seen, so without this a
+  // failed confirmation would leave the tour "due" forever.
   const [autoStarted, setAutoStarted] = useState(false);
   // The other half of «the tutorial goes first» — see `hint-presence.ts`.
   // Read at mount as well as watched, because the hint controller and this
@@ -162,27 +168,61 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
 
   // Auto-start only after the real card exists; a transient creation card must
   // finish its own sequence before the spotlight may target this area.
+  //
+  // AND only once the page is actually ready to be spotlit. This used to sleep
+  // 600 ms and start regardless: on a slow device the first step's card had not
+  // been drawn yet, so the overlay dimmed a page and rang nothing. The wait now
+  // asks the page — the first step's own selector, an element with a non-zero
+  // box — up to `ONBOARDING_TOUR_TARGET_TIMEOUT_MS`, and if that runs out the
+  // tour simply does not start. It is not marked seen either, so it stays owed
+  // and «Обучение заново» in Settings still runs it (`decideOnboardingTourStart`
+  // in `onboarding-tour-policy.ts` carries the four answers).
   useEffect(() => {
-    if (
-      shouldAutoStartOnboardingTour({
-        pathname: location.pathname,
-        shouldAutoStart: tour.shouldAutoStart,
-        hasActiveSubscription,
-        hasPendingProvisioning,
-        hintOnScreen,
-      })
-    ) {
-      // Small delay so the DOM elements are rendered before we try to measure them
-      const timer = setTimeout(() => {
-        setAutoStarted(true);
+    const conditions = {
+      pathname: location.pathname,
+      shouldAutoStart: tour.shouldAutoStart,
+      hasActiveSubscription,
+      hasPendingProvisioning,
+      hintOnScreen,
+    };
+    if (!shouldAutoStartOnboardingTour(conditions)) return;
+
+    const startedAt = Date.now();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const attempt = () => {
+      if (cancelled) return;
+      const decision = decideOnboardingTourStart({
+        ...conditions,
+        targetBox: measureOnboardingTourTarget(TOUR_STEPS[0].targetSelector),
+        waitedMs: Date.now() - startedAt,
+      });
+      if (decision === "wait") {
+        timer = setTimeout(attempt, ONBOARDING_TOUR_TARGET_POLL_MS);
+        return;
+      }
+      if (decision === "not-due") return;
+      // `start` and `give-up` both end the wait, and both release everything
+      // queued behind it (`autoStartPending`): the push prompt and the hints
+      // must not hold their only turn for ever on a page that never became
+      // ready. Only `start` opens the tour and marks it seen, though — a
+      // give-up leaves it due for the replay in Settings.
+      setAutoStarted(true);
+      if (decision === "start") {
         tour.start();
         // Mark the tour as seen the moment it auto-starts (not only on
         // finish/skip), so a page reload mid-tour doesn't relaunch it for the
         // user. Replay stays available from Settings (resetOnboarding + start).
         tour.markCompleted();
-      }, 600);
-      return () => clearTimeout(timer);
-    }
+      }
+    };
+
+    attempt();
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [
     hasActiveSubscription,
     hasPendingProvisioning,

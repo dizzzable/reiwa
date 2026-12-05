@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { Bell, CheckCheck } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   markNotificationRead,
 } from "@/lib/api-client";
 import { presentNotification } from "@/lib/notification-presenter";
+import { nextNotificationsPage } from "@/lib/notifications-paging";
 import { resolveNotificationTarget } from "@/lib/notification-target";
 import { StadiumButton } from "@/components/ui/stadium-button";
 import { BackButton } from "@/components/ui/back-button";
@@ -38,6 +39,9 @@ function firstSentence(body: string): string {
   return sentence.length < trimmed.length ? sentence : trimmed;
 }
 
+/** One page of the inbox; the panel clamps anything larger. */
+const NOTIFICATIONS_PAGE_SIZE = 20;
+
 export default function NotificationsFeedPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -45,9 +49,21 @@ export default function NotificationsFeedPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["notifications"],
-    queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
+  // PAGED. This screen used to ask for one page and stop: `take: 50` on the
+  // panel with nothing saying more existed, so the fifty-first notification
+  // was unreachable. Its own query key, because the infinite cache shape
+  // (`{ pages }`) must not be written under the key the bell and the settings
+  // row read as `{ notifications }` — invalidation still reaches both, since
+  // `["notifications"]` is a prefix.
+  const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteQuery({
+    queryKey: ["notifications", "feed"],
+    queryFn: ({ pageParam, signal }) =>
+      getNotifications(pageParam, NOTIFICATIONS_PAGE_SIZE, { signal }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) => {
+      const rowsLoaded = allPages.reduce((sum, page) => sum + page.notifications.length, 0);
+      return nextNotificationsPage(lastPage, allPages.length, rowsLoaded, NOTIFICATIONS_PAGE_SIZE);
+    },
   });
 
   const invalidate = () => {
@@ -64,7 +80,8 @@ export default function NotificationsFeedPage() {
     onSuccess: invalidate,
   });
 
-  const items = (data?.notifications ?? []).map((n) => presentNotification(n, t));
+  const rows = data?.pages.flatMap((page) => page.notifications) ?? [];
+  const items = rows.map((n) => presentNotification(n, t));
   const unreadCount = items.filter((n) => !n.isRead).length;
   const selected: PresentedNotification | null =
     openId !== null ? (items.find((n) => n.id === openId) ?? null) : null;
@@ -74,7 +91,7 @@ export default function NotificationsFeedPage() {
     // The raw row's payload travels with the type: a connect-help notice names
     // its subscription there, and the presented copy carries only the words.
     // Every other type is decided by its type alone, exactly as before.
-    const payload = (data?.notifications ?? []).find((row) => row.id === n.id)?.payload ?? null;
+    const payload = rows.find((row) => row.id === n.id)?.payload ?? null;
     const target = resolveNotificationTarget(n.type, payload);
     if (target.kind === "route") {
       navigate(target.path);
@@ -164,6 +181,20 @@ export default function NotificationsFeedPage() {
           ))
         )}
       </div>
+
+      {/* The rest of the inbox. Until this existed the feed simply ended. */}
+      {hasNextPage && (
+        <div className="mt-3 flex justify-center px-5">
+          <StadiumButton
+            size="sm"
+            variant="ghost"
+            onClick={() => void fetchNextPage()}
+            loading={isFetchingNextPage}
+          >
+            {t("activity.showMore")}
+          </StadiumButton>
+        </div>
+      )}
 
       <NotificationModal
         notification={selected}

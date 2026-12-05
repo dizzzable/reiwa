@@ -379,6 +379,18 @@ export const en: RuDict = {
     cashbackUpTo_few: 'up to +{{count}} points',
     cashbackUpTo_many: 'up to +{{count}} points',
     cashbackUpTo_other: 'up to +{{count}} points',
+    // How a plan's traffic is counted. The panel publishes the strategy on the
+    // public catalog and the cabinet never drew it: «500 GB» alone is both
+    // «every month» and «for the whole term», so the buyer had to guess.
+    trafficStrategy: {
+      noReset: 'Traffic never resets',
+      day: 'Traffic resets every day',
+      week: 'Traffic resets every week',
+      month: 'Traffic resets every month',
+      monthRolling: 'Traffic resets monthly from the purchase date',
+    },
+    // The second part of a plan: its own servers and its own traffic allowance.
+    secondPartTraffic: '{{servers}}: {{traffic}}',
   },
   // The delay of the first SBP charge (Antilopay), in words. The Russian
   // dictionary explains why the forms are what they are; here a unit is plural
@@ -449,6 +461,15 @@ export const en: RuDict = {
       method: 'Method',
       savedMethod: 'Card',
       discount: 'Discount',
+      // The discount row: how much, and what it cost without it.
+      basePrice: 'Before discount',
+      // Points this payment earns. The panel computes them with the very rule it
+      // credits with, so this is not an estimate.
+      cashback: 'Points earned',
+      // How the bought plan's traffic is counted — the same line as on the card.
+      trafficReset: 'Traffic reset',
+      // The second part of the plan: its servers and its own traffic allowance.
+      secondPart: 'Second part of the plan',
       total: 'Total',
       pay: 'Proceed to payment',
       change: 'Change',
@@ -531,6 +552,16 @@ export const en: RuDict = {
       REFUNDED: 'Refunded',
     },
     paymentFallback: 'Payment',
+    // Payment history: pages instead of the hard first fifty, and a state filter
+    // so a subscriber can find, say, only the refunds.
+    showMore: 'Show more',
+    filterAll: 'All',
+    // An unpaid payment keeps its provider invoice: it can be opened and paid
+    // even after the tab that created it is gone.
+    continuePayment: 'Continue payment',
+    // The «Мой налог» fiscal receipt, when the panel filed one.
+    receipt: 'Receipt',
+    receiptNumber: '«Мой налог» receipt no. {{uuid}}',
   },
   promo: {
     title: 'Promo code',
@@ -828,6 +859,9 @@ export const en: RuDict = {
       processed: 'Processed {{date}}',
       comment: 'Administrator’s comment: {{comment}}',
       refunded: 'The amount is back on your balance.',
+      cancelledRefunded: 'You cancelled this request; the amount is back on your balance.',
+      cancel: 'Cancel request',
+      cancelling: 'Cancelling…',
     },
   },
   settings: {
@@ -851,6 +885,9 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    statusBlocked: 'Blocked',
+    memberSince: 'With us since {{date}}',
+    lastActive: 'Last active: {{date}}',
     privacy: 'Privacy',
     privacySub: 'Password, Telegram & Email linking',
     transactions: 'Transactions',
@@ -889,6 +926,8 @@ export const en: RuDict = {
     installTelegramStep2: 'Sign in there and come back to this settings section — installing will be available.',
     replayTutorial: 'Replay tutorial',
     replayTutorialSub: 'Take the cabinet intro tour again',
+    onboardingPage: 'Introduction',
+    onboardingPageSub: 'Four steps on how the cabinet works',
   },
   paymentMethods: {
     setupTitle: 'Add a card for autopay',
@@ -1001,8 +1040,8 @@ export const en: RuDict = {
     usernameError: {
       required: 'Enter a username',
       tooShort: 'At least 3 characters',
-      tooLong: 'Maximum 32 characters',
-      invalidChars: 'Only letters, numbers, hyphens, and underscores',
+      tooLong: 'Maximum 64 characters',
+      invalidChars: 'Only letters, numbers, dots, hyphens, and underscores',
     },
     emailError: {
       required: 'Enter an email',
@@ -1012,7 +1051,7 @@ export const en: RuDict = {
     passwordError: {
       required: 'Enter a password',
       tooShort: 'At least 8 characters',
-      tooLong: 'Maximum 128 characters',
+      tooLong: 'Maximum 256 characters',
     },
   },
   finishSetup: {
@@ -1034,13 +1073,13 @@ export const en: RuDict = {
     usernameError: {
       required: 'Enter a login',
       tooShort: 'At least 3 characters',
-      tooLong: 'At most 32 characters',
-      invalidChars: 'Only letters, digits, hyphen and underscore',
+      tooLong: 'At most 64 characters',
+      invalidChars: 'Only letters, digits, dots, hyphen and underscore',
     },
     passwordError: {
       required: 'Enter a password',
       tooShort: 'At least 8 characters',
-      tooLong: 'At most 128 characters',
+      tooLong: 'At most 256 characters',
     },
   },
   claim: {
@@ -1061,13 +1100,13 @@ export const en: RuDict = {
     usernameError: {
       required: 'Enter a login',
       tooShort: 'At least 3 characters',
-      tooLong: 'Maximum 32 characters',
-      invalidChars: 'Only letters, numbers, hyphens, and underscores',
+      tooLong: 'Maximum 64 characters',
+      invalidChars: 'Only letters, numbers, dots, hyphens, and underscores',
     },
     passwordError: {
       required: 'Enter a password',
       tooShort: 'At least 8 characters',
-      tooLong: 'Maximum 128 characters',
+      tooLong: 'Maximum 256 characters',
     },
     linkExisting: {
       prompt: 'Already have an account and used the service?',
@@ -1151,7 +1190,7 @@ export const en: RuDict = {
       repeatPasswordPlaceholder: 'Once more',
       showPassword: 'Show password',
       hidePassword: 'Hide password',
-      lengthError: 'The password must be 8 to 128 characters long',
+      lengthError: 'The password must be 8 to 256 characters long',
       mismatch: 'The passwords do not match',
       submit: 'Save password',
       submitting: 'Saving…',
@@ -1246,7 +1285,7 @@ export const en: RuDict = {
     currentPasswordPlaceholder: 'Temporary password',
     newPassword: 'New password',
     newPasswordPlaceholder: 'At least 8 characters',
-    passwordLengthError: 'Password must be 8 to 128 characters',
+    passwordLengthError: 'Password must be 8 to 256 characters',
     submit: 'Change password',
     success: 'Password changed. Welcome!',
     errorGeneric: 'Could not change the password. Check your current password and try again.',
@@ -1821,6 +1860,8 @@ export const en: RuDict = {
     balancePaid: 'Paid from partner balance',
     balanceError: 'Failed to pay with balance',
     priceError: 'Could not calculate the price. Try a different payment method.',
+    // Points earned by this renewal — the same line as on the term step.
+    cashback: 'Points for the renewal',
     creating: 'Creating payment…',
     checkoutError: 'Failed to create payment. Please try again later.',
   },
@@ -1864,6 +1905,16 @@ export const en: RuDict = {
     pay: 'Proceed to payment',
     change: 'Change',
     priceError: 'Could not calculate the price. Try a different payment method.',
+    // A plan change is paid from the partner balance too, like a purchase and a
+    // renewal: the panel accepts UPGRADE, the cabinet never offered the button.
+    payWithBalance: 'Pay with balance ({{amount}} {{currency}})',
+    balancePaid: 'Paid from partner balance',
+    balanceError: 'Failed to pay with balance',
+    // Points earned by this plan change — the same line as on the term step.
+    cashback: 'Points for the plan change',
+    // The discount row: a promo code applies to a plan change as well.
+    discount: 'Discount',
+    basePrice: 'Before discount',
     creating: 'Creating payment…',
     checkoutError: 'Failed to create payment. Please try again later.',
   },
@@ -2057,6 +2108,10 @@ export const en: RuDict = {
     addonsGroup: 'Add-ons',
     addonEndsSoon: '3 days before an add-on ends',
     addonEnded: 'When an add-on has ended',
+    broadcastsGroup: 'Broadcasts',
+    broadcasts: 'Service news and promotions',
+    broadcastsHint:
+      'News, announcements and promotions. Subscription and payment emails are sent separately and cannot be turned off.',
     hint: 'Anything switched off here stops arriving in the bot, the browser and by email, but stays in Notifications — nothing is lost.',
     pushSection: 'Browser notifications',
     pushDescription: 'Get notifications in your browser or on your device, even when the site is closed.',
@@ -2072,6 +2127,14 @@ export const en: RuDict = {
     pushEnableFailed: 'Failed to enable notifications',
     pushEnabled: 'Notifications enabled',
     pushDisabledLocally: 'Notifications disabled',
+    pushDevicesTitle: 'Devices with push',
+    pushDevicesHint: 'Every browser and device that receives notifications for your account.',
+    pushDevicesEmpty: 'No devices yet — enable notifications above.',
+    pushDevicesLastSeen: 'Last seen: {{date}}',
+    pushDevicesRemove: 'Disable the device',
+    pushDevicesRemoved: 'Device disabled',
+    pushDevicesRemoveFailed: 'Could not disable the device',
+    pushDevicesUnknown: 'Unnamed browser',
   },
   pushPrompt: {
     text: 'We’ll remind you to renew and help if you can’t connect',
@@ -2481,5 +2544,13 @@ export const en: RuDict = {
     messagePlaceholderLong: 'Describe the issue...',
     sending: 'Sending...',
     send: 'Send',
+    closedHint: 'This conversation is closed: support considers the question answered, and a reply cannot be sent.',
+    closedNewTicket: 'Create a new conversation',
+    attachGuestTitle: 'You have an anonymous conversation',
+    attachGuestHint:
+      'It was left in this browser before you signed in. Attach it to the account and it will appear in the list of conversations on every device.',
+    attachGuestAction: 'Attach to account',
+    attachGuestSuccess: 'The conversation is attached to the account',
+    attachGuestError: 'Could not attach the conversation',
   },
 };

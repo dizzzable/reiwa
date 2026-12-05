@@ -22,19 +22,20 @@ import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { AccessModeBanner } from '@/components/access-mode-banner'
 import { PolicyWaitNote } from '@/components/policy-wait-note'
 import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
+import { validateLoginName, validateNewPassword } from './credential-rules'
 import { cn } from '@/lib/utils'
 
 // ── Validation ────────────────────────────────────────────────────────────────
+//
+// ONE policy for every screen that sets a login or a password
+// (`credential-rules.ts`), and the same one the panel enforces: 3–64 characters
+// of `A-Za-z0-9._-`, password 8–256. Before this the cabinet refused a dot and
+// stopped at 32/128, so a login the panel accepts (and the claim screen itself
+// calls "an earlier, longer login") could not be typed on registration, and a
+// manager-generated password over 128 characters could not be set anywhere.
 
-const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,32}$/
-
-function validateUsername(value: string): string | null {
-  if (!value) return 'required'
-  if (value.length < 3) return 'tooShort'
-  if (value.length > 32) return 'tooLong'
-  if (!USERNAME_REGEX.test(value)) return 'invalidChars'
-  return null
-}
+const validateUsername = validateLoginName;
 
 // Deliberately plain: the panel has the final say on an address, and a stricter
 // pattern here would only refuse addresses it accepts. It catches what is
@@ -49,12 +50,7 @@ function validateEmail(value: string): string | null {
   return null
 }
 
-function validatePassword(value: string): string | null {
-  if (!value) return 'required'
-  if (value.length < 8) return 'tooShort'
-  if (value.length > 128) return 'tooLong'
-  return null
-}
+const validatePassword = validateNewPassword;
 
 // ── SHA-256 Hashing ───────────────────────────────────────────────────────────
 
@@ -455,9 +451,16 @@ export default function RegisterPage() {
           )}
         >
           <div className="mb-5 text-center">
-            <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">{t('register.title')}</h1>
+            {/* The operator's own heading and line, exactly as on /sign-in: the
+                panel's «Экран входа» promises its texts on the sign-in AND the
+                registration screen, and this one used to ignore both. */}
+            <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">
+              {entryTitle(entry, t('register.title'))}
+            </h1>
             {entry.showSubtitle && (
-              <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">{t('register.subtitle')}</p>
+              <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
+                {entrySubtitle(entry, t('register.subtitle'))}
+              </p>
             )}
           </div>
 
@@ -761,7 +764,8 @@ export default function RegisterPage() {
                 {t('register.signIn')}
               </Link>
             </p>
-            {entry.showSupport && <GuestSupportLink />}
+            {/* The capsule owns the operator's `entry.showSupport` switch. */}
+            <GuestSupportLink />
           </div>
         </motion.div>
 

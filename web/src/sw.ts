@@ -347,14 +347,60 @@ setCatchHandler(async ({ request }) => {
     )
     const shell = await precache.match(new Request('/index.html'))
     if (shell) return shell
-    return new Response(
-      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Offline</title></head>' +
-        '<body><h1>Offline</h1><p>The app is not available offline. Please check your connection.</p></body></html>',
-      { headers: { 'Content-Type': 'text/html' }, status: 503 },
-    )
+    return new Response(offlinePage(), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      status: 503,
+    })
   }
   return Response.error()
 })
+
+/**
+ * The last-resort page: the network is down, the navigation cache is empty and
+ * the precache has no shell. It used to be one hardcoded English paragraph, so
+ * a Russian-speaking subscriber — the owner's audience — was told the app was
+ * offline in a language they may not read.
+ *
+ * BOTH LANGUAGES, side by side and each tagged with its own `lang`, because the
+ * service worker has no dictionaries and no session: it cannot know which
+ * language this person chose, and it must not load the 200 KB bundle to ask.
+ * `lang` on each paragraph is what keeps a screen reader from pronouncing one
+ * of them with the other's voice.
+ *
+ * No script: the page has `location.reload()` behind a same-page link and not a
+ * button with an inline handler, so a strict CSP cannot turn the only way out
+ * into a dead control.
+ */
+function offlinePage(): string {
+  return [
+    '<!DOCTYPE html>',
+    '<html>',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<title>Offline · Нет сети</title>',
+    '<style>',
+    'body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;min-height:100vh;',
+    'display:flex;align-items:center;justify-content:center;background:#121212;color:#f5f5f5}',
+    'main{max-width:22rem;padding:2rem;text-align:center}',
+    'h1{font-size:1.25rem;margin:0 0 .5rem}',
+    'p{font-size:.875rem;line-height:1.5;color:#bdbdbd;margin:.5rem 0}',
+    'a{display:inline-block;margin-top:1rem;padding:.6rem 1.2rem;border-radius:999px;',
+    'background:#6750a4;color:#fff;text-decoration:none;font-size:.875rem}',
+    '</style>',
+    '</head>',
+    '<body>',
+    '<main>',
+    '<h1 lang="ru">Нет подключения</h1>',
+    '<p lang="ru">Кабинет недоступен без сети. Проверьте подключение и попробуйте снова.</p>',
+    '<h1 lang="en">Offline</h1>',
+    '<p lang="en">The app is not available offline. Please check your connection and try again.</p>',
+    '<a href="" lang="ru">Обновить</a> <a href="" lang="en">Retry</a>',
+    '</main>',
+    '</body>',
+    '</html>',
+  ].join('')
+}
 
 // ─── Skip Waiting ─────────────────────────────────────────────────────────────
 // Allow new service worker to activate immediately when updated

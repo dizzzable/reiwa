@@ -95,10 +95,18 @@ let container: HTMLDivElement | null = null;
 let queryClient: QueryClient | null = null;
 
 async function settle(): Promise<void> {
-  for (let pass = 0; pass < 6; pass += 1) {
+  // Until the gate has put something on screen: the route it decided to show,
+  // or the wall. That decision is the last async step of the mount (lazy shell
+  // and page, then the session, branding and gate answers), and a fixed count
+  // of turns came up one short once the provider started reading the session
+  // for the account's theme — which read as "nothing rendered" rather than as
+  // the race it is. A genuinely stuck mount still ends on the ceiling, and the
+  // case's assertion then fails exactly as before.
+  for (let pass = 0; pass < 200; pass += 1) {
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
+    if (renderedPage() !== null || wallIsUp()) return;
   }
 }
 

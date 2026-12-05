@@ -30,6 +30,7 @@ import {
 } from "@/lib/subscription-provisioning-receipt";
 import { AccessModeBlockedScreen, AccessModePendingScreen } from "@/components/access-mode-banner";
 import { PromoInput } from "./components/promo-input";
+import { describeSecondPartTraffic, trafficStrategyKey } from "@/features/plans/plan-traffic-facts";
 import { AutopayConsentNotice, GatewayPicker } from "./components/gateway-picker";
 import {
   isPlanUnavailableRefusal,
@@ -490,6 +491,12 @@ function QuoteView({
     );
   }
 
+  // Two facts about the plan being paid for that the review never said: how its
+  // traffic is counted, and what its second part carries. Both are read off the
+  // catalog plan the buyer picked (`features/plans/plan-traffic-facts`).
+  const trafficStrategy = trafficStrategyKey(selectedPlan?.trafficLimitStrategy);
+  const secondPartTraffic = describeSecondPartTraffic(selectedPlan?.secondPart, t);
+
   return (
     <div className="px-5 space-y-4">
       <h2 className="text-base font-semibold">{t("purchase.quote.title")}</h2>
@@ -506,6 +513,15 @@ function QuoteView({
           label={t("purchase.quote.duration")}
           value={t("purchase.duration.days", { count: quote.durationDays })}
         />
+        {/* How the bought plan's traffic is counted, and what its second part
+            carries. Both are facts about what is being paid for, and the card
+            that showed only a number in gigabytes left them unsaid. */}
+        {trafficStrategy !== null && (
+          <Row label={t("purchase.quote.trafficReset")} value={t(trafficStrategy)} />
+        )}
+        {secondPartTraffic !== null && (
+          <Row label={t("purchase.quote.secondPart")} value={secondPartTraffic} />
+        )}
         <Row
           label={t("purchase.quote.method")}
           value={selectedGateway?.label ?? "—"}
@@ -542,21 +558,16 @@ function QuoteView({
         </div>
       </div>
 
-      {/* Promo code input */}
+      {/* Promo code input. The field drives the panel's own steps (which
+          subscription it lands on, agreeing to create one), so a code that
+          grants a plan or days works here and not only on /promo. */}
       <PromoInput
         onPromoApplied={(code) => {
           if (code) {
             void queryClient.invalidateQueries({ queryKey: ["quote"] });
           }
         }}
-        validatePromo={async (code) => {
-          const result = await activatePromocode(code);
-          // Only an actual activation counts as "applied"; rejections / pending
-          // steps must surface as an error instead of a false green check.
-          if (result.step !== "ACTIVATED") {
-            throw new Error(result.errorCode ?? "PROMO_NOT_APPLIED");
-          }
-        }}
+        activate={activatePromocode}
       />
 
       {/* Picking «для автоматического списания» is the customer's consent to

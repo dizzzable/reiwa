@@ -12,6 +12,7 @@ import {
   attachToTicket,
   supportAttachmentUrl,
 } from '@/lib/api-client'
+import { AttachGuestConversation } from './attach-guest-conversation'
 import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
 import { collectViewableAttachments, indexOfAttachment } from '@/features/media-viewer/support-attachments'
 import type { SupportTicket, SupportAttachmentMeta } from '@/lib/api-client'
@@ -168,6 +169,10 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
         </div>
       </div>
 
+      {/* The conversation this browser started before signing in is not in the
+          ticket list until it is claimed. */}
+      <AttachGuestConversation />
+
       {tickets.length === 0 ? (
         <div className="flex flex-col items-center gap-4 px-5 py-16 text-center">
           <div className="theme-skeleton flex h-16 w-16 items-center justify-center rounded-2xl">
@@ -212,7 +217,16 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
   )
 }
 
-function TicketChat({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
+function TicketChat({
+  ticketId,
+  onBack,
+  onCreateNew,
+}: {
+  ticketId: string
+  onBack: () => void
+  /** A closed conversation has nowhere to go but a new one. */
+  onCreateNew: () => void
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [text, setText] = useState('')
@@ -467,6 +481,27 @@ function TicketChat({ ticketId, onBack }: { ticketId: string; onBack: () => void
           </div>
         </div>
       )}
+
+      {/* A CLOSED conversation used to be a dead end: the reply box is hidden
+          for it, and nothing else was offered — the customer could read the
+          thread and had no way to act on it. The panel keeps CLOSED closed on a
+          message (`support-tickets.service.ts`: «CLOSED never moves on a
+          message»), so a reply from here would be filed into an archive, and
+          reopening is an operator action. The honest offer is the one the guest
+          chat already makes: start a new conversation. */}
+      {ticket.status === 'closed' && (
+        <div className="border-t border-[color:var(--color-border-soft)] px-5 py-4 text-center" data-testid="support-closed-hint">
+          <p className="text-xs text-[color:var(--brand-muted-foreground)]">{t('support.closedHint')}</p>
+          <button
+            type="button"
+            onClick={onCreateNew}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-(--brand-primary) px-4 py-2 text-xs font-semibold text-(--brand-primary-fg) active:scale-95 transition-transform"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t('support.closedNewTicket')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -573,6 +608,7 @@ export default function SupportPage() {
       <TicketChat
         ticketId={selectedTicketId}
         onBack={() => { setSelectedTicketId(null); setView('list') }}
+        onCreateNew={() => { setSelectedTicketId(null); setView('create') }}
       />
     )
   }

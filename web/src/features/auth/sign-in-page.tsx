@@ -16,6 +16,7 @@ import { EntryVisualPane } from './entry-visual'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { keepQuery } from '@/lib/keep-query'
 import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
 import { cn } from '@/lib/utils'
 import { nextDestinationQuery, readNextDestination, sanitizeNextDestination } from '@/lib/next-destination'
 import { useBranding } from '@/lib/branding-provider'
@@ -277,11 +278,11 @@ export default function SignInPage() {
         >
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
-              {entry.title ?? t('auth.signInTitle')}
+              {entryTitle(entry, t('auth.signInTitle'))}
             </h1>
             {entry.showSubtitle && (
               <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
-                {entry.subtitle ?? t('auth.signInDescription')}
+                {entrySubtitle(entry, t('auth.signInDescription'))}
               </p>
             )}
           </div>
@@ -446,7 +447,10 @@ export default function SignInPage() {
               altogether («Экран входа» → «Провайдеры» / «Поддержка»). */}
           {entry.showProviders && <ExternalAuthButtons className="mt-5" />}
 
-          {entry.showSupport && <GuestSupportLink className="mt-4 self-center" />}
+          {/* The capsule owns the operator's `entry.showSupport` switch itself
+              (`guest-support-link.tsx`) — no second condition here, or the two
+              screens disagree with the other three again. */}
+          <GuestSupportLink className="mt-4 self-center" />
         </motion.div>
         </div>
 

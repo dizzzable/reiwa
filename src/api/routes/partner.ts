@@ -179,6 +179,33 @@ export function createPartnerRouter(deps: {
     }
   });
 
+  // POST /api/v1/partner/withdrawals/:withdrawalId/cancel
+  //
+  // The customer calls back a payout they have not been paid for. The panel
+  // credits the amount back (it was taken at request time) and moves the
+  // request to CANCELED; only a PENDING one can move, so an approved request
+  // answers 4xx and the cabinet shows the panel's reason.
+  router.post(
+    "/partner/withdrawals/:withdrawalId/cancel",
+    requireSession,
+    async (req: AuthRequest, res) => {
+      try {
+        const withdrawalId = String(req.params["withdrawalId"] ?? "");
+        if (withdrawalId.length === 0) {
+          res.status(400).json({ message: "withdrawalId is required" });
+          return;
+        }
+        const result = await adminClient?.partner.cancelWithdrawal(
+          resolveUserIdentity(req),
+          withdrawalId,
+        );
+        res.json(result ?? {});
+      } catch (e: unknown) {
+        sendSafeError(req, res, e, 400, "Withdrawal cancellation failed", "partner/withdrawals/cancel");
+      }
+    },
+  );
+
   // GET /api/v1/subscription/trial/eligibility
   router.get("/subscription/trial/eligibility", requireSession, async (req: AuthRequest, res) => {
     try {

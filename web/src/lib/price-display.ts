@@ -59,6 +59,63 @@ export function showsMonthlyRate(days: number): boolean {
   return Number.isFinite(days) && days >= 30;
 }
 
+/**
+ * What one price is shown as, once «Цены в кабинете» has had its say.
+ *
+ * `headline` is the number to print big; `periodTotal` is the amount actually
+ * billed for the period, kept beside it so the rate can be checked — `null`
+ * both when the price IS the total and when the operator removed the total.
+ * Formatting (currency symbol, «в месяц», «за N мес») stays with the screen,
+ * because the tariff card, a duration pill and a review row are laid out
+ * differently and must not be forced through one string.
+ */
+export interface PriceRateParts {
+  /** The number to print as the price. */
+  readonly headline: number;
+  /** `headline` is a monthly rate, and «в месяц» follows it. */
+  readonly perMonth: boolean;
+  /** The period's own total, when it must still be shown; else `null`. */
+  readonly periodTotal: number | null;
+}
+
+export function priceRateParts(
+  amount: number,
+  days: number,
+  display: PriceDisplaySettings,
+): PriceRateParts {
+  const total = Number.isFinite(amount) ? amount : 0;
+  const perMonth = display.emr && showsMonthlyRate(days);
+  if (!perMonth) {
+    return { headline: total, perMonth: false, periodTotal: null };
+  }
+  return {
+    headline: effectiveMonthlyRate(total, days),
+    perMonth: true,
+    periodTotal: display.showPeriodTotal ? total : null,
+  };
+}
+
+/**
+ * The price of a plan's own duration, in the currency the buyer is shown.
+ *
+ * The order is the one every other price in the cabinet uses: the preferred
+ * currency, then USD, then RUB, then whatever the row holds — no conversion
+ * anywhere, only selection.
+ */
+export function pickDurationPrice<T extends { readonly currency: string }>(
+  prices: readonly T[],
+  preferredCurrency: string,
+): T | null {
+  if (prices.length === 0) return null;
+  return (
+    prices.find((price) => price.currency === preferredCurrency) ??
+    prices.find((price) => price.currency === "USD") ??
+    prices.find((price) => price.currency === "RUB") ??
+    prices[0] ??
+    null
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -92,4 +92,20 @@ export class PartnerNamespace {
       data,
     );
   }
+
+  /**
+   * Calls back a withdrawal the customer has not been paid for yet.
+   *
+   * The panel deducted the amount from the balance when the request was made,
+   * so cancelling credits it back in the same transaction that moves the status
+   * to CANCELED. Only a PENDING request can be cancelled — an approved one is
+   * already paid — and the upstream checks that the request belongs to this
+   * partner, so a leaked id cancels nothing.
+   */
+  cancelWithdrawal(identity: UserIdentity, withdrawalId: string): Promise<unknown> {
+    return this.transport.request(
+      'POST',
+      `/api/internal/user/${encodeURIComponent(reference(identity))}/partner/withdrawals/${encodeURIComponent(withdrawalId)}/cancel`,
+    );
+  }
 }

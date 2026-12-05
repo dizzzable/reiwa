@@ -175,6 +175,10 @@ beforeEach(() => {
   api.getEnabledGateways.mockResolvedValue([GATEWAY_WIRE]);
   api.getPaymentMethods.mockResolvedValue({ methods: [], total: 0 });
   api.getPartnerInfo.mockResolvedValue(null);
+  // The term picker prices its terms from the catalogue, so this page now asks
+  // for it too. An empty one is the honest answer here: no price is claimed for
+  // a term the catalogue does not list, and the buttons stay day counts.
+  api.getPlans.mockResolvedValue([]);
   // Held open: the spec is about what the checkout is asked for, not what follows.
   api.createRenewalCheckout.mockReturnValue(new Promise(() => undefined));
 });

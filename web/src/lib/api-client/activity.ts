@@ -8,14 +8,21 @@ interface ActivityRequestOptions {
   readonly signal?: AbortSignal;
 }
 
+/** `PENDING` is the one state with something left to do — a payment to finish. */
+export type TransactionStatusFilter = "PENDING" | "COMPLETED" | "CANCELED" | "REFUNDED" | "FAILED";
+
 export const getTransactions = (
   page = 1,
   limit = 20,
-  options: ActivityRequestOptions = {},
+  options: ActivityRequestOptions & { readonly status?: TransactionStatusFilter } = {},
 ) =>
   apiClient
     .get<TransactionsResponse>("/activity/transactions", {
-      params: { page, limit },
+      params: {
+        page,
+        limit,
+        ...(options.status === undefined ? {} : { status: options.status }),
+      },
       signal: options.signal,
     })
     .then((r) => r.data);

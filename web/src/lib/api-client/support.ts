@@ -220,3 +220,17 @@ export const closeGuestConversation = (resume?: string) =>
   apiClient
     .post<{ ok: true }>("/support/guest/close", resume ? { resume } : {})
     .then((r) => r.data);
+
+/**
+ * Claim the anonymous conversation this browser holds for the signed-in
+ * account (`POST /support/guest/attach`).
+ *
+ * The BFF has had the route since the guest chat shipped — it needs BOTH a
+ * session and the httpOnly guest cookie, and ownership is never transferred
+ * implicitly — but the cabinet had no call to it, so a visitor who wrote to
+ * support before signing in kept their conversation in a cookie the ticket list
+ * never read. `404` means there is no guest conversation to claim (or it is
+ * already owned by an account); the caller treats that as "nothing to offer".
+ */
+export const attachGuestConversation = () =>
+  apiClient.post<{ ok: true }>("/support/guest/attach").then((r) => r.data);

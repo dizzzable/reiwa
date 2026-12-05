@@ -5,9 +5,10 @@
  * and its amount leaves the balance at once; the operator pays it by hand and
  * marks it COMPLETED, or rejects it — REJECTED, and the amount goes back on the
  * balance (`PartnersService.rejectWithdrawal`), usually with a comment saying
- * why. CANCELED is in the panel's vocabulary but nothing sets it, so nothing is
- * claimed about its money. A status this build does not know is shown as it
- * came rather than guessed at.
+ * why. CANCELED is the customer's own doing: a PENDING request can be called
+ * back here, and the panel returns the amount to the balance in the same
+ * transaction that sets the status. A status this build does not know is shown
+ * as it came rather than guessed at.
  */
 
 import { useTranslation } from "react-i18next";
@@ -42,9 +43,18 @@ export function isKnownWithdrawalMethod(method: string): method is PartnerWithdr
 export function PartnerWithdrawalsList({
   withdrawals,
   currency,
+  onCancel,
+  cancellingId,
 }: {
   withdrawals: readonly PartnerWithdrawal[];
   currency: string | null;
+  /**
+   * Calls a PENDING request back. Omitted by surfaces that only display the
+   * list; the balance sheet passes it, because that is where the money is.
+   */
+  onCancel?: (withdrawalId: string) => void;
+  /** The row whose cancel is in flight, so only that button waits. */
+  cancellingId?: string | null;
 }) {
   const { t } = useTranslation();
 
@@ -101,6 +111,24 @@ export function PartnerWithdrawalsList({
                 <p className="mt-1 text-[11px] text-[var(--brand-muted-foreground)]">
                   {t("partnerWithdraw.history.refunded")}
                 </p>
+              )}
+              {row.status === "CANCELED" && (
+                <p className="mt-1 text-[11px] text-[var(--brand-muted-foreground)]">
+                  {t("partnerWithdraw.history.cancelledRefunded")}
+                </p>
+              )}
+              {row.status === "PENDING" && onCancel !== undefined && (
+                <button
+                  type="button"
+                  data-testid="partner-withdrawal-cancel"
+                  className="mt-2 rounded-md border border-[var(--color-border-soft)] px-2 py-1 text-[11px] text-[var(--brand-foreground)] disabled:opacity-60"
+                  disabled={cancellingId === row.id}
+                  onClick={() => onCancel(row.id)}
+                >
+                  {cancellingId === row.id
+                    ? t("partnerWithdraw.history.cancelling")
+                    : t("partnerWithdraw.history.cancel")}
+                </button>
               )}
               {row.adminComment && (
                 <p className="mt-1 break-words text-[11px] text-[var(--brand-foreground)]">

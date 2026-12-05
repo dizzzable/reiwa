@@ -64,6 +64,11 @@ import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { subscriptionTitle } from "@/lib/subscription-title";
 import { notifyPlanUnavailable } from "@/features/purchase/plan-unavailable";
 import { isLifetimeRenewalRefusal, isLifetimeSubscription } from "./lifetime-renewal";
+import { useBranding } from "@/lib/branding-provider";
+import { PriceRate } from "@/components/ui/price-rate";
+import { DEFAULT_PRICE_DISPLAY, showsMonthlyRate } from "@/lib/price-display";
+import { findDurationPriceHint, planDurationPoints } from "@/features/plans/duration-price-hint";
+import { DurationTermButton } from "./duration-term-button";
 
 const GATEWAY_ICONS: Record<string, string> = {
   YOOKASSA: "💳",
@@ -446,6 +451,9 @@ function SelectSubscriptions() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const leave = useSafeBack("/dashboard");
+  const { defaultCurrency } = useBranding();
+  // «Цены в кабинете»: with EMR on, a term's button leads with its monthly rate.
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const {
     selectedSubscriptionIds,
     selectedDurations,
@@ -455,6 +463,15 @@ function SelectSubscriptions() {
     setSelectedDuration,
     setStep,
   } = useRenewalStore();
+  // The catalogue, for what a term costs and what it earns. The renewal list
+  // itself carries only the day count (`availableDurations: {id, days}`), so the
+  // term picker had nothing to show beside the number of days while the purchase
+  // step has always priced its terms.
+  const { data: catalog } = useQuery({
+    queryKey: ["plans"],
+    queryFn: getPlans,
+    staleTime: 300_000,
+  });
 
   const durationsPayload = Object.entries(selectedDurations).map(([subscriptionId, days]) => ({
     subscriptionId,
@@ -622,19 +639,24 @@ function SelectSubscriptions() {
                   <div className="flex flex-wrap gap-2">
                     {option.availableDurations.map((d) => {
                       const active = currentDays === d.days;
+                      // What this term costs today, and the points it earns.
+                      // `null` when the catalogue cannot price it — then the
+                      // button keeps saying only the day count, as before.
+                      const hint = findDurationPriceHint(
+                        catalog,
+                        option.planId,
+                        d.days,
+                        option.currency ?? defaultCurrency,
+                      );
                       return (
-                        <button
+                        <DurationTermButton
                           key={d.id}
-                          type="button"
-                          onClick={() => setSelectedDuration(sub.id, d.days)}
-                          className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all active:scale-95 ${
-                            active
-                              ? "bg-(--brand-primary) text-(--brand-primary-fg)"
-                              : "theme-surface-high text-[color:var(--brand-foreground)] hover:brightness-105"
-                          }`}
-                        >
-                          {t("purchase.duration.days", { count: d.days })}
-                        </button>
+                          days={d.days}
+                          active={active}
+                          hint={hint}
+                          priceDisplay={priceDisplay}
+                          onSelect={() => setSelectedDuration(sub.id, d.days)}
+                        />
                       );
                     })}
                   </div>
@@ -674,6 +696,9 @@ function SelectSubscriptions() {
  */
 function SelectPlan() {
   const { t } = useTranslation();
+  const { defaultCurrency } = useBranding();
+  // «Цены в кабинете»: a term's button leads with its monthly rate when EMR is on.
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const {
     selectedSubscriptionIds,
     selectedPlans,
@@ -794,20 +819,19 @@ function SelectPlan() {
                 <div className="flex flex-wrap gap-2">
                   {chosenPlan.durations.map((d) => {
                     const active = (selectedDurations[subId] ?? chosenPlan.durations[0]?.days) === d.days;
+                    // The chosen tariff's own price per term, from the catalogue
+                    // this step already holds — the same numbers the purchase
+                    // step shows beside its terms.
+                    const hint = findDurationPriceHint(plans, chosenPlan.id, d.days, defaultCurrency);
                     return (
-                      <button
+                      <DurationTermButton
                         key={d.id}
-                        type="button"
-                        onClick={() => setSelectedDuration(subId, d.days)}
-                        className={cn(
-                          "rounded-full px-3 py-1.5 text-xs font-medium transition-all active:scale-95",
-                          active
-                            ? "bg-(--brand-primary) text-(--brand-primary-fg)"
-                            : "theme-surface-high text-[color:var(--brand-foreground)] hover:brightness-105",
-                        )}
-                      >
-                        {t("purchase.duration.days", { count: d.days })}
-                      </button>
+                        days={d.days}
+                        active={active}
+                        hint={hint}
+                        priceDisplay={priceDisplay}
+                        onSelect={() => setSelectedDuration(subId, d.days)}
+                      />
                     );
                   })}
                 </div>
@@ -1077,6 +1101,8 @@ function RenewalReview() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // «Цены в кабинете»: with EMR on, each renewal line leads with its monthly rate.
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const {
     step,
     selectedSubscriptionIds,
@@ -1145,6 +1171,16 @@ function RenewalReview() {
     staleTime: 60_000,
   });
   const subById = new Map((subsData?.subscriptions ?? []).map((s) => [s.id, s]));
+
+  // The catalogue, for the points this renewal earns: the panel credits them
+  // for any paid renewal, but neither the renewal options nor the quote carry
+  // them, so the number comes from the same place the term picker reads its
+  // prices — the plan's own duration rows.
+  const { data: catalog } = useQuery({
+    queryKey: ["plans"],
+    queryFn: getPlans,
+    staleTime: 300_000,
+  });
 
   const currency = selectedGateway?.currency ?? null;
 
@@ -1262,6 +1298,12 @@ function RenewalReview() {
   }
 
   const confirmedCurrency = data!.currency!;
+  // Points this renewal earns, summed over its lines — the exact number the
+  // panel will credit, not a summary: each line is read at its own term.
+  const expectedPoints = items.reduce(
+    (sum, item) => sum + planDurationPoints(catalog, item.planId, item.durationDays),
+    0,
+  );
 
   return (
     <div className="px-5 space-y-4">
@@ -1285,12 +1327,33 @@ function RenewalReview() {
                 <p className="truncate font-mono font-medium text-[color:var(--brand-foreground)]">{title}</p>
                 {subtitle && <p className="truncate text-xs text-[color:var(--brand-muted-foreground)]">{subtitle}</p>}
               </div>
-              <span className="shrink-0 font-medium">
-                {formatPrice(item.amount, item.currency)}
+              <span className="shrink-0 text-right font-medium">
+                {/* «Цены в кабинете»: with EMR on, this line shows the monthly
+                    rate of ITS OWN term — the total below stays the sum actually
+                    billed, because a rate summed over terms would describe
+                    nothing. */}
+                {item.amount !== null && item.currency !== null && item.durationDays !== null &&
+                priceDisplay.emr && showsMonthlyRate(item.durationDays) ? (
+                  <PriceRate
+                    amount={Number(item.amount)}
+                    days={item.durationDays}
+                    currency={item.currency}
+                    display={priceDisplay}
+                    className="justify-end"
+                  />
+                ) : (
+                  formatPrice(item.amount, item.currency)
+                )}
               </span>
             </div>
           );
         })}
+        {expectedPoints > 0 && (
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <span className="text-[color:var(--brand-muted-foreground)]">{t("renewal.cashback")}</span>
+            <span className="font-medium">{t("purchase.duration.cashback", { count: expectedPoints })}</span>
+          </div>
+        )}
         <div className="flex items-center justify-between px-4 py-3.5">
           <span className="font-semibold">{t("renewal.total")}</span>
           <span className="text-lg font-bold text-(--brand-ink-text)">
@@ -1305,14 +1368,7 @@ function RenewalReview() {
             void queryClient.invalidateQueries({ queryKey: ["renewal-review"] });
           }
         }}
-        validatePromo={async (code) => {
-          const result = await activatePromocode(code);
-          // Only an actual activation counts as "applied"; rejections / pending
-          // steps must surface as an error instead of a false green check.
-          if (result.step !== "ACTIVATED") {
-            throw new Error(result.errorCode ?? "PROMO_NOT_APPLIED");
-          }
-        }}
+        activate={activatePromocode}
       />
 
       {showAutopayNotice && (

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  decideOnboardingTourStart,
+  ONBOARDING_TOUR_TARGET_TIMEOUT_MS,
   onboardingTourMayStillStart,
+  onboardingTourTargetIsReady,
   shouldAutoStartOnboardingTour,
 } from "../../web/src/features/onboarding/onboarding-tour-policy.js";
 
@@ -111,5 +114,95 @@ describe("what everything else has to wait for", () => {
     expect(
       onboardingTourMayStillStart({ ...overlayWait, hasPendingProvisioning: true }),
     ).toBe(false);
+  });
+});
+
+/**
+ * WHEN THE PAGE IS READY — the replacement for the blind 600 ms sleep.
+ *
+ * The dashboard can say "tour due" before it has drawn the card the first step
+ * points at (an async subscription read, a font swap, a slow phone). The old
+ * code slept a fixed 600 ms and started anyway: the overlay dimmed the page and
+ * ringed nothing, under a tooltip about an empty spot. So the start is now a
+ * decision asked one beat at a time, and every answer is spelled out here.
+ */
+describe("the readiness decision that replaced the 600 ms sleep", () => {
+  const due = {
+    pathname: "/dashboard",
+    shouldAutoStart: true,
+    hasActiveSubscription: true,
+    hasPendingProvisioning: false,
+    hintOnScreen: false,
+  } as const;
+  const drawn = { width: 320, height: 180 };
+
+  it("starts the moment the first step's element has an area", () => {
+    expect(decideOnboardingTourStart({ ...due, targetBox: drawn, waitedMs: 0 })).toBe("start");
+  });
+
+  it("waits while the element is missing, and never starts on it", () => {
+    expect(decideOnboardingTourStart({ ...due, targetBox: null, waitedMs: 0 })).toBe("wait");
+    expect(decideOnboardingTourStart({ ...due, targetBox: null, waitedMs: 900 })).toBe("wait");
+  });
+
+  it("does not treat an element with a zero box as a target", () => {
+    // In the DOM and invisible — a card mid-animation, a collapsed section, a
+    // sheet that has not been laid out. The spotlight itself refuses to ring a
+    // zero box (`spotlight-overlay.tsx`), so the start must refuse it too.
+    expect(onboardingTourTargetIsReady({ width: 0, height: 180 })).toBe(false);
+    expect(onboardingTourTargetIsReady({ width: 320, height: 0 })).toBe(false);
+    expect(onboardingTourTargetIsReady({ width: 0, height: 0 })).toBe(false);
+    expect(onboardingTourTargetIsReady(null)).toBe(false);
+    expect(onboardingTourTargetIsReady(undefined)).toBe(false);
+    expect(onboardingTourTargetIsReady(drawn)).toBe(true);
+    expect(
+      decideOnboardingTourStart({ ...due, targetBox: { width: 0, height: 0 }, waitedMs: 0 }),
+    ).toBe("wait");
+  });
+
+  it("gives up when the wait runs out instead of opening on an empty page", () => {
+    // The bound, on and past the limit. `give-up` is not `start` — the
+    // controller must leave the tour owed and let «Обучение заново» run it.
+    expect(
+      decideOnboardingTourStart({
+        ...due,
+        targetBox: null,
+        waitedMs: ONBOARDING_TOUR_TARGET_TIMEOUT_MS - 1,
+      }),
+    ).toBe("wait");
+    expect(
+      decideOnboardingTourStart({
+        ...due,
+        targetBox: null,
+        waitedMs: ONBOARDING_TOUR_TARGET_TIMEOUT_MS,
+      }),
+    ).toBe("give-up");
+  });
+
+  it("still starts on the last beat of the budget when the element arrives", () => {
+    // The other side of the bound: giving up must not be a reason to skip a
+    // page that did become ready inside it.
+    expect(
+      decideOnboardingTourStart({
+        ...due,
+        targetBox: drawn,
+        waitedMs: ONBOARDING_TOUR_TARGET_TIMEOUT_MS + 5_000,
+      }),
+    ).toBe("start");
+  });
+
+  it("is not due at all while any of the start conditions says no", () => {
+    // The four conditions the tour already had keep their meaning: this
+    // decision only answers "is the page ready", it does not relax them.
+    const ready = { targetBox: drawn, waitedMs: 0 };
+    expect(decideOnboardingTourStart({ ...due, ...ready, pathname: "/settings" })).toBe("not-due");
+    expect(decideOnboardingTourStart({ ...due, ...ready, shouldAutoStart: false })).toBe("not-due");
+    expect(
+      decideOnboardingTourStart({ ...due, ...ready, hasActiveSubscription: false }),
+    ).toBe("not-due");
+    expect(
+      decideOnboardingTourStart({ ...due, ...ready, hasPendingProvisioning: true }),
+    ).toBe("not-due");
+    expect(decideOnboardingTourStart({ ...due, ...ready, hintOnScreen: true })).toBe("not-due");
   });
 });

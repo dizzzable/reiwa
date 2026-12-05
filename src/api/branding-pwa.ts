@@ -17,7 +17,7 @@ import path from "node:path";
 import type { Response as ExpressResponse } from "express";
 import type { Logger } from "pino";
 
-import { documentNamesOf } from "./document-title.js";
+import { documentNamesOf, documentPreviewOf } from "./document-title.js";
 
 // ── Default (Reiwa) PWA icons, served as static files from web/dist ──────────
 const DEFAULT_ICONS = [
@@ -241,36 +241,93 @@ export function applyBrandingHead(
 const TITLE_ELEMENT = /<title\b[^>]*>[\s\S]*?<\/title\s*>/i;
 const OG_TITLE_TAG = /<meta\b[^>]*\bproperty=(["'])og:title\1[^>]*>/i;
 const OG_SITE_NAME_TAG = /<meta\b[^>]*\bproperty=(["'])og:site_name\1[^>]*>/i;
+const OG_DESCRIPTION_TAG = /<meta\b[^>]*\bproperty=(["'])og:description\1[^>]*>/i;
+const OG_IMAGE_TAG = /<meta\b[^>]*\bproperty=(["'])og:image\1[^>]*>/i;
 const TWITTER_CARD_TAG = /<meta\b[^>]*\bname=(["'])twitter:card\1[^>]*>/i;
 const TWITTER_TITLE_TAG = /<meta\b[^>]*\bname=(["'])twitter:title\1[^>]*>/i;
+const TWITTER_DESCRIPTION_TAG = /<meta\b[^>]*\bname=(["'])twitter:description\1[^>]*>/i;
+const TWITTER_IMAGE_TAG = /<meta\b[^>]*\bname=(["'])twitter:image\1[^>]*>/i;
+
+/** `origin` + a same-origin path, or the absolute url unchanged. */
+function absolutePreviewImage(image: string, origin: string | null | undefined): string | null {
+  if (/^https?:\/\//i.test(image)) return image;
+  const base = (origin ?? "").trim().replace(/\/+$/, "");
+  // No known address: an unfurler needs an absolute url, and a guess would be
+  // worse than no picture at all.
+  if (base.length === 0 || !/^https?:\/\//i.test(base)) return null;
+  return `${base}${image.startsWith("/") ? "" : "/"}${image}`;
+}
 
 /**
- * Write the operator's name into the document's title and link-preview tags:
- * `<title>`, `og:title`, `og:site_name`, and `twitter:title` with the
- * `twitter:card` it needs (a plain `summary`). Which name goes where, and why
- * the server has to do it at all, is in `document-title.ts`.
+ * Write the operator's name — and, when they set them, their slogan and icon —
+ * into the document's title and link-preview tags: `<title>`, `og:title`,
+ * `og:site_name`, `og:description`, `og:image`, and the `twitter:*` mirror with
+ * the `twitter:card` it needs. Which value goes where, and why the server has to
+ * do it at all, is in `document-title.ts`.
  *
  * `publicConfig` is the whole public-config body — the tab title reads
- * `platformBranding` as well as `branding`. With no name of the operator's own
- * the input comes back untouched: the build's `<title>Reiwa</title>` and no
- * preview tags, exactly as before. Values are HTML-escaped, and every write
- * goes through `replaceOrAppendInHead`, whose replacer function keeps a `$` in
- * a name from expanding. No description and no image are written.
+ * `platformBranding` as well as `branding`. `origin` is the cabinet's own public
+ * address (`REIWA_DOMAIN`); it turns the operator's stored `/uploads/branding/…`
+ * icon into the absolute url `og:image` requires, and without it a relative icon
+ * is simply not written.
+ *
+ * With nothing of the operator's own the input comes back untouched: the
+ * build's `<title>Reiwa</title>` and no preview tags, exactly as before.
+ * Values are HTML-escaped, and every write goes through
+ * `replaceOrAppendInHead`, whose replacer function keeps a `$` in a name from
+ * expanding.
  */
-export function applyDocumentTitle(html: string, publicConfig: unknown): string {
+export function applyDocumentTitle(
+  html: string,
+  publicConfig: unknown,
+  origin?: string | null,
+): string {
   const names = documentNamesOf(publicConfig);
-  if (names === null) return html;
-  const title = escapeHtmlAttribute(names.title);
-  const siteName = escapeHtmlAttribute(names.siteName);
-  let out = replaceOrAppendInHead(html, TITLE_ELEMENT, `<title>${title}</title>`);
-  out = replaceOrAppendInHead(out, OG_TITLE_TAG, `<meta property="og:title" content="${title}" />`);
-  out = replaceOrAppendInHead(out, OG_SITE_NAME_TAG, `<meta property="og:site_name" content="${siteName}" />`);
-  // A card the template already declares is its own business; none is added
-  // over it.
-  if (!TWITTER_CARD_TAG.test(out)) {
-    out = replaceOrAppendInHead(out, TWITTER_CARD_TAG, `<meta name="twitter:card" content="summary" />`);
+  const preview = documentPreviewOf(publicConfig);
+  const image = preview.image === null ? null : absolutePreviewImage(preview.image, origin);
+  if (names === null && preview.description === null && image === null) return html;
+  let out = html;
+  if (names !== null) {
+    const title = escapeHtmlAttribute(names.title);
+    const siteName = escapeHtmlAttribute(names.siteName);
+    out = replaceOrAppendInHead(out, TITLE_ELEMENT, `<title>${title}</title>`);
+    out = replaceOrAppendInHead(out, OG_TITLE_TAG, `<meta property="og:title" content="${title}" />`);
+    out = replaceOrAppendInHead(out, OG_SITE_NAME_TAG, `<meta property="og:site_name" content="${siteName}" />`);
+    out = replaceOrAppendInHead(out, TWITTER_TITLE_TAG, `<meta name="twitter:title" content="${title}" />`);
   }
-  out = replaceOrAppendInHead(out, TWITTER_TITLE_TAG, `<meta name="twitter:title" content="${title}" />`);
+  if (preview.description !== null) {
+    const description = escapeHtmlAttribute(preview.description);
+    out = replaceOrAppendInHead(
+      out,
+      OG_DESCRIPTION_TAG,
+      `<meta property="og:description" content="${description}" />`,
+    );
+    out = replaceOrAppendInHead(
+      out,
+      TWITTER_DESCRIPTION_TAG,
+      `<meta name="twitter:description" content="${description}" />`,
+    );
+  }
+  if (image !== null) {
+    const src = escapeHtmlAttribute(image);
+    out = replaceOrAppendInHead(out, OG_IMAGE_TAG, `<meta property="og:image" content="${src}" />`);
+    out = replaceOrAppendInHead(
+      out,
+      TWITTER_IMAGE_TAG,
+      `<meta name="twitter:image" content="${src}" />`,
+    );
+  }
+  // A card the template already declares is its own business; none is added
+  // over it. A picture is worth the large card, so it is the one that asks for
+  // one.
+  if (!TWITTER_CARD_TAG.test(out)) {
+    const card = image === null ? "summary" : "summary_large_image";
+    out = replaceOrAppendInHead(
+      out,
+      TWITTER_CARD_TAG,
+      `<meta name="twitter:card" content="${card}" />`,
+    );
+  }
   return out;
 }
 

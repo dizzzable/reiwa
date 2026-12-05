@@ -28,6 +28,12 @@ import {
   readUpstreamCode,
 } from "../lib/upstream-error.js";
 import type { AuthRequest } from "../middleware/session.js";
+import {
+  LOGIN_MAX_LENGTH,
+  LOGIN_MIN_LENGTH,
+  LOGIN_PATTERN,
+  loginProblem,
+} from "../lib/credential-policy.js";
 
 /** Ceiling on the advertising attribution call made during registration. */
 const AD_ATTRIBUTION_TIMEOUT_MS = 2_000;
@@ -102,14 +108,19 @@ const utmSchema = z
   })
   .optional();
 
-/** A login: the identifier the panel's register has always taken. */
+/**
+ * A login: the identifier the panel's register has always taken — 3–64
+ * characters of `A-Za-z0-9._-` (`login-policy.util.ts` in the panel). The
+ * numbers live in `../lib/credential-policy.ts` so the four places that accept
+ * a login cannot drift apart again.
+ */
 const registerLoginSchema = z
   .string()
-  .min(3, "Username must be at least 3 characters")
-  .max(32, "Username must be at most 32 characters")
+  .min(LOGIN_MIN_LENGTH, `Username must be at least ${LOGIN_MIN_LENGTH} characters`)
+  .max(LOGIN_MAX_LENGTH, `Username must be at most ${LOGIN_MAX_LENGTH} characters`)
   .regex(
-    /^[a-zA-Z0-9_-]+$/,
-    "Username may only contain alphanumeric characters, hyphens, or underscores",
+    LOGIN_PATTERN,
+    "Username may only contain alphanumeric characters, dots, hyphens, or underscores",
   );
 
 /**
@@ -162,11 +173,11 @@ const registerSchema = z
 const claimSchema = z.object({
   username: z
     .string()
-    .min(3, "Username must be at least 3 characters")
-    .max(32, "Username must be at most 32 characters")
+    .min(LOGIN_MIN_LENGTH, `Username must be at least ${LOGIN_MIN_LENGTH} characters`)
+    .max(LOGIN_MAX_LENGTH, `Username must be at most ${LOGIN_MAX_LENGTH} characters`)
     .regex(
-      /^[a-zA-Z0-9_-]+$/,
-      "Username may only contain alphanumeric characters, hyphens, or underscores",
+      LOGIN_PATTERN,
+      "Username may only contain alphanumeric characters, dots, hyphens, or underscores",
     ),
   passwordHash: z
     .string()
@@ -505,8 +516,9 @@ export function createAuthRouter(deps: {
     try {
       const username =
         typeof req.body?.username === "string" ? req.body.username : "";
-      // Mirror the SPA's format rules; bail cheaply on obviously bad input.
-      if (username.length < 3 || username.length > 32 || !/^[a-zA-Z0-9_-]+$/.test(username)) {
+      // Mirror the SPA's format rules — the panel's own login shape, through
+      // the one module that defines it; bail cheaply on obviously bad input.
+      if (loginProblem(username) !== null) {
         res.json({ available: false });
         return;
       }
@@ -1822,9 +1834,12 @@ export function createAuthRouter(deps: {
   const extFinishSchema = z.object({
     username: z
       .string()
-      .min(3, "Username must be at least 3 characters")
-      .max(32, "Username must be at most 32 characters")
-      .regex(/^[a-zA-Z0-9_-]+$/, "Username may only contain alphanumeric characters, hyphens, or underscores"),
+      .min(LOGIN_MIN_LENGTH, `Username must be at least ${LOGIN_MIN_LENGTH} characters`)
+      .max(LOGIN_MAX_LENGTH, `Username must be at most ${LOGIN_MAX_LENGTH} characters`)
+      .regex(
+        LOGIN_PATTERN,
+        "Username may only contain alphanumeric characters, dots, hyphens, or underscores",
+      ),
     passwordHash: z
       .string()
       .length(64, "Password hash must be a 64-character SHA-256 hex string")

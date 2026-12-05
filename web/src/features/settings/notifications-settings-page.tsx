@@ -19,9 +19,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Smartphone } from "lucide-react";
+import { Bell, Smartphone, Trash2 } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
 import { toast } from "sonner";
+import { formatDateTime } from "@/lib/utils";
 
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -36,6 +37,8 @@ import {
 } from "@/lib/push";
 import {
   getPushPublicKey,
+  getPushSubscriptions,
+  removePushSubscription,
   getNotificationPreferences,
   updateNotificationPreferences,
   type NotificationPreferences,
@@ -54,6 +57,8 @@ export default function NotificationsSettingsPage() {
 
       <div className="mx-5 space-y-6">
         <BrowserPushSection />
+
+        <PushDevicesSection />
 
         <NotificationSwitches />
 
@@ -215,6 +220,81 @@ function BrowserPushSection() {
 }
 
 /**
+ * «Устройства с push» — every browser the ACCOUNT has notifications bound to,
+ * not just the one this page runs in.
+ *
+ * Until this existed the screen had one switch, and it could only ever describe
+ * "this browser": a push still arriving on an old phone, or in a browser the
+ * customer no longer uses, was neither visible nor removable from the cabinet.
+ * The list is account-scoped by the BFF (the id comes from the session), and
+ * the panel sends only the endpoint's HOST — a push endpoint is a capability
+ * URL and has no business in a page.
+ */
+function PushDevicesSection() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["push-subscriptions"],
+    queryFn: getPushSubscriptions,
+    staleTime: 30_000,
+    // A panel older than the route answers 404 → the BFF answers an empty list;
+    // any other failure must not turn this screen into an error page.
+    retry: false,
+  });
+  const remove = useMutation({
+    mutationFn: removePushSubscription,
+    onSuccess: () => {
+      toast.success(t("notifications.pushDevicesRemoved"));
+      void queryClient.invalidateQueries({ queryKey: ["push-subscriptions"] });
+    },
+    onError: () => toast.error(t("notifications.pushDevicesRemoveFailed")),
+  });
+
+  const rows = data?.subscriptions ?? [];
+  if (isLoading) return null;
+
+  return (
+    <div className="space-y-3" data-testid="push-devices">
+      <p className="text-sm font-medium text-[var(--brand-foreground)]">
+        {t("notifications.pushDevicesTitle")}
+      </p>
+      <div className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-4 space-y-3">
+        <p className="text-xs text-(--brand-ink-text)/90">{t("notifications.pushDevicesHint")}</p>
+        {rows.length === 0 ? (
+          <p className="text-xs text-[var(--brand-muted-foreground)]">
+            {t("notifications.pushDevicesEmpty")}
+          </p>
+        ) : (
+          rows.map((row) => (
+            <div key={row.id} className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm text-[var(--brand-foreground)]">
+                  {row.userAgent?.trim() || t("notifications.pushDevicesUnknown")}
+                </p>
+                <p className="text-xs text-[var(--brand-muted-foreground)]">
+                  {row.endpointHost ? `${row.endpointHost} · ` : ""}
+                  {t("notifications.pushDevicesLastSeen", { date: formatDateTime(row.lastSeenAt) })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => remove.mutate(row.id)}
+                disabled={remove.isPending}
+                aria-label={t("notifications.pushDevicesRemove")}
+                title={t("notifications.pushDevicesRemove")}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--brand-muted-foreground)] transition-colors hover:text-red-400 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The switches, keyed by the notification type each one silences.
  *
  * The two "after 2 days" / "after 3 days" rows are gone: no emitter produces
@@ -234,7 +314,7 @@ function BrowserPushSection() {
 const NOTIFICATION_SWITCHES: ReadonlyArray<{
   type: string;
   labelKey: string;
-  group: "before" | "after" | "connect" | "addons";
+  group: "before" | "after" | "connect" | "addons" | "broadcasts";
   /** A line under the switch, for a type whose name alone does not say when it comes. */
   hintKey?: string;
 }> = [
@@ -258,6 +338,17 @@ const NOTIFICATION_SWITCHES: ReadonlyArray<{
   },
   { type: "addon_ends_in_3_days", labelKey: "notifications.addonEndsSoon", group: "addons" },
   { type: "addon_ended", labelKey: "notifications.addonEnded", group: "addons" },
+  // «Рассылки» — the operator's own news and promotions. A broadcast is the
+  // one message that reaches every customer on every surface (Telegram, push,
+  // the feed and — since this release — the inbox), so a person must be able
+  // to stop it here rather than only through the «Отписаться» link in a single
+  // letter. Offered only while the panel lists it (`available`).
+  {
+    type: "broadcast",
+    labelKey: "notifications.broadcasts",
+    group: "broadcasts",
+    hintKey: "notifications.broadcastsHint",
+  },
 ];
 
 /** One key, so the optimistic write and the read cannot drift apart. */
@@ -340,6 +431,7 @@ function NotificationSwitches() {
       {renderGroup(t("notifications.afterExpiry"), rows.filter((r) => r.group === "after"))}
       {renderGroup(t("connectHelp.settingsGroup"), rows.filter((r) => r.group === "connect"))}
       {renderGroup(t("notifications.addonsGroup"), rows.filter((r) => r.group === "addons"))}
+      {renderGroup(t("notifications.broadcastsGroup"), rows.filter((r) => r.group === "broadcasts"))}
     </>
   );
 }

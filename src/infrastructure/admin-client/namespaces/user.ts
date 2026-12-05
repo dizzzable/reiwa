@@ -122,6 +122,18 @@ export class UserNamespace {
     });
   }
 
+  /**
+   * The subscriber's own light/dark choice, stored on the `User` row so it
+   * follows the account to another device (the cabinet keeps a per-browser copy
+   * as well — `PATCH /me/theme-mode`).
+   */
+  updateThemeMode(identity: UserIdentity, themeMode: 'light' | 'dark'): Promise<unknown> {
+    return this.transport.request('PATCH', '/api/internal/user/theme-mode', {
+      ...identityBody(identity),
+      themeMode,
+    });
+  }
+
   acceptRules(identity: UserIdentity): Promise<unknown> {
     return this.transport.request(
       'PATCH',

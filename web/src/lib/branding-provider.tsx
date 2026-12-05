@@ -31,7 +31,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getReiwaPublicConfig } from "@/lib/api-client";
+import { getReiwaPublicConfig, updateThemeMode } from "@/lib/api-client";
+import { fetchSessionOrNull, SESSION_QUERY_KEY, SESSION_STALE_TIME_MS } from "@/hooks/use-session";
 import {
   readInitialPublicConfig,
   writePublicConfigSnapshot,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/branding-provider-policy";
 import { reportClientError } from "@/lib/client-error-reporter";
 import { documentTitleOf } from "@/lib/document-title";
+import { resolveThemeModePreference } from "@/lib/theme-mode-preference";
 import { resolveEntrySettings, type EntrySettings } from "@/lib/entry-settings";
 import { resolvePriceDisplay, type PriceDisplaySettings } from "@/lib/price-display";
 import {
@@ -279,15 +281,44 @@ export function BrandingProvider({ children }: PropsWithChildren) {
     () => ({ key: null, mode: null }),
   );
 
+  /**
+   * The ACCOUNT's own choice, from the session.
+   *
+   * This section kept the choice in `localStorage` only, so the same customer
+   * on a second device — or in another browser — fell back to the operator's
+   * default, while the language they chose followed them everywhere
+   * (`users.language`). The panel stores the brightness the same way now
+   * (`users.theme_mode`, `PATCH /me/theme-mode`); the per-browser key stays the
+   * fast path and the fallback for a panel that predates the column, and it is
+   * what the choice is written to first, so the next paint is instant.
+   */
+  const sessionQuery = useQuery({
+    queryKey: SESSION_QUERY_KEY,
+    queryFn: fetchSessionOrNull,
+    staleTime: SESSION_STALE_TIME_MS,
+    retry: false,
+    // Nothing to ask for while the operator does not allow a choice at all.
+    enabled: canChooseThemeMode,
+  });
+  const accountThemeMode: BrandingThemeMode | null =
+    sessionQuery.data?.themeMode === "light" || sessionQuery.data?.themeMode === "dark"
+      ? sessionQuery.data.themeMode
+      : null;
+
   // The selected brightness belongs to the current concept identity. Keeping
   // only this primitive in state avoids duplicating the branding payload; the
   // effective visual is derived below from the admin source of truth.
   useLayoutEffect(() => {
     setThemePreference({
       key: themePreferenceKey,
-      mode: canChooseThemeMode ? readStoredThemeMode(themePreferenceKey) : null,
+      mode: canChooseThemeMode
+        ? resolveThemeModePreference(
+            readStoredThemeMode(themePreferenceKey),
+            accountThemeMode,
+          )
+        : null,
     });
-  }, [canChooseThemeMode, themePreferenceKey]);
+  }, [canChooseThemeMode, themePreferenceKey, accountThemeMode]);
 
   const themeMode =
     canChooseThemeMode && themePreference.key === themePreferenceKey && themePreference.mode
@@ -307,6 +338,10 @@ export function BrandingProvider({ children }: PropsWithChildren) {
         // The visual change remains available for this session even when the
         // browser blocks storage (private/TMA restrictions).
       }
+      // And on the account, so the choice follows the person to another device.
+      // Best-effort: an older panel has no such route, and the local copy above
+      // already made this browser remember it.
+      void updateThemeMode(mode).catch(() => undefined);
     },
     [canChooseThemeMode, themePreferenceKey],
   );

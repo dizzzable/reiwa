@@ -22,6 +22,7 @@ import { CustomIconView } from "@/components/ui/custom-icon-view";
 import { EmojiText } from "@/components/ui/emoji-text";
 import { customIconId, isEmojiIcon, resolvePlanIcon } from "./plan-icons";
 import { resolvePlanCardStyle, readablePriceColor } from "./plan-card-visual";
+import { describeSecondPartTraffic, trafficStrategyKey } from "./plan-traffic-facts";
 import {
   DEFAULT_PRICE_DISPLAY,
   effectiveMonthlyRate,
@@ -156,6 +157,10 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
   // period bills for at least a month — a 7-day plan has no honest monthly price.
   const monthlyRate = price !== null && priceDisplay.emr && showsMonthlyRate(price.days);
   const cashbackPoints = getMaxPlanCashbackPoints(plan);
+  // Two facts the card never said: the second part's own allowance, and how the
+  // traffic is counted (`./plan-traffic-facts`).
+  const secondPartTraffic = describeSecondPartTraffic(plan.secondPart, t);
+  const strategyKey = trafficStrategyKey(plan.trafficLimitStrategy);
   const customId = customIconId(plan.icon);
   const custom = customId ? customIcons.find((c) => c.id === customId) : undefined;
   const Icon = resolvePlanIcon(plan.icon, plan.type);
@@ -307,6 +312,21 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
             {plan.trafficLimit ? `${plan.trafficLimit} ${t("common.gb")}` : t("plans.unlimited")}
             {plan.deviceLimit ? ` · ${t("plans.devicesSuffix", { count: plan.deviceLimit })}` : ""}
           </p>
+          {/* The second part of a two-part plan carries its OWN allowance on its
+              own servers. Printing only the first part told the buyer half of
+              what they get; nothing is printed for a plan of one part. */}
+          {secondPartTraffic !== null && (
+            <p className="mt-0.5 text-sm font-medium opacity-[0.85]" data-testid="plan-second-part">
+              {secondPartTraffic}
+            </p>
+          )}
+          {/* How that traffic is counted: reset monthly, weekly, daily, or not at
+              all. «500 ГБ» alone left the buyer to guess which of the two it is. */}
+          {strategyKey !== null && (
+            <p className="mt-0.5 text-[11px] opacity-[0.60]" data-testid="plan-traffic-strategy">
+              {t(strategyKey)}
+            </p>
+          )}
           {plan.description && (
             <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug opacity-[0.70]">
               {hasCustomEmoji(plan.description) ? (

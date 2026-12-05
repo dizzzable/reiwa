@@ -410,6 +410,18 @@ export default function StealthLayout() {
     return <Navigate to={`/change-password${next}`} replace />;
   }
 
+  // NO FIRST-RUN REDIRECT HERE, deliberately. The four-step «Знакомство» page
+  // stood in this shell's way for a customer whose session said
+  // `onboardingCompleted === false` — which is EXACTLY the customer the
+  // dashboard's spotlight tour auto-starts for (`onboarding-tour-policy.ts`).
+  // And the page marked that same flag on «Готово»/«Пропустить», so the tour
+  // could never start at all: whoever activated the trial was sent to
+  // `/onboarding`, finished it, and the flag the tour reads was already set.
+  // First run goes to the dashboard, as before, and the tour there is the
+  // first welcome. The page stays reachable, by hand only, from Settings
+  // (`features/settings/settings-page.tsx`), and it no longer writes the
+  // tour's flag.
+
   if (isDesktop) {
     // Desktop shell: persistent left sidebar + a wider, centred content
     // column. Same routes/pages as mobile — only the chrome differs.

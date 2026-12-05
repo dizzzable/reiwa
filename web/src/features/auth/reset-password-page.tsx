@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 import { CheckCircle2, Eye, EyeOff, KeyRound, TimerOff } from 'lucide-react'
 
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { hashPassword } from '@/lib/crypto'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './credential-rules'
 import {
   inspectResetLink,
   readResetHandoff,
@@ -94,7 +95,8 @@ export default function ResetPasswordPage() {
     }
   }, [source])
 
-  const lengthValid = password.length >= 8 && password.length <= 128
+  const lengthValid =
+    password.length >= PASSWORD_MIN_LENGTH && password.length <= PASSWORD_MAX_LENGTH
   const matches = password === repeat
 
   async function handleSubmit(event: FormEvent) {
@@ -165,7 +167,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

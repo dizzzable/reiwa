@@ -218,6 +218,30 @@ export function createProfileRouter(deps: {
     }
   });
 
+  // PATCH /api/v1/me/profile is gone. The owner decided the subscriber's name
+  // stays Telegram-set: it is written on the panel's own `User` row from the
+  // Telegram profile (or the login) and is read-only in the cabinet.
+
+  // PATCH /api/v1/me/theme-mode — the subscriber's own light/dark choice.
+  //
+  // It lived in `localStorage` only, so a second device (or another browser)
+  // went back to the operator's default while the chosen LANGUAGE already
+  // followed the account. The cabinet keeps its per-browser copy too; this is
+  // the account-side record an older panel simply ignores.
+  router.patch("/me/theme-mode", requireSession, async (req: AuthRequest, res) => {
+    try {
+      const mode = (req.body as { themeMode?: unknown } | undefined)?.themeMode;
+      if (mode !== "light" && mode !== "dark") {
+        res.status(400).json({ message: "themeMode must be light or dark" });
+        return;
+      }
+      const result = await adminClient?.user.updateThemeMode(resolveUserIdentity(req), mode);
+      res.json(result ?? { ok: true });
+    } catch (e: unknown) {
+      sendSafeError(req, res, e, 500, "Failed to update the theme mode", "me/theme-mode");
+    }
+  });
+
   // PATCH /api/v1/me/password is gone. It set a password with no proof — no
   // current password, no reset link, no sign-out of the other sessions — and
   // the panel route behind it refused every call it ever made (400: no login),

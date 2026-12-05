@@ -150,7 +150,7 @@ export {
   updateNotificationPreferences,
   markNotificationRead,
 } from "./activity.js";
-export type { NotificationPreferences } from "./activity.js";
+export type { NotificationPreferences, TransactionStatusFilter } from "./activity.js";
 
 // Custom emoji packs
 export { getCustomEmojiPacks } from "./custom-emoji.js";
@@ -212,6 +212,7 @@ export {
 
 // Partner
 export {
+  cancelWithdrawal,
   createWithdrawal,
   getPartnerEarnings,
   getPartnerInfo,
@@ -231,7 +232,7 @@ export {
   completeEmailVerification,
   requestEmailVerification,
   updateLanguage,
-  updateProfile,
+  updateThemeMode,
 } from "./profile.js";
 
 // Branding
@@ -253,6 +254,7 @@ export {
   resumeGuestConversation,
   replyGuestConversation,
   closeGuestConversation,
+  attachGuestConversation,
   getGuestSupportConfig,
   guestPageLocale,
   supportAttachmentUrl,
@@ -270,8 +272,11 @@ export {
   getPushPublicKey,
   pushSubscribe,
   pushUnsubscribe,
+  getPushSubscriptions,
+  removePushSubscription,
   type PushPublicKeyResponse,
   type PushSubscribePayload,
+  type PushSubscriptionSummary,
   type PushUnsubscribePayload,
 } from "./push.js";
 

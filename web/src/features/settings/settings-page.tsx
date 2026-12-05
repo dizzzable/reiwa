@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import {
   ChevronRight,
   CircleHelp,
+  BookOpen,
   CreditCard,
   Globe,
   GraduationCap,
@@ -45,7 +46,9 @@ import { useSession } from "@/hooks/use-session";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { updateLanguage, getNotifications, getPaymentMethods } from "@/lib/api-client";
 import { hasManageablePaymentMethods } from "@/lib/api-client/payment-methods";
-import { setLocale } from "@/i18n/i18n";
+import { setLocale, languageOptionsFor } from "@/i18n/i18n";
+import { formatDate } from "@/lib/utils";
+import { profileStatusOf } from "@/lib/profile-status";
 import { useBranding } from "@/lib/branding-provider";
 import { useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
@@ -60,7 +63,12 @@ export default function SettingsPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { session } = useSession();
-  const { branding, themeMode, canChooseThemeMode, setThemeMode } = useBranding();
+  const { branding, locales, themeMode, canChooseThemeMode, setThemeMode } = useBranding();
+  // The languages the OPERATOR offers, from `locales` in the public config, and
+  // not the two options this dialog used to hardcode: the panel's list is an
+  // operator's decision, and one who listed a single language saw a choice they
+  // had switched off.
+  const languageOptions = languageOptionsFor(locales);
   const { replayTour } = useOnboardingContext();
   const install = useInstallPrompt();
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
@@ -149,7 +157,16 @@ export default function SettingsPage() {
         .slice(0, 2)
     : "??";
 
-  const statusText = t("settings.statusActive");
+  // The panel's OWN answer, not a placeholder. This line used to read
+  // `t("settings.statusActive")` unconditionally, so a blocked account was told
+  // «Активен» on the one screen that should say otherwise. An older panel sends
+  // neither field, which keeps the active wording and no dates
+  // (`lib/profile-status.ts`).
+  const status = profileStatusOf(session);
+  const statusText = status.blocked ? t("settings.statusBlocked") : t("settings.statusActive");
+  const statusDot = status.blocked ? "bg-red-400" : "bg-emerald-400";
+  const memberSince = status.registeredAt === null ? null : formatDate(status.registeredAt);
+  const lastActive = status.lastSeenAt === null ? null : formatDate(status.lastSeenAt);
 
   // The address the install instructions inside Telegram point at. `origin`, not
   // `href`: the user is going to retype or copy this into another browser, and
@@ -186,7 +203,8 @@ export default function SettingsPage() {
         >
           {initials}
         </div>
-        {/* Username */}
+        {/* The name comes from Telegram (or the login) and is read-only here:
+            the owner decided the subscriber's name stays Telegram-set. */}
         <p className="mt-3 text-lg font-semibold text-[color:var(--brand-foreground)]">
           {displayName}
         </p>
@@ -196,11 +214,19 @@ export default function SettingsPage() {
         {!session.username && session.webAccount?.login && (
           <p className="text-sm text-muted-foreground">{session.webAccount.login}</p>
         )}
-        {/* Status */}
+        {/* Status — the panel's flag and the two dates it already sends. */}
         <div className="mt-1.5 flex items-center gap-1.5">
-          <div className="h-2 w-2 rounded-full bg-emerald-400" />
+          <div className={`h-2 w-2 rounded-full ${statusDot}`} />
           <span className="text-xs text-[color:var(--brand-muted-foreground)]">{statusText}</span>
         </div>
+        {memberSince !== null && (
+          <p className="theme-subtle mt-1 text-[11px]">
+            {t("settings.memberSince", { date: memberSince })}
+          </p>
+        )}
+        {lastActive !== null && (
+          <p className="theme-subtle text-[11px]">{t("settings.lastActive", { date: lastActive })}</p>
+        )}
       </motion.div>
 
       {/* ── Menu Items ── */}
@@ -336,6 +362,21 @@ export default function SettingsPage() {
             setTimeout(() => replayTour(), 400);
           }}
         />
+        {/* The four-step «Знакомство» page (`/onboarding`) lost its automatic
+            redirect: it stood in the way of exactly the customer the tour
+            above is for, and marked that tour seen on the way out. It stays
+            reachable, by hand only, right next to the replay — and this row is
+            what makes it reachable at all. It deliberately does NOT touch the
+            onboarding flag (and does not call `replayTour`): reading the page
+            must leave the dashboard tour due. */}
+        <MenuItem
+          icon={<BookOpen className="h-5 w-5" />}
+          iconBg="bg-indigo-500/10 text-indigo-400"
+          tint={iconTint("onboardingPage")}
+          label={t("settings.onboardingPage")}
+          sublabel={t("settings.onboardingPageSub")}
+          onClick={() => navigate("/onboarding")}
+        />
       </motion.div>
 
       {/* ── Logout (mobile / Mini App only — desktop has it in the sidebar) ── */}
@@ -363,23 +404,19 @@ export default function SettingsPage() {
             <DialogTitle>{t("settings.changeLanguage")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 py-1">
-            <LangOption
-              code="RU"
-              label={t("common.languageRu")}
-              active={i18n.language === "ru"}
-              onClick={() => changeLang("ru")}
-            />
-            <LangOption
-              code="GB"
-              label={t("common.languageEn")}
-              active={i18n.language === "en"}
-              onClick={() => changeLang("en")}
-            />
+            {languageOptions.map((option) => (
+              <LangOption
+                key={option.code}
+                code={option.flag}
+                label={t(option.labelKey)}
+                active={i18n.language === option.code}
+                onClick={() => changeLang(option.code)}
+              />
+            ))}
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* ── Install (iOS) Help Dialog ── */}
       <Dialog open={showThemeModeDialog} onOpenChange={setShowThemeModeDialog}>
         <DialogContent className="max-w-xs">
           <DialogHeader>

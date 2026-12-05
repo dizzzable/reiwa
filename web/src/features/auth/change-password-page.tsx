@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 import { toast } from 'sonner'
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { hashPassword } from '@/lib/crypto'
@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { SESSION_QUERY_KEY, useSession } from '@/hooks/use-session'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { getPasswordState, PASSWORD_STATE_QUERY_KEY, setFirstPassword } from './account-security-api'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './credential-rules'
 
 export default function ChangePasswordPage() {
   const { t } = useTranslation()
@@ -45,7 +46,8 @@ export default function ChangePasswordPage() {
   })
   const firstPassword = passwordState?.hasPassword === false
 
-  const newPasswordValid = newPassword.length >= 8 && newPassword.length <= 128
+  const newPasswordValid =
+    newPassword.length >= PASSWORD_MIN_LENGTH && newPassword.length <= PASSWORD_MAX_LENGTH
   const formValid = (firstPassword || currentPassword.length > 0) && newPasswordValid
 
   async function handleSubmit(e: FormEvent) {
@@ -147,7 +149,7 @@ export default function ChangePasswordPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
 
       {/* Opacity-only entrance: the tile and glass inputs inside carry
           backdrop-filter, and a y-slide re-blurs their backdrop every frame. */}

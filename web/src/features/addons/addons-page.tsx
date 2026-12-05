@@ -47,6 +47,7 @@ import {
   resolveAddOnPickPath,
 } from "@/features/addons/reset-traffic-policy";
 import { describeAddOnEnd, describeResetSoon } from "@/features/addons/add-on-end";
+import { pickAddOnPrice } from "@/features/addons/addon-price";
 import {
   answerAddOnPurchaseFailure,
   readFreeResetPartRefusal,
@@ -237,7 +238,9 @@ function SelectSubscription() {
 
 function SelectAddOn() {
   const { t, i18n } = useTranslation();
-  const { customIcons } = useBranding();
+  // `defaultCurrency` too: the card's price is the cabinet's currency, as on
+  // every other price in the bundle (`./addon-price`).
+  const { customIcons, defaultCurrency } = useBranding();
   const queryClient = useQueryClient();
   const { selectedSubscriptionId, selectAddOn, selectGateway, setStep } = useAddOnStore();
   // The free reset the user is being asked to confirm — `null` = no dialog.
@@ -377,7 +380,7 @@ function SelectAddOn() {
       <p className="px-5 text-sm text-muted-foreground">{t("addons.description")}</p>
       <div className="px-5 space-y-2">
         {visible.map((addOn) => {
-          const price = addOn.prices[0];
+          const price = pickAddOnPrice(addOn.prices, defaultCurrency);
           const free = isFree(addOn);
           const customId = customIconId(addOn.icon);
           const custom = customId ? customIcons.find((c) => c.id === customId) : undefined;

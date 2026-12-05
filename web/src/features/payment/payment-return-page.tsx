@@ -119,8 +119,16 @@ export default function PaymentReturnPage() {
   // to the plan catalog for legacy/new purchases.
   const retryTo = useMemo(() => readPendingCheckoutReturnTo(paymentId) ?? "/plans", [paymentId]);
   const purchaseLabel = useMemo(() => readPendingCheckoutLabel(paymentId), [paymentId]);
+  // The same URL as the panel reports on the payment itself, learned from the
+  // first status poll. A checkout reopened from the payment history starts in a
+  // fresh tab: `savePendingCheckout` is what puts the URL there, but a tab that
+  // lost its session storage — or an entry evicted past the cap — would have no
+  // way to open the invoice at all, while the panel still holds it. The button
+  // therefore reads the stashed URL first and the panel's own second.
+  const [statusCheckoutUrl, setStatusCheckoutUrl] = useState<string | null>(null);
+  const openableCheckoutUrl = checkoutUrl ?? statusCheckoutUrl;
   const openPayment = () => {
-    if (checkoutUrl) openExternalUrl(checkoutUrl);
+    if (openableCheckoutUrl) openExternalUrl(openableCheckoutUrl);
   };
 
   // Giving up on an unpaid checkout. Worth a button of its own because a
@@ -186,6 +194,11 @@ export default function PaymentReturnPage() {
         const status = await getPaymentStatus(paymentId);
         if (cancelled) return;
 
+        // The panel's own copy of the invoice link, kept for the button below
+        // when the stashed one is missing.
+        if (typeof status.checkoutUrl === "string" && status.checkoutUrl.length > 0) {
+          setStatusCheckoutUrl((current) => current ?? status.checkoutUrl!);
+        }
         const result = resolvePaymentResult({
           status: status.status,
           checkoutUrl,
@@ -366,7 +379,7 @@ export default function PaymentReturnPage() {
           {state === "processing" && (
             <ProcessingState
               key="processing"
-              checkoutUrl={checkoutUrl}
+              checkoutUrl={openableCheckoutUrl}
               onOpenPayment={openPayment}
             />
           )}
@@ -391,7 +404,7 @@ export default function PaymentReturnPage() {
               key="failed"
               hint={state === "charge-failed" ? t("paymentAnim.autopayChargeFailedHint") : undefined}
               isTimeout={state === "timeout"}
-              checkoutUrl={checkoutUrl}
+              checkoutUrl={openableCheckoutUrl}
               onOpenPayment={openPayment}
               onRetry={() => navigate(retryTo)}
               onHome={() => navigate("/dashboard", { replace: true })}

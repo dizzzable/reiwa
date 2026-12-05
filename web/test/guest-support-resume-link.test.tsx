@@ -28,9 +28,18 @@ const api = vi.hoisted(() => ({
   closeGuestConversation: vi.fn(),
   getGuestSupportConfig: vi.fn(async () => ({ enabled: true, turnstileSiteKey: null })),
   supportGuestAttachmentUrl: vi.fn(() => ""),
+  // `AttachGuestConversation` (rendered by the page) hands this to its mutation
+  // while rendering; no session exists in this file, so the call is never made.
+  attachGuestConversation: vi.fn(async () => ({ ok: true })),
 }));
 
-vi.mock("@/lib/api-client", () => api);
+vi.mock("@/lib/api-client", async () => {
+  // The page's own reading of its language — the real one, not a stand-in.
+  const { guestPageLocale } = await vi.importActual<typeof import("@/lib/api-client/support")>(
+    "@/lib/api-client/support",
+  );
+  return { ...api, guestPageLocale };
+});
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
 }));

@@ -27,6 +27,11 @@ const api = vi.hoisted(() => ({
   // The payment step reads the saved ЮKassa cards beside the gateways.
   getPaymentMethods: vi.fn(async () => ({ methods: [] })),
   getQuote: vi.fn(),
+  // The review offers the partner balance, which the panel accepts for an
+  // UPGRADE exactly as for a purchase and a renewal.
+  getPartnerInfo: vi.fn(async () => null),
+  // A promo code on a plan change drives the panel's own activation steps.
+  activatePromocode: vi.fn(),
   createUpgradeCheckout: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }));

@@ -33,7 +33,7 @@ import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EntryBrandTile } from "@/components/ui/entry-brand-tile";
-import { NetworkBg } from "@/components/ui/network-bg";
+import { EntryBackground } from '@/components/ui/entry-background'
 import { StadiumButton } from "@/components/ui/stadium-button";
 import { cn, openExternalUrl } from "@/lib/utils";
 
@@ -90,7 +90,7 @@ export function ChannelGateScreen({
 
   return (
     <div className="scroll-area relative h-dvh overflow-x-hidden bg-(--brand-bg-primary)">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
 
       <main
         aria-labelledby={titleId}

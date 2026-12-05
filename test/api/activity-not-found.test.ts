@@ -127,7 +127,14 @@ describe('activity routes for a user absent upstream', () => {
     );
 
     expect(response).toEqual({ status: 401, body: { message: 'Session expired' } });
-    expect(getNotifications).toHaveBeenCalledWith({ userId: 'missing-user' });
+    // The route forwards the inbox's paging (`?page=&limit=`) now, so the
+    // namespace is called with the second argument even when this request
+    // carried neither value — both stay `undefined` and the namespace drops
+    // them. The identity is still exactly the session's user.
+    expect(getNotifications).toHaveBeenCalledWith(
+      { userId: 'missing-user' },
+      { page: undefined, limit: undefined },
+    );
     expect(destroyWebSession).toHaveBeenCalledTimes(1);
   });
 

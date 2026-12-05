@@ -81,6 +81,8 @@ import { HintController } from "@/features/hints/hint-controller";
 import { isHintOnScreen, setHintOnScreen } from "@/features/hints/hint-presence";
 import { OnboardingTourProvider } from "@/features/onboarding/onboarding-tour-controller";
 
+import { stubTourTargetRects } from "./support/tour-target-box";
+
 const AUDIENCE = { surface: "browser", formFactor: "desktop", os: "linux" } as never;
 
 const CONNECT_HINT = {
@@ -120,7 +122,7 @@ function laterButton(): HTMLButtonElement | undefined {
   return buttonSaying(i18n.t("hints.later"));
 }
 
-async function mount(): Promise<void> {
+async function mount({ withCard = true }: { withCard?: boolean } = {}): Promise<void> {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -129,12 +131,23 @@ async function mount(): Promise<void> {
     root?.render(
       <QueryClientProvider client={client}>
         <OnboardingTourProvider>
-          <div data-tour="subscription-card" />
+          {withCard ? <div data-tour="subscription-card" /> : null}
           <HintController audience={AUDIENCE} />
         </OnboardingTourProvider>
       </QueryClientProvider>,
     );
   });
+}
+
+/**
+ * The card the tour spotlights, dropped into the page after the fact — the
+ * "page is not ready yet" state the tour now waits on instead of a 600 ms
+ * sleep (`onboarding-tour-policy.ts`).
+ */
+function insertCard(): void {
+  const card = document.createElement("div");
+  card.dataset.tour = "subscription-card";
+  document.body.append(card);
 }
 
 beforeAll(async () => {
@@ -145,6 +158,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
+  // The tour waits for the first step's element to have an area; jsdom lays
+  // nothing out, so the anchors need a box (`support/tour-target-box.ts`).
+  stubTourTargetRects();
   window.sessionStorage.clear();
   window.localStorage.clear();
   // A module flag outlives a test. Left set by a case that ends with a hint on
@@ -175,6 +191,7 @@ afterEach(async () => {
   container = null;
   document.body.innerHTML = "";
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -183,16 +200,18 @@ describe("the connect helper and the tutorial never share the screen", () => {
     api.getAllSubscriptions.mockResolvedValue({ subscriptions: [{ id: "sub-1", status: "ACTIVE" }] });
     hintsApi.getNextHint.mockResolvedValue(CONNECT_HINT);
 
-    await mount();
+    // The page has not drawn the tour's first target yet, so the tour is DUE
+    // and not started — the window the recording caught, where the modal drew
+    // first. It is the wait for the element now, not a fixed sleep.
+    await mount({ withCard: false });
 
-    // Before the tour starts it is already DUE, and that is enough to wait on:
-    // this is the window the recording caught, where the modal drew first.
     await advance(300);
-    expect(skipButton(), "the tour started early").toBeUndefined();
+    expect(skipButton(), "the tour started before the page was ready").toBeUndefined();
     expect(laterButton(), "the hint drew in the moment before the tour").toBeUndefined();
 
-    // The provider starts the tour 600 ms after it has an active subscription.
-    await advance(700);
+    // The card arrives; the very next look starts the tour.
+    await act(async () => insertCard());
+    await advance(200);
     expect(skipButton(), "the real tour did not start").toBeDefined();
     expect(laterButton(), "the hint drew under the tour").toBeUndefined();
 
@@ -264,8 +283,8 @@ describe("the connect helper and the tutorial never share the screen", () => {
     // request is not instant. Any read issued while the tour was not in the
     // way can return into a tour that has since started — here by walking
     // onto the dashboard mid-read, but a dismissal does the same thing:
-    // releasing the slot both asks again and lets the tour start 600 ms
-    // later, so any read slower than that lands on top of it.
+    // releasing the slot both asks again and lets the tour start on its next
+    // look, so any read slower than that lands on top of it.
     route.pathname = "/settings";
     api.getAllSubscriptions.mockResolvedValue({ subscriptions: [{ id: "sub-1", status: "ACTIVE" }] });
     hintsApi.getNextHint.mockImplementation(
@@ -286,7 +305,7 @@ describe("the connect helper and the tutorial never share the screen", () => {
     expect(laterButton(), "the slow read drew instantly").toBeUndefined();
 
     // Onto the dashboard while that read is still in flight. The tour starts
-    // 600 ms later; the answer is due at 3 s.
+    // on its next look, well before the answer is due at 3 s.
     route.pathname = "/dashboard";
     // TWO events, with a tick between them. The provider re-reads the route
     // only when something makes it render, and a receipt notification that

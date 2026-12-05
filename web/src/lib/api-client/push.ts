@@ -30,3 +30,34 @@ export const pushSubscribe = (payload: PushSubscribePayload) =>
 
 export const pushUnsubscribe = (payload: PushUnsubscribePayload) =>
   apiClient.post<{ success: boolean }>("/push/unsubscribe", payload).then((r) => r.data);
+
+/**
+ * One browser bound to the account, as «Устройства с push» lists it.
+ *
+ * No endpoint: a push endpoint is a capability URL (whoever holds it can send
+ * to that browser), so the BFF and the panel send only its host.
+ */
+export interface PushSubscriptionSummary {
+  readonly id: string;
+  readonly userAgent: string | null;
+  readonly endpointHost: string | null;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly failureCount: number;
+}
+
+/**
+ * Every browser this account has push enabled in — not just the one this page
+ * runs in. The single switch in «Уведомления» could only ever describe the
+ * current browser, so a push arriving on an old phone was invisible here.
+ */
+export const getPushSubscriptions = () =>
+  apiClient
+    .get<{ subscriptions: PushSubscriptionSummary[] }>("/push/subscriptions")
+    .then((r) => r.data);
+
+/** Remove one of the account's own subscriptions (scoped by the BFF session). */
+export const removePushSubscription = (subscriptionId: string) =>
+  apiClient
+    .delete<{ success: boolean }>(`/push/subscriptions/${encodeURIComponent(subscriptionId)}`)
+    .then((r) => r.data);

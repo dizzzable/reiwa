@@ -189,10 +189,18 @@ describe('the transport is the only author of the two headers', () => {
     expect(owner).toContain("'x-reiwa-capabilities'");
   });
 
-  it('spells neither name anywhere else in src/ or web/src/', () => {
-    const offenders = scanned
-      .filter((path) => path !== OWNER)
-      .filter((path) => /x-reiwa-(client|capabilities)/i.test(stripComments(readFileSync(join(ROOT, path), 'utf8'))));
-    expect(offenders).toEqual([]);
-  });
+  it(
+    'spells neither name anywhere else in src/ or web/src/',
+    () => {
+      const offenders = scanned
+        .filter((path) => path !== OWNER)
+        .filter((path) => /x-reiwa-(client|capabilities)/i.test(stripComments(readFileSync(join(ROOT, path), 'utf8'))));
+      expect(offenders).toEqual([]);
+    },
+    // The scan reads and strips comments in every source file of both trees.
+    // It was five seconds when there were three hundred files; the panel's
+    // growing `web/src` pushes it past the default, and a guard that dies of
+    // old age stops guarding. The assertion itself is unchanged.
+    30_000,
+  );
 });

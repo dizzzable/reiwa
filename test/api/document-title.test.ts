@@ -114,13 +114,14 @@ describe('the head the document is served with', () => {
     expect(count(html, '<meta property="og:site_name" content="Winger VPN" />')).toBe(1);
     expect(count(html, '<meta name="twitter:card" content="summary" />')).toBe(1);
     expect(count(html, '<meta name="twitter:title" content="Winger VPN" />')).toBe(1);
-    // No description and no image — the owner's decision.
+    // No slogan and no icon in this body, so no description and no image — the
+    // preview is filled only from what the operator actually set.
     expect(html).not.toMatch(/og:description|og:image|twitter:description|twitter:image|name="description"/);
     // Everything else is the template, byte for byte.
     const restored = html
       .replace('<title>Winger VPN</title>', '<title>Reiwa</title>')
       .replace(
-        '<meta property="og:title" content="Winger VPN" /><meta property="og:site_name" content="Winger VPN" /><meta name="twitter:card" content="summary" /><meta name="twitter:title" content="Winger VPN" />',
+        '<meta property="og:title" content="Winger VPN" /><meta property="og:site_name" content="Winger VPN" /><meta name="twitter:title" content="Winger VPN" /><meta name="twitter:card" content="summary" />',
         '',
       );
     expect(restored).toBe(TEMPLATE);
@@ -158,6 +159,97 @@ describe('the head the document is served with', () => {
     const html = applyDocumentTitle(template, config('Winger VPN'));
     expect(count(html, 'name="twitter:card"')).toBe(1);
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+});
+
+/**
+ * D5 — a shared cabinet link shows a sentence and a picture, not only a title.
+ *
+ * The head carried names only: `og:title`, `og:site_name`, `twitter:title`. A
+ * link sent to a messenger therefore unfurled as one line of text, while the
+ * operator's «Слоган» was already available and already served as the web
+ * manifest's `description`. `og:image` needs an absolute url, which is why the
+ * cabinet passes its own public address in.
+ */
+describe('the link preview the operator can fill', () => {
+  const OPERATOR = {
+    branding: {
+      brandName: 'Winger VPN',
+      tagline: '  VPN за 30 секунд  ',
+      pwaIconUrl: '/uploads/branding/winger.png',
+      logoUrl: '/uploads/branding/winger.svg',
+    },
+  };
+
+  it('writes the slogan as the description, on both namespaces', () => {
+    const html = applyDocumentTitle(TEMPLATE, OPERATOR, 'https://vpn.example');
+
+    expect(count(html, '<meta property="og:description" content="VPN за 30 секунд" />')).toBe(1);
+    expect(count(html, '<meta name="twitter:description" content="VPN за 30 секунд" />')).toBe(1);
+  });
+
+  it('writes the icon as an absolute og:image and twitter:image', () => {
+    const html = applyDocumentTitle(TEMPLATE, OPERATOR, 'https://vpn.example');
+
+    expect(
+      count(html, '<meta property="og:image" content="https://vpn.example/uploads/branding/winger.png" />'),
+    ).toBe(1);
+    expect(
+      count(html, '<meta name="twitter:image" content="https://vpn.example/uploads/branding/winger.png" />'),
+    ).toBe(1);
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it('prefers the PWA icon, and falls back to the logo', () => {
+    const viaLogo = applyDocumentTitle(
+      TEMPLATE,
+      { branding: { brandName: 'Winger VPN', pwaIconUrl: null, logoUrl: '/uploads/branding/winger.svg' } },
+      'https://vpn.example',
+    );
+
+    expect(viaLogo).toContain('content="https://vpn.example/uploads/branding/winger.svg"');
+  });
+
+  it('leaves a relative icon out when the cabinet address is unknown', () => {
+    const html = applyDocumentTitle(TEMPLATE, OPERATOR);
+    expect(html).not.toContain('og:image');
+    // The slogan needs no address, so it is still written.
+    expect(html).toContain('og:description');
+  });
+
+  it('refuses a data: icon and an icon of an unusable shape', () => {
+    for (const pwaIconUrl of ['data:image/png;base64,AAAA', 'javascript:alert(1)', 'winger.png', '']) {
+      const html = applyDocumentTitle(
+        TEMPLATE,
+        { branding: { brandName: 'Winger VPN', pwaIconUrl } },
+        'https://vpn.example',
+      );
+      expect(html, pwaIconUrl).not.toContain('og:image');
+    }
+  });
+
+  it('keeps the plain card when there is no picture', () => {
+    const html = applyDocumentTitle(
+      TEMPLATE,
+      { branding: { brandName: 'Winger VPN', tagline: 'Fast VPN' } },
+      'https://vpn.example',
+    );
+    expect(html).toContain('<meta name="twitter:card" content="summary" />');
+  });
+
+  it('writes nothing at all for an install that set neither', () => {
+    const html = applyDocumentTitle(TEMPLATE, config('Winger VPN'), 'https://vpn.example');
+    expect(html).not.toMatch(/og:description|og:image|twitter:description|twitter:image/);
+  });
+
+  it('escapes a hostile slogan rather than letting it close the tag', () => {
+    const html = applyDocumentTitle(
+      TEMPLATE,
+      { branding: { brandName: 'Winger VPN', tagline: '"><script>alert(1)</script>' } },
+      'https://vpn.example',
+    );
+    expect(html).not.toContain('<script>alert(1)');
+    expect(html).toContain('&quot;&gt;&lt;script&gt;alert(1)');
   });
 });
 

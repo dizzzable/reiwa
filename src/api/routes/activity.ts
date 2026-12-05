@@ -8,6 +8,29 @@ import { resolveUserIdentity } from "../middleware/user-identity.js";
 import { invalidateStaleUserSession } from "../lib/stale-user-session.js";
 import { describeUpstreamError } from "../lib/upstream-error.js";
 
+/** A page number or a page size, as a query string carries it. */
+function readPositiveInteger(value: unknown): number | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string" || !/^\d{1,6}$/.test(raw)) return undefined;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/**
+ * One of the ledger's own states, as the panel spells them.
+ *
+ * Anything else is dropped rather than forwarded: the panel validates the
+ * parameter (`InternalTransactionListQueryDto`) and would answer 400 to a typo,
+ * turning "show my refunds" into a broken screen.
+ */
+const TRANSACTION_STATUSES = ["PENDING", "COMPLETED", "CANCELED", "REFUNDED", "FAILED"] as const;
+
+function readTransactionStatus(value: unknown): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string") return undefined;
+  return (TRANSACTION_STATUSES as readonly string[]).includes(raw) ? raw : undefined;
+}
+
 export function createActivityRouter(deps: {
   adminClient: AdminClient | null;
   sessionStore: SessionStore | null;
@@ -17,13 +40,24 @@ export function createActivityRouter(deps: {
   const requireSession = createFlexibleSessionMiddleware(sessionStore);
   const router = Router();
 
-  // GET /api/v1/activity/transactions
+  // GET /api/v1/activity/transactions?page=&limit=&status=
+  //
+  // Paging belongs to the screen: the ledger it reads is unbounded (a customer
+  // on the service for years has hundreds of payments), and this route used to
+  // drop the parameters the cabinet already sent, so every page was the same
+  // first fifty rows. The values are parsed here — never forwarded as raw query
+  // text — and an unparseable one is simply not sent, which is the panel's own
+  // default rather than a 400 on a read.
   router.get(
     "/activity/transactions",
     requireSession,
     async (req: AuthRequest, res) => {
-      const result = await adminClient?.activity.getTransactions(resolveUserIdentity(req));
-      res.json(result ?? { transactions: [] });
+      const result = await adminClient?.activity.getTransactions(resolveUserIdentity(req), {
+        page: readPositiveInteger(req.query["page"]),
+        limit: readPositiveInteger(req.query["limit"]),
+        status: readTransactionStatus(req.query["status"]),
+      });
+      res.json(result ?? { transactions: [], total: 0 });
     },
   );
 
@@ -37,14 +71,22 @@ export function createActivityRouter(deps: {
     },
   );
 
-  // GET /api/v1/activity/notifications
+  // GET /api/v1/activity/notifications?page=&limit=
+  //
+  // Paging, like the ledger above: the inbox is unbounded and this route used
+  // to drop the parameters the cabinet already sent, so «показать ещё» could
+  // never reach the fifty-first notification. Parsed here, never forwarded as
+  // raw query text; an unparseable value is simply not sent.
   router.get(
     "/activity/notifications",
     requireSession,
     async (req: AuthRequest, res) => {
       try {
-        const result = await adminClient?.activity.getNotifications(resolveUserIdentity(req));
-        res.json(result ?? { notifications: [] });
+        const result = await adminClient?.activity.getNotifications(resolveUserIdentity(req), {
+          page: readPositiveInteger(req.query["page"]),
+          limit: readPositiveInteger(req.query["limit"]),
+        });
+        res.json(result ?? { notifications: [], total: 0 });
       } catch (error: unknown) {
         if (await invalidateStaleUserSession(req, error)) {
           res.status(401).json({ message: "Session expired" });

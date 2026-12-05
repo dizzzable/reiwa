@@ -7,9 +7,10 @@
  * tour runs, `autoStartPending` in the moment before it starts itself. That is
  * a contract with a file the prompt does not own, and it would break silently:
  * the card would just appear under the tour. This renders the real provider,
- * lets it start the tour the way it does for a first purchase (600 ms after the
- * dashboard has an active subscription), and holds the prompt to it: nothing
- * while the tour runs, the card once it is skipped.
+ * lets it start the tour the way it does for a first purchase (as soon as the
+ * dashboard has drawn the first step's card and there is an active
+ * subscription — `onboarding-tour-policy.ts`), and holds the prompt to it:
+ * nothing while the tour runs, the card once it is skipped.
  */
 
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -62,6 +63,8 @@ import {
   wasPushPromptShown,
 } from "@/features/push-prompt/push-prompt-storage";
 
+import { stubTourTargetRects } from "./support/tour-target-box";
+
 const KEY = "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U";
 
 let root: Root | null = null;
@@ -113,6 +116,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
+  // The tour waits for its first step's element to have an area, and jsdom lays
+  // nothing out: the anchors need a box (`support/tour-target-box.ts`).
+  stubTourTargetRects();
   window.sessionStorage.clear();
   window.localStorage.clear();
   resetPushPromptMemoryForTests();
@@ -147,20 +153,25 @@ describe("the push prompt waits for the real onboarding tour", () => {
       root?.render(
         <QueryClientProvider client={client}>
           <OnboardingTourProvider>
-            <div data-tour="subscription-card" />
             <PushPromptCard />
           </OnboardingTourProvider>
         </QueryClientProvider>,
       );
     });
 
-    // Before the start: the provider says the tour is due, and the card waits.
+    // Before the start: the provider says the tour is due — the page has not
+    // drawn its first target yet — and the card waits on that alone.
     await advance(300);
-    expect(skipButton(), "the tour started early").toBeUndefined();
+    expect(skipButton(), "the tour started before the page was ready").toBeUndefined();
     expect(card(), "the prompt appeared in the moment before the tour").toBeNull();
 
-    // The provider starts the tour 600 ms after it has an active subscription.
-    await advance(700);
+    // The card arrives; the very next look starts the tour.
+    await act(async () => {
+      const target = document.createElement("div");
+      target.dataset.tour = "subscription-card";
+      document.body.append(target);
+    });
+    await advance(200);
     expect(skipButton(), "the real tour did not start").toBeDefined();
     expect(card(), "the prompt appeared under the tour").toBeNull();
 

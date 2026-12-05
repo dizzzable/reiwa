@@ -198,10 +198,16 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@/lib/api-client", () => ({
   createGuestTicket: vi.fn(),
   getGuestConversation: vi.fn(),
+  resumeGuestConversation: vi.fn(),
   replyGuestConversation: vi.fn(),
   closeGuestConversation: vi.fn(),
   getGuestSupportConfig: vi.fn(),
   supportGuestAttachmentUrl: vi.fn(),
+  // The page renders `AttachGuestConversation`, which passes this to a mutation
+  // as it renders; without it the mock's missing export is thrown at mount and
+  // the box this file measures never appears. The session here is `null`, so
+  // the component draws nothing and the call itself is never made.
+  attachGuestConversation: vi.fn(async () => ({ ok: true })),
   // `/payment-return`: answering FAILED on the first poll is what puts the
   // page on the branch this file is about — the one with the button stack.
   getPaymentStatus: vi.fn(async () => ({ paymentId: "probe", status: "FAILED" })),

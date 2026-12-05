@@ -26,9 +26,20 @@ const api = vi.hoisted(() => ({
   replyGuestConversation: vi.fn(),
   closeGuestConversation: vi.fn(),
   supportGuestAttachmentUrl: vi.fn(() => ""),
+  // `AttachGuestConversation` (rendered by the page) hands this to its mutation
+  // while rendering. The signed-in branch needs a session, which this page does
+  // not have here, so nothing calls it — but a missing export throws at mount
+  // and the way home this file is about would never be drawn.
+  attachGuestConversation: vi.fn(async () => ({ ok: true })),
 }));
 
-vi.mock("@/lib/api-client", () => api);
+vi.mock("@/lib/api-client", async () => {
+  // The page's own reading of its language — the real one, not a stand-in.
+  const { guestPageLocale } = await vi.importActual<typeof import("@/lib/api-client/support")>(
+    "@/lib/api-client/support",
+  );
+  return { ...api, guestPageLocale };
+});
 // The dictionary keys as text: this file asserts the STRUCTURE of the way out,
 // and the real Russian and English strings are pinned by the two cases below.
 vi.mock("react-i18next", () => ({

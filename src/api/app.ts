@@ -849,6 +849,9 @@ export function createApp(deps: CreateAppDeps) {
         applyDocumentTitle(
           applyBrandingHead(template, branding as Parameters<typeof applyBrandingHead>[1]),
           body,
+          // The cabinet's own public address: `og:image` needs an absolute url,
+          // and the operator's icon is stored as `/uploads/branding/…`.
+          reiwaPublicUrl,
         ),
         publicConfigResponseBody(body, publicConfigExtras),
       );

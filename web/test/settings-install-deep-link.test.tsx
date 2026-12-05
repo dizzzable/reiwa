@@ -41,6 +41,10 @@ const routerState = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
+  // `@/i18n/i18n` installs this plugin at module scope. Its real job is to
+  // re-render consumers on `languageChanged`; the module still requires
+  // something of the documented `{ type: '3rdParty', init }` shape to start.
+  initReactI18next: { type: "3rdParty", init: () => undefined },
 }));
 vi.mock("react-router", () => ({
   useNavigate: () => vi.fn(),
@@ -72,10 +76,21 @@ vi.mock("@/lib/api-client", () => ({
     providerSubscriptions: paymentMethodsState.providerSubscriptions,
   })),
 }));
-vi.mock("@/i18n/i18n", () => ({ setLocale: vi.fn() }));
+// The module's own list, not a copy: `SettingsPage` draws the switcher from
+// `languageOptionsFor(locales)`, and a hand-written stand-in could offer
+// something the real bundle does not carry. Only the write is stubbed — it
+// touches `localStorage` and i18next, and no case here changes language.
+vi.mock("@/i18n/i18n", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/i18n/i18n")>()),
+  setLocale: vi.fn(),
+}));
 vi.mock("@/lib/branding-provider", () => ({
   useBranding: () => ({
     branding: { brandName: "Reiwa", iconColorMode: "default", iconColors: {} },
+    // The operator's catalogue as the provider always supplies it
+    // (`DEFAULT_PUBLIC_CONFIG.locales`); the switcher is filtered by it.
+    locales: ["ru", "en"],
+    defaultLocale: "ru",
     themeMode: "dark",
     canChooseThemeMode: false,
     setThemeMode: vi.fn(),

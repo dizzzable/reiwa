@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { LifeBuoy } from 'lucide-react'
 
 import { getGuestSupportConfig } from '@/lib/api-client'
+import { useBranding } from '@/lib/branding-provider'
+import { DEFAULT_ENTRY_SETTINGS } from '@/lib/entry-settings'
 import { cn } from '@/lib/utils'
 
 /**
@@ -19,18 +21,25 @@ import { cn } from '@/lib/utils'
  * Shares the `['guest-support-config']` query key with the guest support page
  * so the config is fetched once and cached across the flow.
  *
+ * The operator's «Капсула поддержки» (`entry.showSupport`, «Экран входа») is
+ * read HERE rather than on each screen: the switch was honoured on the sign-in
+ * and registration forms only, so the capsule stayed on the three recovery
+ * screens with the capsule turned off. One owner, five screens.
+ *
  * `className` lands on the capsule ITSELF, not on a wrapper: a screen that puts
  * it on the entry sheet can space and centre it without leaving an empty gap on
  * the screens where the operator has the chat switched off (this renders `null`).
  */
 export function GuestSupportLink({ className }: { className?: string } = {}) {
   const { t } = useTranslation()
+  const entry = useBranding().entry ?? DEFAULT_ENTRY_SETTINGS
   const { data } = useQuery({
     queryKey: ['guest-support-config'],
     queryFn: getGuestSupportConfig,
     staleTime: Infinity,
   })
 
+  if (!entry.showSupport) return null
   if (!data?.enabled) return null
 
   return (

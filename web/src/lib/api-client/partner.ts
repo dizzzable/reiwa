@@ -101,6 +101,21 @@ export const createWithdrawal = (data: {
 }) =>
   apiClient.post("/partner/withdraw", data).then((r) => r.data);
 
+/**
+ * Calls back a withdrawal request that has not been paid yet.
+ *
+ * The panel takes the amount off the balance at request time, so cancelling
+ * credits it back — in the same transaction that moves the status to
+ * `CANCELED`, which until now nothing in either repository ever set. Only a
+ * `PENDING` request can be cancelled: an approved one is already paid. The
+ * panel also checks that the request belongs to this customer, so an id from
+ * somewhere else cancels nothing.
+ */
+export const cancelWithdrawal = (withdrawalId: string) =>
+  apiClient
+    .post(`/partner/withdrawals/${encodeURIComponent(withdrawalId)}/cancel`)
+    .then((r) => r.data);
+
 // ── Withdrawals: what the panel takes and what it answers ───────────────────
 //
 // Read from the panel's own code (`InternalPartnerController.withdraw` and
@@ -134,9 +149,9 @@ export interface PartnerWithdrawal {
   /** Minor units of the balance currency. */
   readonly amount: number;
   /**
-   * `PENDING` → `COMPLETED` (paid) or `REJECTED` (money back on the balance);
-   * `CANCELED` exists in the panel's vocabulary but nothing sets it today. Kept
-   * a string: a status this build does not know is shown as it came.
+   * `PENDING` → `COMPLETED` (paid), `REJECTED` (money back on the balance) or
+   * `CANCELED` (the customer called it back themselves, money also back).
+   * Kept a string: a status this build does not know is shown as it came.
    */
   readonly status: string;
   readonly method: string;

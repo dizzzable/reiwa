@@ -139,10 +139,17 @@ function renderedPage(): string | null {
 
 /** Lets the redirects, lazy pages and requests of the flow run to their end. */
 async function settle(): Promise<void> {
-  for (let pass = 0; pass < 40; pass += 1) {
+  // Waits for the probe page rather than for a fixed number of turns. Every
+  // flow here ends on a page that names itself, and the commit that mounts it
+  // is the LAST async step (redirects → lazy shell → lazy page): a fixed count
+  // of turns was one short on a busy machine and read as "the page never
+  // rendered". The ceiling is only a stop for a genuinely stuck flow — the
+  // assertion that follows still fails on it.
+  for (let pass = 0; pass < 200; pass += 1) {
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
+    if (renderedPage() !== null) return;
   }
 }
 

@@ -33,6 +33,24 @@ export interface ReiwaSession {
   webAccount?: ReiwaWebAccount | null;
   /** Server-persisted onboarding-tour state. `false` → the tour auto-starts. */
   onboardingCompleted?: boolean;
+  /**
+   * The panel's block flag. Read from the session so the profile header can say
+   * «Заблокирован» instead of a permanent «Активен»; the BFF already acts on it
+   * (`api/lib/stale-user-session.ts`) but never put it in the header.
+   */
+  isBlocked?: boolean;
+  /** When the account was created (ISO). Absent from an older panel. */
+  createdAt?: string;
+  /** Latest cabinet activity the panel recorded (ISO), or `null`. */
+  lastSeenAt?: string | null;
+  /** The account's stored language (`ru` / `en`, upper-cased by the panel). */
+  language?: string;
+  /**
+   * The account's own light/dark choice, when one was made
+   * (`PATCH /me/theme-mode`). Absent from a panel older than the column, where
+   * the per-browser `localStorage` copy is the only record.
+   */
+  themeMode?: "light" | "dark" | null;
   /** Permanent personal discount (%) — drives the violet promo-icon glow. */
   personalDiscount?: number;
   /** One-time next-purchase discount (%) — drives the amber promo-icon glow. */
@@ -70,6 +88,25 @@ export interface PlanDuration {
   cashbackPoints?: number | null;
 }
 
+/**
+ * The second part of a plan of two parts, as the public catalog publishes it:
+ * its own traffic allowance and the operator's two captions.
+ *
+ * The part's Remnawave squad identifiers are NOT here — the panel never puts
+ * them in a public payload — and nothing here needs them: this is what a buyer
+ * is shown, not how their profile is built.
+ */
+export interface PlanSecondPart {
+  /** GB for this part; `null` is unlimited. */
+  trafficLimit: number | null;
+  /** Caption of the FIRST part, up to 24 characters. */
+  primaryLabel: string;
+  /** Caption of this part's servers, up to 24 characters. */
+  serverLabel: string;
+  /** Which part the VPN app shows. */
+  shownInApp: "primary" | "secondary";
+}
+
 export interface Plan {
   id: string | number;
   name: string;
@@ -82,6 +119,13 @@ export interface Plan {
   trafficLimit: number | null; // GB
   deviceLimit: number | null;
   trafficLimitStrategy: string;
+  /**
+   * The plan's second part — its own servers and its own traffic allowance —
+   * or absent/`null` for a plan of one part. A subscription of two parts counts
+   * its traffic twice, so a card that prints only the first allowance tells the
+   * buyer half of what they get.
+   */
+  secondPart?: PlanSecondPart | null;
   // `internalSquads` and `externalSquad` used to be declared here. They were
   // the operator's Remnawave squad identifiers, they arrived in a public
   // response, and nothing in this bundle ever read them — the declaration was
@@ -391,23 +435,46 @@ export interface AutopaySignUpStatus {
 }
 
 // ─── Transaction ─────────────────────────────────────────────────────────────
+//
+// The panel's own projection (`InternalUserTransactionInterface`): flat fields,
+// no nested price object. The screen tolerates both — it reads `pricing` from a
+// legacy shape and `amount` from this one.
 export interface Transaction {
-  id: number;
+  id: string | number;
   paymentId: string;
   status: "PENDING" | "COMPLETED" | "CANCELED" | "REFUNDED" | "FAILED";
   gatewayType: string;
   currency: string;
-  pricing: { finalPrice: number; currency: string };
-  plan: { id: number; name: string } | null;
+  /** Decimal wire value of this payment's amount, as the panel sends it. */
+  amount?: string;
+  pricing?: { finalPrice: number; currency: string };
+  plan?: { id: number; name: string } | null;
   /** Human title (add-on receipt name / plan name) when available. Falls back
    *  to the gateway label. */
   title?: string | null;
+  /**
+   * The provider's own invoice link, captured when the draft was created.
+   * Present on a payment that can still be finished — the way back into an
+   * unpaid checkout from the history, long after the tab that started it is
+   * gone. Absent from a panel older than the field.
+   */
+  checkoutUrl?: string | null;
+  /**
+   * The «Мой налог» income receipt filed for this payment. Absent when the
+   * panel files none for the gateway, before registration, and after the
+   * receipt was voided by a refund.
+   */
+  receiptUuid?: string | null;
   createdAt: string;
 }
 
 export interface TransactionsResponse {
   transactions: Transaction[];
+  /** Rows behind the current filter, every page together. */
   total: number;
+  /** Which page this is, and how big — echoed by the panel. */
+  page?: number;
+  limit?: number;
 }
 
 // ─── Add-on entitlements ("My add-ons") ──────────────────────────────────────

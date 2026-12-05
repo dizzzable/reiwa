@@ -12,12 +12,12 @@
  */
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Star, Trophy, Users, Wallet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
-import { getPartnerInfo, getPartnerEarnings } from "@/lib/api-client";
+import { cancelWithdrawal, getPartnerInfo, getPartnerEarnings } from "@/lib/api-client";
 import { useBranding } from "@/lib/branding-provider";
 import { standingBalanceHold } from "@/lib/partner-balance-hold";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,26 @@ export default function PartnerPage() {
     queryKey: PARTNER_WITHDRAWALS_QUERY_KEY,
     queryFn: fetchPartnerWithdrawals,
     enabled: activeSheet === "balance" || activeSheet === "withdraw",
+  });
+
+  const queryClient = useQueryClient();
+  /**
+   * Calling back a request that has not been paid.
+   *
+   * Both caches are invalidated: the request list (its status becomes CANCELED)
+   * and `["partner", "info"]`, which carries the BALANCE — the panel credits the
+   * amount back, so a balance left un-refreshed would show money that is no
+   * longer deducted. The purchase and renewal pages read the same info key.
+   */
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const cancelMutation = useMutation({
+    mutationFn: (withdrawalId: string) => cancelWithdrawal(withdrawalId),
+    onMutate: (withdrawalId: string) => setCancellingId(withdrawalId),
+    onSettled: () => setCancellingId(null),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PARTNER_WITHDRAWALS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: PARTNER_INFO_QUERY_KEY });
+    },
   });
 
   const info = partnerInfo as any;
@@ -310,6 +330,8 @@ export default function PartnerPage() {
             <PartnerWithdrawalsList
               withdrawals={withdrawals ?? []}
               currency={info?.balanceCurrency ?? null}
+              onCancel={(withdrawalId) => cancelMutation.mutate(withdrawalId)}
+              cancellingId={cancellingId}
             />
 
             {/* Recent earnings */}

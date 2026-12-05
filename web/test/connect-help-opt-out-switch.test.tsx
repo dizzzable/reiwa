@@ -21,6 +21,11 @@ const api = vi.hoisted(() => ({
   // An empty key: the browser-push card steps aside and the page is only the
   // switches, which is what this file is about.
   getPushPublicKey: vi.fn(async () => ({ publicKey: "" })),
+  // «Устройства с push» is drawn from its own read, whatever the empty key
+  // above does to the card; it answers with the shape the route does and an
+  // empty account list, so it adds no rows to count.
+  getPushSubscriptions: vi.fn(async () => ({ subscriptions: [] })),
+  removePushSubscription: vi.fn(async () => ({ success: true })),
   getNotificationPreferences: vi.fn(),
   updateNotificationPreferences: vi.fn(),
 }));

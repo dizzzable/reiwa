@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 import { ArrowLeft, Link2, MailCheck } from 'lucide-react'
 
-import { NetworkBg } from '@/components/ui/network-bg'
+import { EntryBackground } from '@/components/ui/entry-background'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { useSubscriptionLinkRecovery } from '@/lib/use-access-mode'
@@ -100,7 +100,7 @@ export default function RecoverSubscriptionPage() {
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-5">
-      <NetworkBg intensity="medium" />
+      <EntryBackground intensity="medium" />
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

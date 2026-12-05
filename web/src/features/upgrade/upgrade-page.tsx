@@ -6,20 +6,33 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import {
+  activatePromocode,
   createUpgradeCheckout,
   getAllSubscriptions,
+  getPartnerInfo,
   getPaymentMethods,
   getPlans,
   getQuote,
   getUpgradeOptions,
+  payWithPartnerBalance,
 } from "@/lib/api-client";
 import type { UpgradePlanOption } from "@/lib/api-client/subscription";
 import { TariffCard } from "@/features/plans/tariff-card";
+import { findDurationPriceHint, planDurationPoints } from "@/features/plans/duration-price-hint";
+import { describeSecondPartTraffic, trafficStrategyKey } from "@/features/plans/plan-traffic-facts";
 import { upgradeCardPlan } from "./upgrade-card-plan";
 import { describeCarriedAbovePlan } from "./carried-above-plan";
 import { describeActiveAddOns } from "./active-add-ons";
 import { StadiumButton } from "@/components/ui/stadium-button";
 import { TipCard } from "@/components/ui/tip-card";
+import { PriceRate } from "@/components/ui/price-rate";
+import { PromoInput } from "@/features/purchase/components/promo-input";
+import { PartnerBalanceHoldNotice } from "@/features/partner/partner-balance-hold-notice";
+import { useBranding } from "@/lib/branding-provider";
+import { canPayWithPartnerBalance } from "@/lib/partner-balance-eligibility";
+import { balanceHoldRefusalMessage, standingBalanceHold } from "@/lib/partner-balance-hold";
+import { readSessionCheckRefusal } from "@/lib/session-check";
+import { DEFAULT_PRICE_DISPLAY, showsMonthlyRate } from "@/lib/price-display";
 import { useUpgradeStore } from "@/stores/upgrade.store";
 import { AutopayConsentNotice, GatewayPicker } from "@/features/purchase/components/gateway-picker";
 import {
@@ -36,7 +49,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { useAccessMode } from "@/lib/use-access-mode";
 import { useOperatorTimeZone } from "@/lib/operator-time-zone";
 import { AccessModeBlockedScreen, AccessModePendingScreen } from "@/components/access-mode-banner";
-import { startCheckoutRedirect } from "@/lib/utils";
+import { startCheckoutRedirect, cn } from "@/lib/utils";
 import { savePendingCheckout } from "@/lib/pending-checkout";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import {
@@ -53,6 +66,9 @@ import {
 } from "@/features/renewal/lifetime-renewal";
 
 const CURRENCY_SYMBOLS: Record<string, string> = { RUB: "₽", USD: "$", EUR: "€" };
+
+/** The notice a held partner balance puts under its disabled button. */
+const UPGRADE_BALANCE_HOLD_NOTICE_ID = "upgrade-partner-balance-hold";
 
 export default function UpgradePage() {
   const { t } = useTranslation();
@@ -273,7 +289,18 @@ function SelectPlan() {
 function SelectDuration() {
   const { t } = useTranslation();
   const { selectedPlan, selectedDurationDays, selectDuration, setStep } = useUpgradeStore();
+  const { defaultCurrency } = useBranding();
+  // «Цены в кабинете»: with EMR on, a term is chosen by its monthly rate.
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const durations = selectedPlan?.durations ?? [];
+  // The catalogue the plan step drew its cards from (same key, already cached):
+  // it carries the price of every term and the points each one earns, so a term
+  // can be picked by what it costs instead of by its day count alone.
+  const { data: catalog } = useQuery({
+    queryKey: ["plans"],
+    queryFn: getPlans,
+    staleTime: 300_000,
+  });
 
   // Only while no term is chosen. Back from the gateway step keeps the choice,
   // and re-advancing then made that Back a no-op. Picking a plan clears the
@@ -299,17 +326,40 @@ function SelectDuration() {
     <div className="space-y-3">
       <h2 className="px-5 text-base font-semibold">{t("upgrade.chooseDuration")}</h2>
       <div className="px-5 grid grid-cols-2 gap-3">
-        {durations.map((d) => (
-          <button
-            key={d.id}
-            onClick={() => selectDuration(d.days)}
-            className="glass-card p-4 text-center transition-all hover:border-(--brand-ink)/30 active:scale-[0.97]"
-          >
-            <span className="text-sm font-medium text-[color:var(--brand-foreground)]">
-              {t("purchase.duration.days", { count: d.days })}
-            </span>
-          </button>
-        ))}
+        {durations.map((d) => {
+          // What this term costs and what it earns, from the catalog. `null`
+          // means the catalog cannot price it (a withdrawn target, no price in
+          // any offered currency) and the button says only the day count, as it
+          // always did.
+          const hint = findDurationPriceHint(catalog, selectedPlan?.id, d.days, defaultCurrency);
+          return (
+            <button
+              key={d.id}
+              onClick={() => selectDuration(d.days)}
+              className="glass-card p-4 text-center transition-all hover:border-(--brand-ink)/30 active:scale-[0.97]"
+            >
+              <span className="text-sm font-medium text-[color:var(--brand-foreground)]">
+                {t("purchase.duration.days", { count: d.days })}
+              </span>
+              {hint !== null && (
+                <span className="mt-1 flex flex-col items-center gap-0.5">
+                  <PriceRate
+                    amount={hint.amount}
+                    days={d.days}
+                    currency={hint.currency}
+                    display={priceDisplay}
+                    size="sm"
+                  />
+                  {hint.cashbackPoints > 0 && (
+                    <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/30">
+                      {t("purchase.duration.cashback", { count: hint.cashbackPoints })}
+                    </span>
+                  )}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       <div className="px-5">
         <StadiumButton fullWidth variant="ghost" onClick={() => setStep("plan")}>
@@ -403,9 +453,19 @@ function useLeaveWithdrawnTarget(): () => void {
   };
 }
 
-function UpgradeReview({ refused }: { readonly refused: boolean }) {
-  const { t } = useTranslation();
+/**
+ * Exported for `web/test/upgrade-review-commerce.test.tsx`: this step is the
+ * whole of what a plan change confirms, and reaching it through `UpgradePage`
+ * would mean standing up the wizard's store, the access-mode gate, react-query
+ * and the checkout chain to assert one discount row. Same precedent as
+ * `SelectDuration` in the purchase page.
+ */
+export function UpgradeReview({ refused }: { readonly refused: boolean }) {
+  const { t, i18n } = useTranslation();
   const dateZone = useOperatorTimeZone();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
   const {
     selectedSubscriptionId,
     selectedPlan,
@@ -413,7 +473,17 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
     selectedGateway,
     selectedSavedPaymentMethodId,
     setStep,
+    reset,
   } = useUpgradeStore();
+  // The catalogue, for the facts a quote does not carry: how the new plan's
+  // traffic is counted, what its second part holds, and the points this change
+  // earns. Same key as the plan step, so this is the list already in hand.
+  const { data: catalog } = useQuery({
+    queryKey: ["plans"],
+    queryFn: getPlans,
+    staleTime: 300_000,
+  });
+  const catalogPlan = catalog?.find((plan) => String(plan.id) === String(selectedPlan?.id));
   const { data: paymentMethodsData } = useQuery({
     queryKey: ["payment-methods"],
     queryFn: getPaymentMethods,
@@ -471,6 +541,66 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withdrawn]);
 
+  // A partner can pay for a plan change from the balance, exactly as for a
+  // purchase and a renewal: the panel takes an UPGRADE through the same gate.
+  // The button is offered on the same terms those two screens use — an active
+  // partner, payments enabled, the balance in this quote's currency, and enough
+  // of it — so it is never a press the panel would refuse.
+  const { data: partner } = useQuery({
+    queryKey: ["partner", "info"],
+    queryFn: getPartnerInfo,
+    staleTime: 60_000,
+  });
+  const balanceHold = standingBalanceHold(partner?.balanceHold);
+  const balanceMutation = useMutation({
+    mutationFn: () =>
+      payWithPartnerBalance({
+        purchaseType: "UPGRADE",
+        planId: String(selectedPlan!.id),
+        durationDays: selectedDurationDays!,
+        subscriptionId: selectedSubscriptionId!,
+      }),
+    onSuccess: () => {
+      toast.success(t("upgrade.balancePaid"));
+      void queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["partner", "info"] });
+      // The plan change is done: there is no new subscription to wait for and
+      // no payment page to poll.
+      reset();
+      navigate("/dashboard", { replace: true });
+    },
+    onError: (err) => {
+      // Signed out elsewhere, or the panel could not say: nothing was paid.
+      const sessionRefusal = readSessionCheckRefusal(err);
+      if (sessionRefusal !== null) {
+        if (sessionRefusal === "unavailable") toast.error(t("auth.sessionCheckUnavailable"));
+        return;
+      }
+      // The balance went on hold after this page read the partner info: say so,
+      // and re-read it so the notice under the button takes over.
+      const holdMessage = balanceHoldRefusalMessage(
+        err,
+        t,
+        partner?.balanceHold?.timezone ?? null,
+        i18n.language,
+      );
+      if (holdMessage !== null) {
+        toast.error(holdMessage);
+        void queryClient.invalidateQueries({ queryKey: ["partner", "info"] });
+        return;
+      }
+      // A subscription with no end date is not changed by a payment, from the
+      // balance either; nothing left it.
+      if (isLifetimeRenewalRefusal(err)) {
+        toast.error(t("upgrade.lifetime"));
+        void queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.all });
+        reset();
+        return;
+      }
+      toast.error(t("upgrade.balanceError"));
+    },
+  });
+
   if (isLoading || withdrawn) {
     return (
       <div className="flex h-48 items-center justify-center">
@@ -512,6 +642,16 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
   // than the field — the review says exactly what it always said.
   const paidRemainderDays =
     typeof quote.paidRemainderDays === "number" && quote.paidRemainderDays > 0 ? quote.paidRemainderDays : 0;
+  // The two facts about the new plan the quote does not carry.
+  const trafficStrategy = trafficStrategyKey(catalogPlan?.trafficLimitStrategy);
+  const secondPartTraffic = describeSecondPartTraffic(catalogPlan?.secondPart, t);
+  // Points this change earns. The catalogue computes them with the very rule the
+  // panel credits with, so this is the amount that will be added and not an
+  // estimate; `0` (an older panel, cashback off, a partner) prints no line.
+  const expectedPoints = planDurationPoints(catalog, selectedPlan?.id, quote.durationDays);
+  // «Цены в кабинете»: with EMR on, the total is the monthly rate of this term.
+  const rateShown = priceDisplay.emr && showsMonthlyRate(quote.durationDays);
+  const balanceEligible = canPayWithPartnerBalance(partner, quote.finalPrice, quote.currency);
   return (
     <div className="px-5 space-y-4">
       <h2 className="text-base font-semibold">{t("upgrade.reviewTitle")}</h2>
@@ -521,16 +661,55 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
           label={t("purchase.quote.duration")}
           value={t("purchase.duration.days", { count: quote.durationDays })}
         />
+        {trafficStrategy !== null && (
+          <Row label={t("purchase.quote.trafficReset")} value={t(trafficStrategy)} />
+        )}
+        {secondPartTraffic !== null && (
+          <Row label={t("purchase.quote.secondPart")} value={secondPartTraffic} />
+        )}
         <Row label={t("purchase.quote.method")} value={selectedGateway?.label ?? "—"} />
         {savedMethod && (
           <Row label={t("purchase.quote.savedMethod")} value={formatSavedPaymentMethodTitle(savedMethod, t)} />
         )}
+        {/* The discount the panel priced with. A plan change is priced like any
+            other purchase, and the BFF has always sent these two — the review
+            just never read them, so a promo code that worked elsewhere showed
+            no trace of itself here. */}
+        {quote.discountPercent > 0 && (
+          <Row label={t("upgrade.discount")} value={`−${quote.discountPercent}%`} accent="text-emerald-400" />
+        )}
+        {quote.discountPercent > 0 && quote.basePrice > quote.finalPrice && (
+          <Row
+            label={t("upgrade.basePrice")}
+            value={`${symbol}${quote.basePrice.toFixed(2)} ${quote.currency}`}
+            strike
+          />
+        )}
+        {expectedPoints > 0 && (
+          <Row
+            label={t("upgrade.cashback")}
+            value={t("purchase.duration.cashback", { count: expectedPoints })}
+          />
+        )}
         <div className="flex items-center justify-between px-4 py-3.5">
           <span className="font-semibold">{t("upgrade.total")}</span>
-          <span className="text-lg font-bold text-(--brand-ink-text)">
-            {symbol}
-            {quote.finalPrice.toFixed(2)} {quote.currency}
-          </span>
+          {rateShown ? (
+            <span className="flex flex-col items-end">
+              <PriceRate
+                amount={quote.finalPrice}
+                days={quote.durationDays}
+                currency={quote.currency}
+                display={priceDisplay}
+                className="justify-end text-lg font-bold text-(--brand-ink-text)"
+              />
+              <span className="text-[11px] opacity-[0.60]">{quote.currency}</span>
+            </span>
+          ) : (
+            <span className="text-lg font-bold text-(--brand-ink-text)">
+              {symbol}
+              {quote.finalPrice.toFixed(2)} {quote.currency}
+            </span>
+          )}
         </div>
       </div>
       <TipCard tone="info">
@@ -541,6 +720,17 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
       )}
       {carriedLine !== null && <TipCard tone="info">{carriedLine}</TipCard>}
       {addOnsLine !== null && <TipCard tone="info">{addOnsLine}</TipCard>}
+      {/* A promo code on a plan change: the panel prices UPGRADE through the
+          same discount path as a purchase, so the field belongs here too — and
+          it drives the panel's own steps (which subscription, create one). */}
+      <PromoInput
+        onPromoApplied={(code) => {
+          if (code) {
+            void queryClient.invalidateQueries({ queryKey: ["upgrade-quote"] });
+          }
+        }}
+        activate={activatePromocode}
+      />
       {/* What «для автоматического списания» agrees to: the new plan's price,
           every term, from now on. */}
       <AutopayConsentNotice
@@ -559,10 +749,35 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
           size="lg"
           glow
           icon={<Check className="h-5 w-5" />}
+          disabled={balanceMutation.isPending || balanceMutation.isSuccess}
           onClick={() => setStep("checkout")}
         >
           {t("upgrade.pay")}
         </StadiumButton>
+      )}
+      {/* One plan change, one payment: the balance pays in place with this
+          review still on screen, so Pay takes no tap while that is out or done.
+          On hold after a password recovery it is still offered — without a
+          press — and the notice under it says for how long and why. */}
+      {!refused && balanceEligible && partner && (
+        <>
+          <StadiumButton
+            fullWidth
+            variant="secondary"
+            loading={balanceMutation.isPending}
+            disabled={balanceMutation.isSuccess || balanceHold !== null}
+            aria-describedby={balanceHold ? UPGRADE_BALANCE_HOLD_NOTICE_ID : undefined}
+            onClick={() => balanceMutation.mutate()}
+          >
+            {t("upgrade.payWithBalance", {
+              amount: (partner.balance / 100).toFixed(2),
+              currency: partner.balanceCurrency,
+            })}
+          </StadiumButton>
+          {balanceHold && (
+            <PartnerBalanceHoldNotice hold={balanceHold} id={UPGRADE_BALANCE_HOLD_NOTICE_ID} />
+          )}
+        </>
       )}
       <StadiumButton fullWidth variant="ghost" onClick={() => setStep("gateway")}>
         {t("upgrade.change")}
@@ -571,11 +786,23 @@ function UpgradeReview({ refused }: { readonly refused: boolean }) {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({
+  label,
+  value,
+  accent,
+  strike,
+}: {
+  label: string;
+  value: string;
+  /** Tailwind text colour for the value, e.g. the discount's green. */
+  accent?: string;
+  /** The value is a price that no longer applies — struck through. */
+  strike?: boolean;
+}) {
   return (
     <div className="flex items-center justify-between px-4 py-3 text-sm">
       <span className="text-[color:var(--brand-muted-foreground)]">{label}</span>
-      <span className="font-medium">{value}</span>
+      <span className={cn("font-medium", accent, strike && "line-through opacity-[0.55]")}>{value}</span>
     </div>
   );
 }

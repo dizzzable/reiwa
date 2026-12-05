@@ -1,7 +1,9 @@
 /**
  * The cabinet's name in the head of every document it serves: the browser tab,
  * and the preview of any cabinet link (the owner's decision of 26.09.2026 —
- * the operator's name, never «Reiwa»; no description and no image).
+ * the operator's name, never «Reiwa»; the description and the picture are the
+ * operator's own «Слоган» and icon since 05.12.2026, and absent when they set
+ * neither).
  *
  * ── Why the server writes it ─────────────────────────────────────────────────
  *
@@ -25,6 +27,11 @@
  *    name the cabinet shows subscribers everywhere else — the header, the
  *    splash, the name under the home-screen icon. When the brand is the stock
  *    one, the title stands in.
+ *  - The DESCRIPTION and the IMAGE are the operator's «Слоган» and the
+ *    `pwaIconUrl → logoUrl` icon (`documentPreviewOf`). They are the reason a
+ *    link sent to a messenger shows a sentence and a picture instead of a
+ *    one-line title. Neither is invented: no slogan means no description, no
+ *    icon means no image.
  *
  * «Reiwa» is what the panel answers for a brand name that was never set, and it
  * is what the build's `<title>` already says. So an operator whose only name is
@@ -50,6 +57,26 @@ export interface DocumentNames {
   readonly title: string;
   /** `og:site_name`: the brand, or the title when the brand is the stock one. */
   readonly siteName: string;
+}
+
+/**
+ * The link-preview extras: the operator's slogan and an icon a messenger can
+ * show beside the title.
+ *
+ * The cabinet wrote only names, so a shared link unfurled as a bare title —
+ * while the operator's slogan was already available and already served as the
+ * web manifest's `description`. Both fields are the operator's own.
+ */
+export interface DocumentPreview {
+  /** `og:description` / `twitter:description`: «Слоган» of the brand. */
+  readonly description: string | null;
+  /**
+   * `og:image` / `twitter:image`: the PWA icon, else the logo. An ABSOLUTE url
+   * or a same-origin path — `applyDocumentTitle` makes it absolute when the
+   * cabinet knows its public address. `data:` payloads are refused: no unfurler
+   * fetches one, and inlining a base64 icon would be paid on every page load.
+   */
+  readonly image: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,4 +110,34 @@ export function documentNamesOf(publicConfig: unknown): DocumentNames | null {
     cleanDocumentName(platform['webTitle']) || cleanDocumentName(platform['projectName']) || ownBrand;
   if (title.length === 0) return null;
   return { title, siteName: ownBrand || title };
+}
+
+/** A preview image the cabinet may hand to an unfurler, or `null`. */
+function readPreviewImage(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_DOCUMENT_NAME_LENGTH) return null;
+  // `data:` is refused on purpose: no unfurler fetches an inline payload, and
+  // base64 icons of half a megabyte are exactly what the panel's own
+  // `MAX_INLINE_HEAD_ICON_LENGTH` exists to keep out of the document.
+  if (/^data:/i.test(trimmed)) return null;
+  // Absolute, or a same-origin path — the two shapes the panel stores.
+  if (!/^(?:https?:\/\/|\/)/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * The slogan and the icon the document's link preview carries.
+ *
+ * Neither is required: an operator with no «Слоган» gets no description, and one
+ * with no icon gets no image — the document served before this existed. The
+ * image prefers the PWA icon and falls back to the logo, the same
+ * `pwaIconUrl → logoUrl` chain the head and the manifest use.
+ */
+export function documentPreviewOf(publicConfig: unknown): DocumentPreview {
+  const config = isRecord(publicConfig) ? publicConfig : {};
+  const branding = isRecord(config['branding']) ? config['branding'] : {};
+  const description = cleanDocumentName(branding['tagline']) || null;
+  const image = readPreviewImage(branding['pwaIconUrl']) ?? readPreviewImage(branding['logoUrl']);
+  return { description, image };
 }

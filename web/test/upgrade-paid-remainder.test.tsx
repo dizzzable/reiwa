@@ -23,6 +23,11 @@ const api = vi.hoisted(() => ({
   getPaymentMethods: vi.fn(async () => ({ methods: [] })),
   getPlans: vi.fn(),
   getQuote: vi.fn(),
+  // The review offers the partner balance, which the panel accepts for an
+  // UPGRADE exactly as for a purchase and a renewal.
+  getPartnerInfo: vi.fn(async () => null),
+  // A promo code on a plan change drives the panel's own activation steps.
+  activatePromocode: vi.fn(),
   getUpgradeOptions: vi.fn(),
 }));
 const translate = vi.hoisted(() => ({
