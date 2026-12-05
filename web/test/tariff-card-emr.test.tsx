@@ -121,7 +121,7 @@ afterEach(() => {
 
 describe("TariffCard and the effective monthly rate", () => {
   it("keeps printing the period total when the section is off", () => {
-    render(<TariffCard plan={plan([duration("d1", 30, "10.00"), duration("d2", 365, "96.00")])} />);
+    render(<TariffCard plan={plan([duration("d1", 30, "10.00"), duration("d2", 365, "96.00")])} onClick={() => undefined} />);
 
     // The shipped card prints the CHEAPEST TOTAL (the month) and the shortest
     // period, not a rate.
@@ -132,7 +132,7 @@ describe("TariffCard and the effective monthly rate", () => {
 
   it("prints the cheapest monthly RATE, not the cheapest total divided", () => {
     display.emr = true;
-    render(<TariffCard plan={plan([duration("d1", 30, "10.00"), duration("d2", 365, "96.00")])} />);
+    render(<TariffCard plan={plan([duration("d1", 30, "10.00"), duration("d2", 365, "96.00")])} onClick={() => undefined} />);
 
     // 96.00 / 12 = 8.00 a month — cheaper than 10.00, and the number the card
     // must advertise as «от».
@@ -147,7 +147,7 @@ describe("TariffCard and the effective monthly rate", () => {
   it("drops the period total when the operator removed it", () => {
     display.emr = true;
     display.showPeriodTotal = false;
-    render(<TariffCard plan={plan([duration("d1", 90, "30.00")])} />);
+    render(<TariffCard plan={plan([duration("d1", 90, "30.00")])} onClick={() => undefined} />);
 
     expect(text()).toContain("10.00");
     expect(text()).toContain("plans.perMonth");
@@ -157,7 +157,7 @@ describe("TariffCard and the effective monthly rate", () => {
 
   it("has no monthly price for a period shorter than a month", () => {
     display.emr = true;
-    render(<TariffCard plan={plan([duration("d1", 7, "4.00")])} />);
+    render(<TariffCard plan={plan([duration("d1", 7, "4.00")])} onClick={() => undefined} />);
 
     expect(text()).toContain("4.00");
     expect(text()).not.toContain("plans.perMonth");
