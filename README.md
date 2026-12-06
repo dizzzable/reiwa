@@ -339,7 +339,7 @@ reiwa/
 
 | Технология | Версия | Назначение |
 |-----------|--------|-----------|
-| Node.js | 24 | Runtime |
+| Node.js | 26 | Runtime (`.nvmrc`) |
 | TypeScript | 6 | Type safety |
 | Express | 5 | BFF / HTTP-сервер |
 | grammY | 1.42 | Telegram-бот |
@@ -422,17 +422,22 @@ Edge-поверхность, которую потребляет кабинет 
 ## 🧪 Quality Gates
 
 ```bash
-# Edge (backend)
-npm run check              # TypeScript no-emit (0 errors policy)
-npm test                   # vitest unit suite
-npm run test:pbt           # property-based (node:test + fast-check)
+# Edge (backend), из корня — тот же порядок, что в CI
+npm run check                              # TypeScript no-emit (0 errors policy)
+npm run build
+npx tsc -p tsconfig.test.json              # типы тестов сервера
+npx tsc -p web/tsconfig.test.json --noEmit # типы тестов SPA
+npm test                                   # vitest unit suite
+npm run test:pbt                           # property-based (node:test + fast-check)
 
 # Frontend
 cd web
+npm run lint               # ESLint (web/eslint.config.mjs)
+npm run typecheck
 npm run build              # tsc -b + vite build
 ```
 
-> В reiwa ESLint не настроен — гейты держим через `tsc` + тесты + сборку.
+> ESLint настроен только в `web/` (`web/eslint.config.mjs`, `npm run lint` в CI). У серверной части в корне ESLint нет — там гейты держим через `tsc` + тесты + сборку.
 
 ---
 
@@ -453,7 +458,7 @@ npm run build              # tsc -b + vite build
 
 ## 🔗 Связь с Rezeis
 
-Reiwa и [`rezeis-admin`](https://github.com/dizzzable/rezeis) версионируются **в lockstep** (одинаковая версия в обоих репозиториях). Reiwa — это лицо для пользователя; админ-истина и операционные инструменты остаются в `rezeis-admin`. Reiwa **не является** копией Remnawave Panel — это Rezeis-owned сервис с интеграцией Remnawave за admin-owned швами.
+Reiwa и [`rezeis-admin`](https://github.com/dizzzable/rezeis) выпускаются **парой**, но номера версий у половинок свои и не совпадают. Какие версии кабинета и панели совместимы и с какого выпуска каждой половинки появилась каждая общая возможность, записано в таблице пар — `TABLE_RELEASES` и `PAIR_FEATURES` в [`e2e/e2e-runner.ts`](https://github.com/dizzzable/rezeis/blob/main/e2e/e2e-runner.ts) панели; по ней сквозной E2E проверяет каждую связку. Что обновлять вместе, сказано в заметках к выпуску. Reiwa — это лицо для пользователя; админ-истина и операционные инструменты остаются в `rezeis-admin`. Reiwa **не является** копией Remnawave Panel — это Rezeis-owned сервис с интеграцией Remnawave за admin-owned швами.
 
 ---
 
