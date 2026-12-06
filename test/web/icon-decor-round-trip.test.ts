@@ -1,11 +1,33 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
 import { describePublicConfigSnapshot } from "../../src/application/ports/public-config-persistence.port";
-import { resolveBrandingThemeMode, resolveIconEffect } from "@/types/branding";
+import {
+  DEFAULT_PUBLIC_CONFIG,
+  ICON_EFFECTS,
+  resolveBrandingThemeMode,
+  resolveIconEffect,
+} from "@/types/branding";
 import type { Branding } from "@/types/branding";
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  CANONICAL_FIXTURE_FORM,
+  canonicalise,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  ICON_DECOR_SAVES_SURFACE,
+} from "../support/panel-parity-digest.js";
+import {
+  PANEL_BRANDING_VOCABULARY,
+  PANEL_ICON_DECOR_SAVES,
+} from "../support/panel-parity-manifest.js";
 
 /**
  * One dashboard-icon decoration, carried from the panel control that set it to
@@ -44,7 +66,50 @@ import type { Branding } from "@/types/branding";
  * overwrite the root. Anything it forgets to carry is silently absent for every
  * operator who uses light/dark variants and present for everyone else, which is
  * as close to unreproducible as a bug gets.
+ *
+ * ── WHAT RUNS WHERE ─────────────────────────────────────────────────────────
+ * Stages 1–4 are the panel's code, and only a machine holding both checkouts
+ * can run them; reiwa's CI checks out reiwa alone, so the cases that DRIVE the
+ * panel skip there. Stages 2–4 are nonetheless checked in CI, as data: the
+ * panel runs a fixed list of probes through its DTO, gate, persistence and
+ * cabinet projection (`rezeis-admin/test/helpers/reiwa-parity-saves.ts`) and
+ * pins the outcome by `ICON_DECOR_SAVES_DIGEST`; this repository keeps the
+ * same outcome as `PANEL_ICON_DECOR_SAVES`, pinned by the same literal, and
+ * "what the panel sends, against the cabinet" pushes every accepted value
+ * through stages 5 and 6 here. Only stage 1 — the panel's Zod form — is left
+ * to the local cases.
  */
+
+/**
+ * SHA-256 of `PANEL_ICON_DECOR_SAVES`. Identical to `ICON_DECOR_SAVES_DIGEST`
+ * in `rezeis-admin/test/reiwa-parity-digest.spec.ts`, computed there from the
+ * panel's LIVE stages 2–4.
+ */
+const ICON_DECOR_SAVES_DIGEST =
+  "b9f8ab8879c4b0bdee0ff123ecf474aa2174be1f6428f83fd123c912e6cbba54";
+
+/** The cabinet's own default public config, as it crosses the wire. */
+const DEFAULT_WIRE = JSON.parse(JSON.stringify(DEFAULT_PUBLIC_CONFIG)) as Record<string, unknown> & {
+  readonly branding: Record<string, unknown>;
+};
+
+/** Every icon key some component of the cabinet reads, by its `useIconDecor("…")` call. */
+function cabinetIconKeys(): string[] {
+  const keys = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.tsx?$/.test(entry)) {
+        for (const match of readFileSync(full, "utf8").matchAll(/useIconDecor\("([^"]+)"\)/g)) {
+          keys.add(match[1] as string);
+        }
+      }
+    }
+  };
+  walk(fileURLToPath(new URL("../../web/src/", import.meta.url)));
+  return [...keys].sort();
+}
 
 /** The sibling checkout itself: `<workspace>/rezeis/rezeis-admin/`. */
 const PANEL_REPO_URL = new URL("../../../rezeis/rezeis-admin/", import.meta.url);
@@ -152,8 +217,12 @@ const VALIDATION_MESSAGES = {
   gradientInvalid: "gradient-invalid",
 } as const;
 
-/** Exactly the five keys the panel's section offers and the cabinet reads. */
-const ICON_KEYS = ["quests", "wheel", "bell", "buy", "promo"] as const;
+/**
+ * The keys the panel's section offers — the digest-pinned vocabulary, not a
+ * list restated here (the restated one had drifted: it lacked `contests`).
+ * "what the panel sends" below checks that the cabinet reads exactly these.
+ */
+const ICON_KEYS = PANEL_BRANDING_VOCABULARY.vocabularies["dashboardIconKeys"] ?? [];
 
 interface RoundTripResult {
   /** Stage that refused the value, or `null` when it reached the cabinet. */
@@ -319,7 +388,7 @@ describe("dashboard icon decoration round trip, panel → API → cabinet", () =
     console.info(
       hasSibling
         ? `icon-decor round trip: driving the panel at ${PANEL_REPO_PATH}`
-        : `icon-decor round trip: no sibling checkout at ${PANEL_REPO_PATH} — cases skip`,
+        : `icon-decor round trip: no sibling checkout at ${PANEL_REPO_PATH} — the panel-driven cases SKIP (they need the panel code); ICON_DECOR_SAVES_DIGEST and the cabinet half still run`,
     );
     if (hasSiblingRepo) {
       expect(
@@ -329,6 +398,92 @@ describe("dashboard icon decoration round trip, panel → API → cabinet", () =
     }
     expect(typeof resolveBrandingThemeMode).toBe("function");
     expect(typeof describePublicConfigSnapshot).toBe("function");
+  });
+
+  describe("what the panel sends, against the cabinet", () => {
+    // Runs everywhere. Every value comes from `PANEL_ICON_DECOR_SAVES`, the
+    // panel's own stages 2–4 recorded as data and pinned in both repositories.
+    const accepted = Object.entries(PANEL_ICON_DECOR_SAVES).filter(([, outcome]) => outcome.accepted);
+
+    /** Stages 5 and 6 over one delivered map; returns what the components read. */
+    const deliver = (delivered: unknown, withThemeVariants: boolean): unknown => {
+      const branding: Record<string, unknown> = { ...DEFAULT_WIRE.branding, iconDecor: delivered };
+      if (withThemeVariants) branding["themeVariants"] = deriveThemeVariants(branding);
+      const rejection = describePublicConfigSnapshot({ ...DEFAULT_WIRE, branding });
+      expect(
+        rejection,
+        `the cabinet's snapshot guard refuses a value the panel's API accepts and sends — the ENTIRE branding snapshot would be discarded: ${JSON.stringify(rejection)}`,
+      ).toBeNull();
+      return resolveBrandingThemeMode(branding as unknown as Branding, "dark").iconDecor ?? {};
+    };
+
+    it("states the saves digest before computing it, over something", () => {
+      expect(ICON_DECOR_SAVES_DIGEST).toBe(
+        "b9f8ab8879c4b0bdee0ff123ecf474aa2174be1f6428f83fd123c912e6cbba54",
+      );
+      expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
+      expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+
+      // NON-VACUITY: the probes split both ways, and the reported edit is one
+      // the panel takes.
+      expect(accepted.length).toBeGreaterThan(20);
+      expect(accepted.length).toBeLessThan(Object.keys(PANEL_ICON_DECOR_SAVES).length);
+      expect(PANEL_ICON_DECOR_SAVES["the reported case"]?.accepted).toBe(true);
+      for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+        expect(ICON_DECOR_SAVES_DIGEST).not.toBe(vacuous);
+      }
+
+      const computed = digestOf(PANEL_ICON_DECOR_SAVES);
+      expect(computed, digestDriftMessage(ICON_DECOR_SAVES_SURFACE, computed, "reiwa")).toBe(
+        ICON_DECOR_SAVES_DIGEST,
+      );
+    });
+
+    it("takes every decoration the panel's API sends, and delivers it unchanged", () => {
+      for (const [name, outcome] of accepted) {
+        expect(deliver(outcome.delivered, false), name).toEqual(outcome.delivered);
+      }
+    });
+
+    it("delivers it unchanged where the installation has light and dark variants", () => {
+      // Stage 6 rebuilds the branding object field by field when a variant
+      // exists. A field it forgets is absent for exactly those operators.
+      for (const [name, outcome] of accepted) {
+        expect(deliver(outcome.delivered, true), name).toEqual(outcome.delivered);
+      }
+    });
+
+    it("draws every effect the panel offers, and degrades an unknown one to none", () => {
+      const panelEffects = PANEL_BRANDING_VOCABULARY.vocabularies["iconEffects"] ?? [];
+      expect(panelEffects.length).toBeGreaterThan(2);
+      expect(
+        [...ICON_EFFECTS].sort(),
+        "the cabinet's ICON_EFFECTS and the panel's have diverged — an effect the operator picks would draw nothing",
+      ).toEqual([...panelEffects].sort());
+      for (const effect of panelEffects) expect(resolveIconEffect(effect)).toBe(effect);
+
+      const newer = PANEL_ICON_DECOR_SAVES["an effect from a newer panel"];
+      expect(newer?.accepted, "the panel no longer stores an effect it does not know").toBe(true);
+      const delivered = deliver(newer?.delivered, false) as Record<string, { effect?: string }>;
+      expect(resolveIconEffect(delivered["quests"]?.effect)).toBe("none");
+    });
+
+    it("reads exactly the icon keys the panel offers", () => {
+      // The keys are written in one repository and read in the other, with
+      // nothing but agreement between them. A rename on either side lands here.
+      expect(ICON_KEYS.length).toBeGreaterThan(4);
+      expect(
+        cabinetIconKeys(),
+        "a dashboard icon reads a key the panel does not offer, or the panel offers one no icon reads",
+      ).toEqual([...ICON_KEYS].sort());
+    });
+
+    it("is refused at the panel, not dropped in silence, for a colour without its hash", () => {
+      // `ff4081` is what a colour input yields if a `#` is dropped along the
+      // way. Stored and dropped by the normaliser, the operator would get
+      // `200 OK` and an unchanged icon with nothing to point at.
+      expect(PANEL_ICON_DECOR_SAVES["a colour without its hash"]?.accepted).toBe(false);
+    });
   });
 
   describe.skipIf(!hasSibling)("the operator's actual edit", () => {

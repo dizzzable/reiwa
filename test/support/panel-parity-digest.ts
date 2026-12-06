@@ -324,3 +324,19 @@ export const SERVERS_GLOBE_SURFACE: ParitySurface = {
   remedy:
     "run rezeis-admin/web/scripts/sync-originkit.mjs so the panel's originkit/ is this one again — never edit the copy by hand",
 };
+
+export const ICON_DECOR_SAVES_SURFACE: ParitySurface = {
+  title: "What the panel's API makes of a dashboard-icon decoration",
+  panelSources: [
+    "rezeis-admin/src/modules/settings/dto/update-branding-settings.dto.ts — IsIconDecorMap",
+    "rezeis-admin/src/modules/settings/utils/branding-settings.util.ts — readIconDecorMap, mergeBrandingSettings, toCabinetBranding",
+    "rezeis-admin/test/helpers/reiwa-parity-saves.ts — iconDecorProbes()",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_ICON_DECOR_SAVES",
+  ],
+  reiwaConstant: "ICON_DECOR_SAVES_DIGEST",
+  reiwaFile: "reiwa/test/web/icon-decor-round-trip.test.ts",
+  rezeisConstant: "ICON_DECOR_SAVES_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "regenerate PANEL_ICON_DECOR_SAVES from rezeis-admin's iconDecorSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
+};

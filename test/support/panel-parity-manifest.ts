@@ -1224,3 +1224,201 @@ export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
     { source: "^too-many-entries\\[max=(\\d+)\\]$", flags: "" },
   ],
 };
+
+/**
+ * One probe through the panel's stages 2–4 — the API's DTO (with `main.ts`'s
+ * pipe options), the changed-field gate, persistence, and the projection the
+ * internal endpoint serves the cabinet. Produced by
+ * `rezeis-admin/test/helpers/reiwa-parity-saves.ts`.
+ */
+export interface PanelSaveOutcome {
+  readonly input: unknown;
+  /** False: the API refused it, or the save was a no-op. */
+  readonly accepted: boolean;
+  /** The field exactly as the cabinet is sent it; `null` when refused. */
+  readonly delivered: unknown;
+}
+
+/**
+ * `iconDecor` probes through the panel's stages 2–4, from
+ * `iconDecorSaves()` in `rezeis-admin/test/helpers/reiwa-parity-saves.ts`:
+ * the probe input, whether the panel's API took it, and the value the
+ * cabinet is then sent. Pinned by `ICON_DECOR_SAVES_DIGEST`.
+ */
+export const PANEL_ICON_DECOR_SAVES: Readonly<Record<string, PanelSaveOutcome>> = {
+  "the reported case": {
+    input: {"quests":{"effect":"glow","color":"#f59e0b"},"buy":{"effect":"pulse","color":"#22c55e"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glow","color":"#f59e0b"},"buy":{"effect":"pulse","color":"#22c55e"}},
+  },
+  "every key the panel offers": {
+    input: {"quests":{"effect":"pulse","color":"#ff0055"},"wheel":{"effect":"pulse","color":"#ff0055"},"contests":{"effect":"pulse","color":"#ff0055"},"bell":{"effect":"pulse","color":"#ff0055"},"buy":{"effect":"pulse","color":"#ff0055"},"promo":{"effect":"pulse","color":"#ff0055"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"pulse","color":"#ff0055"},"wheel":{"effect":"pulse","color":"#ff0055"},"contests":{"effect":"pulse","color":"#ff0055"},"bell":{"effect":"pulse","color":"#ff0055"},"buy":{"effect":"pulse","color":"#ff0055"},"promo":{"effect":"pulse","color":"#ff0055"}},
+  },
+  "an effect from a newer panel": {
+    input: {"quests":{"effect":"supernova"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"supernova"}},
+  },
+  "a colour without its hash": {
+    input: {"quests":{"color":"ff4081"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a three-digit colour": {
+    input: {"bell":{"color":"#0af"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#0af"}},
+  },
+  "an upper-case colour": {
+    input: {"bell":{"color":"#FF4081"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#FF4081"}},
+  },
+  "an eight-digit colour": {
+    input: {"bell":{"color":"#00aaff80"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#00aaff80"}},
+  },
+  "an upper-case effect": {
+    input: {"quests":{"effect":"Glow"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a padded effect": {
+    input: {"quests":{"effect":" glow "}},
+    accepted: false,
+    delivered: null,
+  },
+  "an unknown member": {
+    input: {"quests":{"effect":"glow","size":2}},
+    accepted: false,
+    delivered: null,
+  },
+  "an empty entry": {
+    input: {"quests":{}},
+    accepted: true,
+    delivered: {},
+  },
+  "no decoration at all": {
+    input: {},
+    accepted: true,
+    delivered: {},
+  },
+  "the 64-entry cap": {
+    input: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"}},
+    accepted: true,
+    delivered: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"}},
+  },
+  "one over the cap": {
+    input: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"},"icon-64":{"effect":"glow"}},
+    accepted: false,
+    delivered: null,
+  },
+  "the 'none' effect": {
+    input: {"quests":{"effect":"none"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"none"}},
+  },
+  "the 'pulse' effect": {
+    input: {"quests":{"effect":"pulse"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"pulse"}},
+  },
+  "the 'shake' effect": {
+    input: {"quests":{"effect":"shake"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"shake"}},
+  },
+  "the 'glow' effect": {
+    input: {"quests":{"effect":"glow"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glow"}},
+  },
+  "the 'glint' effect": {
+    input: {"quests":{"effect":"glint"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glint"}},
+  },
+  "the 'iridescent' effect": {
+    input: {"quests":{"effect":"iridescent"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"iridescent"}},
+  },
+  "the 'default' glyph": {
+    input: {"quests":{"glyph":"default"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"default"}},
+  },
+  "the 'sparkles' glyph": {
+    input: {"quests":{"glyph":"sparkles"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"sparkles"}},
+  },
+  "the 'gift' glyph": {
+    input: {"quests":{"glyph":"gift"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"gift"}},
+  },
+  "the 'star' glyph": {
+    input: {"quests":{"glyph":"star"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"star"}},
+  },
+  "the 'trophy' glyph": {
+    input: {"quests":{"glyph":"trophy"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"trophy"}},
+  },
+  "the 'crown' glyph": {
+    input: {"quests":{"glyph":"crown"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"crown"}},
+  },
+  "the 'flame' glyph": {
+    input: {"quests":{"glyph":"flame"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"flame"}},
+  },
+  "the 'zap' glyph": {
+    input: {"quests":{"glyph":"zap"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"zap"}},
+  },
+  "the 'rocket' glyph": {
+    input: {"quests":{"glyph":"rocket"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"rocket"}},
+  },
+  "the 'heart' glyph": {
+    input: {"quests":{"glyph":"heart"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"heart"}},
+  },
+  "the 'gem' glyph": {
+    input: {"quests":{"glyph":"gem"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"gem"}},
+  },
+  "the 'target' glyph": {
+    input: {"quests":{"glyph":"target"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"target"}},
+  },
+  "the 'bell' glyph": {
+    input: {"quests":{"glyph":"bell"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"bell"}},
+  },
+  "the 'cart' glyph": {
+    input: {"quests":{"glyph":"cart"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"cart"}},
+  },
+  "the 'ticket' glyph": {
+    input: {"quests":{"glyph":"ticket"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"ticket"}},
+  },
+};
