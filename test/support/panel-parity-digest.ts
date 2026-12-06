@@ -250,3 +250,17 @@ export const BRANDING_DELIVERY_SURFACE: ParitySurface = {
   rezeisConstant: "BRANDING_DELIVERY_DIGEST",
   rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
 };
+
+export const ICON_EFFECT_CSS_SURFACE: ParitySurface = {
+  title: "The icon effect CSS shared with the panel preview",
+  panelSources: [
+    "reiwa/web/src/index.css — the block between /* icon-effects:begin and /* icon-effects:end */, and its reduced-motion .icon-effect-* rules",
+    "rezeis-admin/web/src/features/branding/icon-effects-preview.css — the panel's copy of both",
+  ],
+  reiwaConstant: "ICON_EFFECT_CSS_DIGEST",
+  reiwaFile: "reiwa/test/web/icon-effect-css-parity.test.ts",
+  rezeisConstant: "ICON_EFFECT_CSS_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "copy the marked block from reiwa's web/src/index.css into the panel's icon-effects-preview.css unchanged (reduced-motion rules keep the panel's :root:not([data-force-icon-motion]) scope)",
+};
