@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,6 +9,7 @@ import {
 } from '@/components/reactbits/originkit/globe-preferences'
 import { countryPoint } from '@/features/servers/country-points'
 import { EntryBrandTile } from '@/components/ui/entry-brand-tile'
+import { stripCapacity } from './entry-place-strip'
 import { useBranding } from '@/lib/branding-provider'
 import type { EntryPlace, EntryRouteSpeed, EntrySettings } from '@/lib/entry-settings'
 import { isEntryMediaUrl } from '@/lib/entry-settings'
@@ -124,22 +125,7 @@ export function EntryVisualPane({ entry }: { readonly entry: EntrySettings }) {
       aria-hidden="true"
     >
       {entry.visual === 'globe' || entry.visual === 'globe-mesh' || entry.visual === 'dither' ? (
-        <div className="relative flex h-full w-full flex-col">
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <PlanetStage
-              variant={entry.visual}
-              showMarkers={entry.showMarkers}
-              showRoutes={entry.showRoutes}
-              labelColor={entry.labelColor}
-              routeColor={entry.routeColor}
-              places={entry.places}
-              routeSpeed={entry.routeSpeed}
-            />
-          </div>
-          {/* The strip under the planet, as on the reference: the same places,
-              with their city and latency, readable without hovering anything. */}
-          <EntryPlaceStrip places={entry.places} />
-        </div>
+        <PlanetPane entry={entry} variant={entry.visual} />
       ) : entry.visual === 'media' ? (
         <MediaPane url={entry.mediaUrl} scrim={entry.mediaScrim} />
       ) : entry.visual === 'brand' ? (
@@ -178,23 +164,188 @@ function useIsWideEnough(): boolean {
 }
 
 /**
+ * The sphere's diameter as a share of its box's height, per planet — measured
+ * in a browser at the default parameters: the globe's camera (fov 50° at
+ * 2.5 / scale) gives 0.67, the mesh planet 0.53, and the dither planet and the
+ * still sphere fill their box.
+ */
+const PLANET_SPHERE_FRACTION: Readonly<Record<'globe' | 'globe-mesh' | 'dither' | 'still', number>> = {
+  globe: 0.67,
+  'globe-mesh': 0.55,
+  dither: 1,
+  still: 1,
+}
+/** The air kept between the sphere and the strip below it, in px. */
+const PLANET_STRIP_CLEARANCE = 8
+
+/** What the planet's box is, in pixels, and how far it is moved to stand level with the sign-in card. */
+interface PlanetLayout {
+  readonly width: number
+  readonly height: number
+  readonly offsetY: number
+  readonly paneWidth: number
+}
+
+/**
+ * THE PLANET STANDS LEVEL WITH THE CARD, NOT WITH THE COLUMN (owner, 06.12.2026).
+ *
+ * The form column centres a STACK — the mark above the card, the providers and
+ * the guest links below it — so the card itself sits off the stack's middle by
+ * however much the two sides differ, and a planet centred in the pane stood
+ * visibly higher than the card. The pane therefore measures the card
+ * (`[data-entry-card]`, on both screens) and moves the planet's box by the
+ * difference of the two centres, clamped so the box never leaves the pane.
+ *
+ * The box is a size, not a percentage of what is left: the strip under it is
+ * absolutely placed and takes no room from it. `sizePercent` is the operator's
+ * «Размер планеты»; 100 is the box this screen always had (`base` of the pane,
+ * at most `maxWidth` wide), and no size can make the box wider or taller than
+ * the pane — a sphere is smaller than its box, so it cannot stick out either.
+ *
+ * Before the first measure (and where nothing can be measured — a test DOM) the
+ * layout is `null` and the box falls back to the old percentages.
+ */
+function usePlanetLayout(
+  paneRef: RefObject<HTMLDivElement | null>,
+  { base, maxWidth, sizePercent, hasStrip, sphereFraction }: {
+    readonly base: number
+    readonly maxWidth: number
+    readonly sizePercent: number
+    readonly hasStrip: boolean
+    readonly sphereFraction: number
+  },
+): PlanetLayout | null {
+  const [layout, setLayout] = useState<PlanetLayout | null>(null)
+
+  useLayoutEffect(() => {
+    const pane = paneRef.current
+    if (pane === null) return undefined
+    const card = pane.closest('main')?.querySelector<HTMLElement>('[data-entry-card]') ?? null
+    const strip = hasStrip ? pane.querySelector<HTMLElement>('[data-entry-place-strip]') : null
+
+    const measure = (): void => {
+      const box = pane.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) return
+      const scale = sizePercent / 100
+      const width = Math.min(box.width, Math.min(box.width * base, maxWidth) * scale)
+      let height = Math.min(box.height, box.height * base * scale)
+      let offsetY = 0
+      if (card !== null) {
+        const cardBox = card.getBoundingClientRect()
+        offsetY = cardBox.top + cardBox.height / 2 - (box.top + box.height / 2)
+      }
+      // The strip is on the pane's foot and takes no room — but a sphere that
+      // would sit on top of it is made smaller instead, down to 60% of its size.
+      if (strip !== null) {
+        const stripTop = strip.getBoundingClientRect().top - box.top
+        const radiusRoom = stripTop - PLANET_STRIP_CLEARANCE - (box.height / 2 + offsetY)
+        const fitting = (2 * radiusRoom) / sphereFraction
+        if (fitting < height) height = Math.max(height * 0.6, fitting)
+      }
+      const room = (box.height - height) / 2
+      const next: PlanetLayout = {
+        width: Math.round(width),
+        height: Math.round(height),
+        offsetY: Math.round(Math.max(-room, Math.min(room, offsetY))),
+        paneWidth: Math.round(box.width),
+      }
+      setLayout((previous) =>
+        previous !== null &&
+        previous.width === next.width &&
+        previous.height === next.height &&
+        previous.offsetY === next.offsetY &&
+        previous.paneWidth === next.paneWidth
+          ? previous
+          : next,
+      )
+    }
+
+    measure()
+    window.addEventListener('resize', measure)
+    if (typeof ResizeObserver !== 'function') {
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(pane)
+    if (card !== null) {
+      observer.observe(card)
+      if (card.parentElement !== null) observer.observe(card.parentElement)
+    }
+    if (strip !== null) observer.observe(strip)
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer.disconnect()
+    }
+  }, [paneRef, base, maxWidth, sizePercent, hasStrip, sphereFraction])
+
+  return layout
+}
+
+/** The planet and, under it, the strip of places — both laid out against the whole pane. */
+function PlanetPane({
+  entry,
+  variant,
+}: {
+  readonly entry: EntrySettings
+  readonly variant: 'globe' | 'globe-mesh' | 'dither'
+}) {
+  const paneRef = useRef<HTMLDivElement>(null)
+  const reduceMotion = useReducedMotion() === true
+  const showStrip = entry.placeStrip ?? true
+  const layout = usePlanetLayout(paneRef, {
+    base: reduceMotion ? 0.7 : 0.78,
+    maxWidth: reduceMotion ? 560 : 680,
+    // Defensive, like `places` below: a hand-built context without the newer
+    // fields draws today's screen.
+    sizePercent: entry.planetSize ?? 100,
+    hasStrip: showStrip && (entry.places?.length ?? 0) > 0,
+    sphereFraction: PLANET_SPHERE_FRACTION[reduceMotion ? 'still' : variant],
+  })
+  return (
+    <div ref={paneRef} className="absolute inset-0">
+      <div className="absolute inset-0 flex items-center justify-center">
+        <PlanetStage
+          variant={variant}
+          showMarkers={entry.showMarkers}
+          showRoutes={entry.showRoutes}
+          labelColor={entry.labelColor}
+          routeColor={entry.routeColor}
+          places={entry.places}
+          routeSpeed={entry.routeSpeed}
+          layout={layout}
+        />
+      </div>
+      {/* The strip under the planet, as on the reference: the same places,
+          with their city and latency, readable without hovering anything. It
+          is placed on the pane's foot and takes no room from the planet. */}
+      {showStrip && <EntryPlaceStrip places={entry.places} paneWidth={layout?.paneWidth ?? null} />}
+    </div>
+  )
+}
+
+/**
  * The strip under the planet: every chosen place, with its flag, its own name
  * and the operator's latency — the reference's carousel (owner's video,
  * 05.12.2026). Static cards, not a looping marquee: a card that slides away is
- * a card the reader cannot finish.
+ * a card the reader cannot finish. Centred, in at most two rows, with «+N» for
+ * the rest.
  */
-function EntryPlaceStrip({ places }: { readonly places: readonly EntryPlace[] }) {
+function EntryPlaceStrip({ places, paneWidth }: { readonly places: readonly EntryPlace[]; readonly paneWidth: number | null }) {
   const { i18n } = useTranslation()
   if (places === undefined || places.length === 0) return null
+  const { shown, more } = stripCapacity(places.length, paneWidth)
   return (
-    <div className="flex w-full gap-2 overflow-x-auto px-6 pb-6 pt-2" data-entry-place-strip>
-      {places.map((place) => {
+    <div
+      className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-2 px-6 pb-6 pt-2"
+      data-entry-place-strip
+    >
+      {places.slice(0, shown).map((place) => {
         const name = regionName(place.code, i18n.language) ?? place.code
         const flagUrl = `${import.meta.env.BASE_URL}flags/${place.code.toLowerCase()}.svg`
         return (
           <div
             key={place.code}
-            className="flex min-w-[148px] shrink-0 items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 backdrop-blur"
+            className="flex w-[148px] shrink-0 items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 backdrop-blur"
           >
             <img src={flagUrl} alt="" className="h-6 w-8 rounded-[3px] object-cover" />
             <div className="min-w-0">
@@ -209,6 +360,14 @@ function EntryPlaceStrip({ places }: { readonly places: readonly EntryPlace[] })
           </div>
         )
       })}
+      {more > 0 && (
+        <div
+          className="flex w-[148px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-[color:var(--brand-muted-foreground)] backdrop-blur"
+          data-entry-place-more
+        >
+          +{more}
+        </div>
+      )}
     </div>
   )
 }
@@ -221,7 +380,9 @@ function PlanetStage({
   routeColor,
   places,
   routeSpeed,
+  layout,
 }: {
+  readonly layout: PlanetLayout | null
   readonly variant: 'globe' | 'globe-mesh' | 'dither'
   readonly showMarkers: boolean
   readonly showRoutes: boolean
@@ -251,7 +412,7 @@ function PlanetStage({
   // system setting live.
   if (reduceMotion) {
     return (
-      <div className="relative h-[70%] w-[70%] max-w-[560px]">
+      <div className={PLANET_BOX_FALLBACK_REDUCED} style={planetBoxStyle(layout)}>
         <div
           className="h-full w-full rounded-full border border-primary/25"
           style={{
@@ -274,7 +435,7 @@ function PlanetStage({
   const b = (key: string, fallback: boolean) => (typeof p[key] === 'boolean' ? (p[key] as boolean) : fallback)
 
   return (
-    <div className="relative h-[78%] w-[78%] max-w-[680px]">
+    <div className={PLANET_BOX_FALLBACK} style={planetBoxStyle(layout)}>
       <Suspense fallback={null}>
         {preferences.variant === 'globe' ? (
           <Globe
@@ -345,6 +506,21 @@ function PlanetStage({
       </Suspense>
     </div>
   )
+}
+
+/** The box before it is measured: what this screen always used. */
+const PLANET_BOX_FALLBACK = 'relative h-[78%] w-[78%] max-w-[680px]'
+const PLANET_BOX_FALLBACK_REDUCED = 'relative h-[70%] w-[70%] max-w-[560px]'
+
+/** Measured: exact pixels, moved level with the card. Unmeasured: the classes above alone. */
+function planetBoxStyle(layout: PlanetLayout | null): CSSProperties | undefined {
+  if (layout === null) return undefined
+  return {
+    width: layout.width,
+    height: layout.height,
+    maxWidth: 'none',
+    transform: `translateY(${layout.offsetY}px)`,
+  }
 }
 
 function MediaPane({ url, scrim }: { readonly url: string | null; readonly scrim: number }) {

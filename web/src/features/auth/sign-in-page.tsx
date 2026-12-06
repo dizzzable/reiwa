@@ -268,6 +268,8 @@ export default function SignInPage() {
             ENTRY_DENSITY_CLASS[entry.density].sheet,
             entry.sheet === 'glass' && 'entry-panel',
           )}
+          // The planet beside the form stands level with this card (`entry-visual.tsx`).
+          data-entry-card
         >
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">

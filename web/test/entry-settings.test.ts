@@ -55,6 +55,29 @@ describe("resolveEntrySettings", () => {
     expect(resolveEntrySettings({}).showRoutes).toBe(false);
   });
 
+  it("keeps today's planet: full size, with the strip of countries under it", () => {
+    expect(resolveEntrySettings({}).planetSize).toBe(100);
+    expect(resolveEntrySettings({}).placeStrip).toBe(true);
+    // An older panel sends neither key: the section still reads whole.
+    const older = resolveEntrySettings({ format: "split", visual: "globe", showMarkers: false });
+    expect(older.planetSize).toBe(100);
+    expect(older.placeStrip).toBe(true);
+  });
+
+  it("reads the planet's size only as a whole percent from 60 to 140", () => {
+    expect(resolveEntrySettings({ planetSize: 60 }).planetSize).toBe(60);
+    expect(resolveEntrySettings({ planetSize: 140 }).planetSize).toBe(140);
+    for (const refused of [59, 141, 99.5, "120", null, Number.NaN]) {
+      expect(resolveEntrySettings({ planetSize: refused }).planetSize, String(refused)).toBe(100);
+    }
+  });
+
+  it("takes the strip off only for an explicit false", () => {
+    expect(resolveEntrySettings({ placeStrip: false }).placeStrip).toBe(false);
+    expect(resolveEntrySettings({ placeStrip: "no" }).placeStrip).toBe(true);
+    expect(resolveEntrySettings({ placeStrip: 0 }).placeStrip).toBe(true);
+  });
+
   it("accepts a media source only when a browser may load it", () => {
     expect(
       resolveEntrySettings({

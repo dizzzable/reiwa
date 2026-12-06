@@ -89,6 +89,10 @@ export interface EntrySettings {
   /** 0–80, in percent. */
   readonly mediaScrim: number;
   readonly showMarkers: boolean;
+  /** The planet's size in percent of its default, 60–140. */
+  readonly planetSize: number;
+  /** The strip of country cards under the planet; off leaves the flags on the planet alone. */
+  readonly placeStrip: boolean;
   /** Country names beside the markers and the travelling routes between them. */
   readonly showRoutes: boolean;
   /** `#rrggbb` for the names over the planet; `null` follows the markers. */
@@ -123,6 +127,9 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   mediaUrl: null,
   mediaScrim: 35,
   showMarkers: true,
+  planetSize: 100,
+  // On: the screen keeps today's look until the operator takes the strip off.
+  placeStrip: true,
   showRoutes: false,
   // `null` — follow the marker colour. The operator's own hex is set in the
   // panel and arrives here only in `#rrggbb`.
@@ -180,6 +187,8 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
       visual === "media" && isEntryMediaUrl(record.mediaUrl) ? (record.mediaUrl as string) : null,
     mediaScrim: readIntInRange(record.mediaScrim, 0, 80, DEFAULT_ENTRY_SETTINGS.mediaScrim),
     showMarkers: readBoolean(record.showMarkers, DEFAULT_ENTRY_SETTINGS.showMarkers),
+    planetSize: readIntInRange(record.planetSize, 60, 140, DEFAULT_ENTRY_SETTINGS.planetSize),
+    placeStrip: readBoolean(record.placeStrip, DEFAULT_ENTRY_SETTINGS.placeStrip),
     showRoutes: readBoolean(record.showRoutes, DEFAULT_ENTRY_SETTINGS.showRoutes),
     labelColor: readHexColor(record.labelColor),
     routeColor: readHexColor(record.routeColor),

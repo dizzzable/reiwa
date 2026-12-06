@@ -457,6 +457,8 @@ export default function RegisterPage() {
             ENTRY_DENSITY_CLASS[entry.density].sheet,
             entry.sheet === 'glass' && 'entry-panel',
           )}
+          // The planet beside the form stands level with this card (`entry-visual.tsx`).
+          data-entry-card
         >
           <div className="mb-5 text-center">
             {/* The operator's own heading and line, exactly as on /sign-in: the
