@@ -40,6 +40,14 @@ export interface BannerResolverDeps {
   readonly logger?: { warn: (obj: unknown, msg: string) => void };
   /** Override for tests; defaults to the global `fetch`. */
   readonly fetch?: typeof fetch;
+  /**
+   * Ceiling on a fetched admin upload, in bytes. Defaults to the photo cap
+   * below. A screen's video or GIF is sent through `sendVideo` /
+   * `sendAnimation`, whose upload ceiling is 50 MB, and the panel accepts
+   * screen media up to 20 MB — the photo cap would turn every larger clip
+   * into "no media" (`screen-banner.ts` passes its own ceiling).
+   */
+  readonly maxBytes?: number;
 }
 
 /**
@@ -112,10 +120,11 @@ export async function resolveBannerSource(
       );
       return null;
     }
+    const maxBytes = deps.maxBytes ?? MAX_PHOTO_BYTES;
     const lenHeader = response.headers.get('content-length');
     if (lenHeader !== null) {
       const contentLength = Number.parseInt(lenHeader, 10);
-      if (Number.isFinite(contentLength) && contentLength > MAX_PHOTO_BYTES) {
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
         deps.logger?.warn(
           { contentLength, fullUrl },
           'banner-resolver: admin file exceeds Telegram photo size limit',
@@ -135,7 +144,7 @@ export async function resolveBannerSource(
       deps.logger?.warn({ err, fullUrl }, 'banner-resolver: reading the upload body failed');
       return null;
     }
-    if (buffer.length > MAX_PHOTO_BYTES) {
+    if (buffer.length > maxBytes) {
       deps.logger?.warn(
         { bytes: buffer.length, fullUrl },
         'banner-resolver: downloaded body exceeds size limit',
