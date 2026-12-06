@@ -6,6 +6,18 @@ export const en: RuDict = {
     body: 'An unexpected error occurred. We have received a report about it. Please try reloading the page.',
     reload: 'Reload',
   },
+  // The public tariffs page for a guest (/tariffs), when the operator turned on
+  // «Показывать тарифы гостям». General prices, no personal discounts.
+  publicTariffs: {
+    entry: 'Plans',
+    title: 'Plans',
+    subtitle: 'Pick a plan — its purchase opens after you sign up.',
+    subtitleSignIn: 'Pick a plan — its purchase opens after you sign in.',
+    cta: 'Sign up and buy',
+    ctaSignIn: 'Sign in and buy',
+    haveAccount: 'Already have an account?',
+    signIn: 'Sign in',
+  },
   guestSupport: {
     title: 'Support',
     subtitle: 'Describe your problem — no account needed. An operator will reply here.',

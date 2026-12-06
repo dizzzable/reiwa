@@ -19,6 +19,8 @@ import { ExternalAuthButtons } from './external-auth-buttons'
 import { EntryVisualPane } from './entry-visual'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
+import { GuestTariffsLink } from '@/features/plans/guest-tariffs-link'
+import { postAuthDestination, readNextDestination } from '@/lib/next-destination'
 import { AccessModeBanner } from '@/components/access-mode-banner'
 import { PolicyWaitNote } from '@/components/policy-wait-note'
 import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
@@ -305,7 +307,9 @@ export default function RegisterPage() {
         // Sign-in succeeded — refresh the session; the cabinet opens after the
         // save-your-details screen.
         queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
-        next = loginResult.redirectUrl || '/dashboard'
+        // Where the visitor was going — a tariff picked on `/tariffs` rides as
+        // `?next=/plans?plan=…` — by the rule the sign-in page follows.
+        next = postAuthDestination(loginResult.redirectUrl, readNextDestination())
       } catch {
         // Auto sign-in failed after successful registration. The account
         // exists, so the details are still worth saving; the cabinet's own
@@ -766,6 +770,8 @@ export default function RegisterPage() {
             </p>
             {/* The capsule owns the operator's `entry.showSupport` switch. */}
             <GuestSupportLink />
+            {/* «Тарифы» — only when the operator shows them to guests. */}
+            <GuestTariffsLink />
           </div>
         </motion.div>
 

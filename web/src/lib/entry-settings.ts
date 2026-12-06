@@ -72,6 +72,11 @@ export interface EntrySettings {
   readonly showProviders: boolean;
   /** The guest-support capsule at the foot of the sheet. */
   readonly showSupport: boolean;
+  /**
+   * «Показывать тарифы гостям»: `/tariffs` shows the public catalogue and the
+   * entry screens link it. Off — `/tariffs` sends a visitor to sign in.
+   */
+  readonly showTariffs: boolean;
   /** `glass` paints the sheet; `none` leaves the form on the background. */
   readonly sheet: EntrySheet;
   readonly width: EntryWidth;
@@ -105,6 +110,8 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   showCreateAccount: true,
   showProviders: true,
   showSupport: true,
+  // Off until the operator opens the catalogue to guests.
+  showTariffs: false,
   sheet: "glass",
   width: "medium",
   density: "regular",
@@ -159,6 +166,7 @@ export function resolveEntrySettings(value: unknown): EntrySettings {
     ),
     showProviders: readBoolean(record.showProviders, DEFAULT_ENTRY_SETTINGS.showProviders),
     showSupport: readBoolean(record.showSupport, DEFAULT_ENTRY_SETTINGS.showSupport),
+    showTariffs: readBoolean(record.showTariffs, DEFAULT_ENTRY_SETTINGS.showTariffs),
     sheet: readOneOf(record.sheet, ENTRY_SHEETS, DEFAULT_ENTRY_SETTINGS.sheet),
     width: readOneOf(record.width, ENTRY_WIDTHS, DEFAULT_ENTRY_SETTINGS.width),
     density: readOneOf(record.density, ENTRY_DENSITIES, DEFAULT_ENTRY_SETTINGS.density),
