@@ -9,6 +9,7 @@ import { StadiumButton } from '@/components/ui/stadium-button'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { useSubscriptionLinkRecovery } from '@/lib/use-access-mode'
 import { recoverByLogin, recoverBySubscription, type ResetHandoffState } from './password-reset-api'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 /**
  * `/recover/subscription` — for an account with neither Telegram nor a
@@ -100,8 +101,11 @@ export default function RecoverSubscriptionPage() {
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-5">
+      <SkipToContentLink />
       <EntryBackground intensity="medium" />
-      <motion.div
+      <motion.main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4 }}
@@ -222,7 +226,7 @@ export default function RecoverSubscriptionPage() {
             {t('auth.recoverSubscription.back')}
           </Link>
         </div>
-      </motion.div>
+      </motion.main>
     </div>
   )
 }

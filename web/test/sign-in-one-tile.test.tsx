@@ -153,7 +153,12 @@ it("leaves nothing pressable outside the sheet", async () => {
   const panel = container?.querySelector(".entry-panel") ?? null;
   expect(panel).not.toBeNull();
 
-  const all = Array.from(container?.querySelectorAll("a, button") ?? []);
+  // The skip link is the one deliberate exception: it is invisible until
+  // focused, sits ahead of the sheet so it is the first Tab stop, and is pinned
+  // by `skip-to-content-entry.test.tsx`.
+  const all = Array.from(container?.querySelectorAll("a, button") ?? []).filter(
+    (element) => !element.hasAttribute("data-skip-link"),
+  );
   expect(all.length, "the screen rendered no controls at all").toBeGreaterThan(2);
   const outside = all.filter((element) => !panel?.contains(element));
   expect(

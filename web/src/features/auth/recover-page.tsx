@@ -12,6 +12,7 @@ import { useSubscriptionLinkRecovery } from '@/lib/use-access-mode'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { resolveBrandLogo } from '@/types/branding'
 import { requestPasswordReset, type RecoverAnswer } from './password-reset-api'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // Same gate as the sign-in form: autofocus on a touch device raises the iOS
 // keyboard mid-entrance (viewport shrink vs. mount motion + focus zoom).
@@ -120,12 +121,15 @@ export default function RecoverPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-5">
+      <SkipToContentLink />
       <EntryBackground intensity="medium" />
 
       {/* Opacity-only entrance: the glass inputs and the sheet itself carry
           backdrop-filter, and a y-slide re-blurs their backdrop every frame on
           WebKit. */}
-      <motion.div
+      <motion.main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4 }}
@@ -280,7 +284,7 @@ export default function RecoverPage() {
             <GuestSupportLink />
           </div>
         </div>
-      </motion.div>
+      </motion.main>
     </div>
   )
 }

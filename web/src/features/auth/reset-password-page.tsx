@@ -20,6 +20,7 @@ import {
   type SignInHandoffState,
 } from './password-reset-api'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 type Phase = 'checking' | 'form' | 'expired' | 'used' | 'missing' | 'changed'
 
@@ -167,8 +168,11 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="medium" />
-      <motion.div
+      <motion.main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4 }}
@@ -315,7 +319,7 @@ export default function ResetPasswordPage() {
             </div>
           </>
         )}
-      </motion.div>
+      </motion.main>
     </div>
   )
 }

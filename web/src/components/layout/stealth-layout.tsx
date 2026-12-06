@@ -21,6 +21,7 @@ import { BottomNav } from "@/components/layout/bottom-nav";
 import { BOTTOM_NAV_CONTENT_INSET } from "@/components/layout/bottom-nav-metrics";
 import { SideNav } from "@/components/layout/side-nav";
 import { PageTransition } from "@/components/layout/page-transition";
+import { MAIN_CONTENT_ID, SkipToContentLink } from "@/components/layout/skip-to-content-link";
 import { RouteContentBoundary } from "@/components/layout/route-content-boundary";
 import { AppBackground } from "@/components/layout/app-background";
 import { NetworkBg } from "@/components/ui/network-bg";
@@ -429,6 +430,9 @@ export default function StealthLayout() {
       <OperatorTimeZoneProvider>
       <OnboardingTourProvider>
         <div className="relative flex h-dvh w-full overflow-hidden bg-(--brand-bg-primary) text-foreground">
+          {/* First in the tab order, ahead of the sidebar it lets a keyboard
+              user skip (`skip-to-content-link.tsx`). */}
+          <SkipToContentLink />
           {hasAppBackground ? <AppBackground /> : <NetworkBg />}
           {/* IN FLOW, unlike the mobile branch below, and deliberately so:
               this shell is a flex ROW and the sidebar is a column of it, so
@@ -452,6 +456,8 @@ export default function StealthLayout() {
               overlay lost to the floating navigation from. */}
           <main
             className="scroll-area relative flex-1 overflow-x-hidden overflow-y-auto"
+            id={MAIN_CONTENT_ID}
+            tabIndex={-1}
             style={backdropStyle}
           >
             <PageRail colour={backdrop?.rail ?? null} />
@@ -476,6 +482,9 @@ export default function StealthLayout() {
       {/* Full-viewport branded backdrop; the cabinet itself lives in a
           phone-width column centered on desktop (see .app-shell). */}
       <div className="relative flex h-dvh w-full justify-center overflow-hidden bg-(--brand-bg-primary) text-foreground">
+        {/* First in the tab order, ahead of everything the shell draws
+            (`skip-to-content-link.tsx`). */}
+        <SkipToContentLink />
         {hasAppBackground ? <AppBackground /> : <NetworkBg />}
 
         <div className="app-shell z-10 flex flex-col overflow-hidden">
@@ -515,6 +524,8 @@ export default function StealthLayout() {
               against it. */}
           <main
             className="scroll-area relative flex-1 overflow-x-hidden overflow-y-auto"
+            id={MAIN_CONTENT_ID}
+            tabIndex={-1}
             style={{
               // A route's own ground, if it asked for one. It stops at the
               // capsule for the same reason it stops at the sidebar on a

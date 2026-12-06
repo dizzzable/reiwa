@@ -116,6 +116,7 @@ export const en: RuDict = {
     gb: 'GB',
     primaryNav: 'Primary navigation',
     loadingPage: 'Loading page',
+    skipToContent: 'Skip to content',
     swErrorTitle: 'Configuration Error',
     loading: 'Loading...',
     save: 'Save',
