@@ -33,6 +33,20 @@
  * edit to a constant whose failure message asked for the other repository by
  * name — and that the 49 cases which used to skip in CI now run.
  *
+ * ── TWO KINDS OF SURFACE ────────────────────────────────────────────────────
+ * The first three surfaces are two DIFFERENT lists that must agree (the
+ * panel's DTO and the cabinet's guard, say), so reiwa keeps a committed copy
+ * of the panel's half in `panel-parity-manifest.ts` and compares its own code
+ * against that copy, naming the value that differs.
+ *
+ * Later surfaces include COPIES — code or CSS that exists byte-for-byte in
+ * both trees because a sync script put it there (`sync-card-effects.mjs`,
+ * `sync-landing-kit.mjs`, `sync-originkit.mjs`, the icon-effect CSS block).
+ * For those there is nothing to mirror: each side hashes ITS OWN files
+ * (`lfSha256`, line endings normalised exactly as the sync scripts do) and
+ * both must land on the same literal. A hand edit or a forgotten sync on
+ * either side moves that side's digest, and its own CI goes red.
+ *
  * ── NORMALISATION: MEANING, NOT BYTES ───────────────────────────────────────
  * `canonicalise` sorts object keys and keeps array order. That split is the
  * whole design and it is deliberate in both directions:
@@ -73,6 +87,17 @@ export function canonicalise(value: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * SHA-256, hex, of a source file's text in its canonical LF form — the hash
+ * every sync script in the pair writes into its manifest. Both repositories
+ * are checked out with `core.autocrlf=true`, so the same committed bytes are
+ * LF in git and CRLF on disk; hashing raw bytes would make a copy surface
+ * depend on the checkout instead of on the content.
+ */
+export function lfSha256(text: string): string {
+  return createHash("sha256").update(text.replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
 /** SHA-256, hex, of the canonical form of `value`. */
@@ -124,6 +149,12 @@ export interface ParitySurface {
   /** `CONSTANT` in `path` — the panel's copy. */
   readonly rezeisConstant: string;
   readonly rezeisFile: string;
+  /**
+   * What step 3 of the message tells the other side to do besides writing the
+   * literal. Absent: mirror the content change by hand. For a synced copy it
+   * names the sync script, because hand-mirroring a copy is how copies drift.
+   */
+  readonly remedy?: string;
 }
 
 /**
@@ -161,7 +192,7 @@ export function digestDriftMessage(
     `     in ${ownFile};`,
     `  3. set ${other} to the SAME value`,
     `     in ${otherRepo}'s ${otherFile},`,
-    `     and mirror the content change itself there.`,
+    `     and ${surface.remedy ?? "mirror the content change itself there"}.`,
     ``,
     `Step 3 is not optional and nothing else enforces it: neither repository's`,
     `CI can read the other. Skip it and the two halves of this policy drift`,
@@ -205,5 +236,17 @@ export const BRANDING_VOCABULARY_SURFACE: ParitySurface = {
   reiwaConstant: "BRANDING_VOCABULARY_DIGEST",
   reiwaFile: "reiwa/test/web/branding-vocabulary-panel-parity.test.ts",
   rezeisConstant: "BRANDING_VOCABULARY_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+};
+
+export const BRANDING_DELIVERY_SURFACE: ParitySurface = {
+  title: "The branding delivery notice vocabulary",
+  panelSources: [
+    "rezeis-admin/web/src/features/branding/branding-delivery-fields.ts — BRANDING_DELIVERY_FIELD_LABELS, BRANDING_DELIVERY_REASONS, OUT_OF_RANGE, TOO_MANY",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_BRANDING_DELIVERY",
+  ],
+  reiwaConstant: "BRANDING_DELIVERY_DIGEST",
+  reiwaFile: "reiwa/test/web/branding-delivery-panel-parity.test.ts",
+  rezeisConstant: "BRANDING_DELIVERY_DIGEST",
   rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
 };

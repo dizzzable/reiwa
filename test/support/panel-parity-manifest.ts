@@ -12,16 +12,22 @@
  * have something to run against everywhere. It is NOT a second source of truth
  * left unattended:
  *
- *   - each of the three specs states a DIGEST literal of its own section and
+ *   - each spec that reads a section states a DIGEST literal of it and
  *     re-computes it from the data below, so this file cannot be edited
  *     without the edit being deliberate and visible in the diff;
- *   - `rezeis-admin/test/reiwa-parity-digest.spec.ts` states THE SAME three
+ *   - `rezeis-admin/test/reiwa-parity-digest.spec.ts` states THE SAME
  *     literals and computes them from the panel's LIVE sources, so the panel
  *     cannot change this surface without its own CI going red;
  *   - every value below is pushed through the cabinet's real guards, resolvers
  *     and renderers by the cases that used to skip;
  *   - when the sibling checkout IS present, each spec additionally compares the
  *     live panel against this file and names the exact value that differs.
+ *
+ * The first three sections (upload policy, card effects, branding vocabulary)
+ * were the original surfaces; later ones are appended at the end of the file.
+ * Surfaces that are byte-for-byte COPIES in both trees (synced components,
+ * kits, CSS) have no section here — each side hashes its own files instead
+ * (see `panel-parity-digest.ts`).
  *
  * ── WHAT IS AND IS NOT IN HERE ──────────────────────────────────────────────
  * The digest is over MEANING, not bytes. What survives normalisation: every
@@ -1099,5 +1105,122 @@ export const PANEL_BRANDING_VOCABULARY: PanelBrandingVocabulary = {
   dtoIsInVocabularies: [
     ["dark", "light"],
     ["fixed", "user-selectable"],
+  ],
+};
+
+export interface PanelBrandingDeliveryPattern {
+  /** `RegExp.prototype.source` — the pattern as the panel wrote it. */
+  readonly source: string;
+  readonly flags: string;
+}
+
+/** What the branding page can put words to, out of the cabinet's delivery report. */
+export interface PanelBrandingDelivery {
+  /** Every guard key the page has a label for, sorted. */
+  readonly fields: readonly string[];
+  /** Every plain reason code the page has words for, sorted. */
+  readonly reasons: readonly string[];
+  /** The patterns that read a reason carrying its bounds, sorted by source. */
+  readonly boundedReasonPatterns: readonly PanelBrandingDeliveryPattern[];
+}
+
+/**
+ * `rezeis-admin/web/src/features/branding/branding-delivery-fields.ts` — the
+ * words the branding page has for what the cabinet's snapshot guard refused.
+ *
+ * `fields` are the keys of `BRANDING_DELIVERY_FIELD_LABELS` and `reasons` the
+ * members of `BRANDING_DELIVERY_REASONS`, both SORTED: they are lookup tables,
+ * and no operator sees the order they are written in. `boundedReasonPatterns`
+ * are the two regular expressions (`OUT_OF_RANGE`, `TOO_MANY`) that read a
+ * reason carrying its own bounds, sorted by source.
+ */
+export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
+  fields: [
+    "botUsername",
+    "branding.appBackground",
+    "branding.bgEffect",
+    "branding.bgPrimary",
+    "branding.bgSecondary",
+    "branding.borderRadius",
+    "branding.brandName",
+    "branding.brandPaletteSource",
+    "branding.cardEffect",
+    "branding.cardEffectOpacity",
+    "branding.cardEffectProps",
+    "branding.cardEffectsByIndex",
+    "branding.cardGradient",
+    "branding.cardGradientSource",
+    "branding.cardLogo",
+    "branding.cardLogoUrl",
+    "branding.cardPattern",
+    "branding.cornerRadii",
+    "branding.fontFamily",
+    "branding.iconColorMode",
+    "branding.iconColors",
+    "branding.iconDecor",
+    "branding.logoUrl",
+    "branding.navGap",
+    "branding.navItems",
+    "branding.planCardStyles",
+    "branding.primary",
+    "branding.primaryFg",
+    "branding.pwaIconUrl",
+    "branding.subscriptionCardGlass",
+    "branding.subscriptionCardText",
+    "branding.surfaceTheme",
+    "branding.tagline",
+    "branding.themeDefaultMode",
+    "branding.themeModePolicy",
+    "branding.themePresetId",
+    "branding.themePresetVersion",
+    "branding.themeVariants",
+    "customIcons",
+    "defaultCurrency",
+    "defaultLocale",
+    "emailEnabled",
+    "locales",
+    "platformBranding",
+    "pricingDisplay",
+    "supportUsername",
+    "telegramSupportButton",
+  ],
+  reasons: [
+    "contains-a-blank-entry",
+    "does-not-match-the-root-card-text-policy",
+    "duplicate-destination-id",
+    "empty",
+    "not-a-boolean",
+    "not-a-hex-colour",
+    "not-a-hex-colour-map",
+    "not-a-non-empty-string",
+    "not-a-preset-id",
+    "not-a-preset-version",
+    "not-a-safe-css-gradient",
+    "not-a-safe-css-gradient-or-null",
+    "not-a-string",
+    "not-a-string-or-null",
+    "not-a-valid-app-background",
+    "not-a-valid-card-effect-slot",
+    "not-a-valid-card-text-policy",
+    "not-a-valid-corner-radius-set",
+    "not-a-valid-custom-icon",
+    "not-a-valid-glass-layer",
+    "not-a-valid-icon-decor-map",
+    "not-a-valid-nav-item",
+    "not-a-valid-plan-card-style-map",
+    "not-a-valid-platform-branding",
+    "not-a-valid-pricing-display",
+    "not-a-valid-surface-theme",
+    "not-a-valid-theme-variant-pair",
+    "not-an-allowed-image-url",
+    "not-an-allowed-value",
+    "not-an-array",
+    "not-an-effect-id",
+    "not-an-object",
+    "not-listed-in-locales",
+  ],
+  boundedReasonPatterns: [
+    { source: "^out-of-range\\[(-?[\\d.]+)\\.\\.(-?[\\d.]+)\\]$", flags: "" },
+    { source: "^too-many-entries\\[max=(\\d+)\\]$", flags: "" },
   ],
 };
