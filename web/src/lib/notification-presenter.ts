@@ -10,7 +10,12 @@
  */
 import type { TFunction } from "i18next";
 
-import type { PresentedNotification, UserNotification } from "@/types/api";
+import type {
+  NotificationLinkButton,
+  NotificationMedia,
+  PresentedNotification,
+  UserNotification,
+} from "@/types/api";
 
 /** Strip simple HTML tags + collapse whitespace for plain-text feed display. */
 function stripHtml(input: string): string {
@@ -81,6 +86,8 @@ export function presentNotification(
       break;
   }
 
+  const media = readNotificationMedia(payload);
+  const buttons = readNotificationButtons(payload);
   return {
     id: n.id,
     type: n.type,
@@ -88,7 +95,56 @@ export function presentNotification(
     body: resolvedBody,
     isRead: n.readAt != null,
     createdAt: n.createdAt,
+    ...(media !== null ? { media } : {}),
+    ...(buttons.length > 0 ? { buttons } : {}),
   };
+}
+
+/** The panel's upload copy, exactly as it names it: one safe file name, no traversal. */
+const BROADCAST_UPLOAD_PATH = /^\/uploads\/broadcast\/[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/;
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A broadcast's picture or clip (panel C3), or `null`. The address lands in a
+ * `src`, so only the panel's own upload path (this cabinet relays it,
+ * `/uploads/broadcast/:file`) and an https URL are accepted — never
+ * `javascript:`, `data:` or a protocol-relative host.
+ */
+export function readNotificationMedia(payload: Record<string, unknown>): NotificationMedia | null {
+  const raw = payload.media;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { url, kind } = raw as Record<string, unknown>;
+  if (typeof url !== "string") return null;
+  if (kind !== "image" && kind !== "video" && kind !== "animation") return null;
+  const safe = (BROADCAST_UPLOAD_PATH.test(url) && !url.includes("..")) || isHttpsUrl(url);
+  return safe ? { url, kind } : null;
+}
+
+/**
+ * A broadcast's link buttons (panel C3): an https URL, or a path inside the
+ * cabinet (`/promo?code=…`). Anything else is dropped — the panel already
+ * leaves Telegram's callback buttons out.
+ */
+export function readNotificationButtons(payload: Record<string, unknown>): NotificationLinkButton[] {
+  const raw = payload.buttons;
+  if (!Array.isArray(raw)) return [];
+  const buttons: NotificationLinkButton[] = [];
+  for (const item of raw) {
+    if (item === null || typeof item !== "object") continue;
+    const { label, url } = item as Record<string, unknown>;
+    if (typeof label !== "string" || label.trim().length === 0 || typeof url !== "string") continue;
+    const internal = url.startsWith("/") && !url.startsWith("//") && !url.includes("\\");
+    if (internal || isHttpsUrl(url)) buttons.push({ label: label.trim(), url });
+  }
+  return buttons.slice(0, 6);
 }
 
 /**

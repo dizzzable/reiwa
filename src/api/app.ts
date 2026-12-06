@@ -75,6 +75,7 @@ import {
   isSafeBrandingFile,
   relayBrandingClip,
 } from "./branding-pwa.js";
+import { relayBroadcastMedia } from "./lib/broadcast-media-relay.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createChannelGateRouter } from "./routes/channel-gate.js";
 import { createPlansRouter } from "./routes/plans.js";
@@ -660,6 +661,20 @@ export function createApp(deps: CreateAppDeps) {
       if (logger) logger.debug({ err, file }, "emoji proxy failed");
       res.status(502).end();
     }
+  });
+
+  // ── Admin uploads relay (broadcast media) ─────────────────────────────────
+  // A broadcast's picture, GIF or clip, named in the cabinet feed row as
+  // `/uploads/broadcast/<file>` (panel completeness C3) and in its letters on
+  // this domain. Streamed with Range, because a clip seeks.
+  app.get("/uploads/broadcast/:file", async (req: Request, res: Response) => {
+    await relayBroadcastMedia({
+      file: String(req.params["file"] ?? ""),
+      adminBaseUrl,
+      range: req.headers.range,
+      res,
+      ...(logger ? { logger } : {}),
+    });
   });
 
   // ── Merged subscription of a plan of two parts ────────────────────────────

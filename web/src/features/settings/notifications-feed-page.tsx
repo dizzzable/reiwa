@@ -13,7 +13,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Image as ImageIcon, PlayCircle } from "lucide-react";
 
 import {
   getNotifications,
@@ -170,6 +170,23 @@ export default function NotificationsFeedPage() {
                     <p className="theme-title truncate text-sm font-medium">
                       <EmojiText text={n.title} />
                     </p>
+                    {/* The row says there is a picture or a clip inside; the
+                        dialog shows it (panel C3). */}
+                    {n.media ? (
+                      n.media.kind === "video" ? (
+                        <PlayCircle
+                          className="theme-subtle h-3.5 w-3.5 shrink-0"
+                          aria-label={t("notifications.mediaVideo")}
+                          data-testid="row-media-video"
+                        />
+                      ) : (
+                        <ImageIcon
+                          className="theme-subtle h-3.5 w-3.5 shrink-0"
+                          aria-label={t("notifications.mediaImage")}
+                          data-testid="row-media-image"
+                        />
+                      )
+                    ) : null}
                   </div>
                   <p className="theme-muted mt-1 line-clamp-1 text-xs">
                     <EmojiText text={firstSentence(n.body)} />

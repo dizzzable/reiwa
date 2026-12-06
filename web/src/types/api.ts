@@ -535,6 +535,19 @@ export interface NotificationsResponse {
   total?: number;
 }
 
+/** A broadcast's picture, GIF or clip, as the panel's feed row carries it. */
+export interface NotificationMedia {
+  /** `/uploads/broadcast/<file>` (relayed by this cabinet) or an https URL. */
+  url: string;
+  kind: "image" | "video" | "animation";
+}
+
+/** A link button of a broadcast: an https URL or a path inside the cabinet. */
+export interface NotificationLinkButton {
+  label: string;
+  url: string;
+}
+
 /** Localized, display-ready notification produced by `presentNotification`. */
 export interface PresentedNotification {
   id: string;
@@ -543,6 +556,9 @@ export interface PresentedNotification {
   body: string;
   isRead: boolean;
   createdAt: string;
+  /** Rezeis Admin with completeness C3 and later; absent for a text-only row. */
+  media?: NotificationMedia | null;
+  buttons?: NotificationLinkButton[];
 }
 
 // ─── Referrals ───────────────────────────────────────────────────────────────
