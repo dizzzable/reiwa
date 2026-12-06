@@ -28,7 +28,6 @@ import {
   ActivityNamespace,
   AddOnsNamespace,
   AdvertisingNamespace,
-  AiConfigNamespace,
   BrandingNamespace,
   CatalogNamespace,
   DevicesNamespace,
@@ -98,7 +97,9 @@ export class AdminClient {
   readonly legalDocuments: LegalDocumentsNamespace;
   readonly addOns: AddOnsNamespace;
   readonly advertising: AdvertisingNamespace;
-  readonly aiConfig: AiConfigNamespace;
+  // No `aiConfig`: the panel's internal AI-config reads (the AI provider key
+  // and the instructions) had no caller here after the AI chat was retired, and
+  // were deleted on both sides (`test/api/ai-config-client-removed.test.ts`).
 
   constructor(baseUrl: string, apiKey: string, sharedSecret?: string | null, options?: AdminClientOptions) {
     this.transport = new AdminTransport({
@@ -135,7 +136,6 @@ export class AdminClient {
     this.legalDocuments = new LegalDocumentsNamespace(this.transport);
     this.addOns = new AddOnsNamespace(this.transport);
     this.advertising = new AdvertisingNamespace(this.transport);
-    this.aiConfig = new AiConfigNamespace(this.transport);
   }
 
   /**
