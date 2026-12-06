@@ -1,11 +1,30 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import { describePublicConfigSnapshot } from "../../src/application/ports/public-config-persistence.port";
 import {
+  DEFAULT_GLOBE_VARIANT,
   GLOBE_CATALOG,
+  GLOBE_COMPONENT_FILE,
+  GLOBE_SUPPORT_FILES,
   GLOBE_VARIANTS,
   resolveGlobePreferences,
 } from "@/components/reactbits/originkit/globe-preferences";
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  CANONICAL_FIXTURE_FORM,
+  canonicalise,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  lfSha256,
+  SERVERS_GLOBE_SURFACE,
+} from "../support/panel-parity-digest.js";
 import {
   hasPanel,
   hasPanelRepo,
@@ -30,7 +49,43 @@ import {
  * `dither-globe` has a pixel size, and neither means anything to the other — so
  * the interesting cases here are not "does the value survive" but "does it stay
  * attached to the planet it belongs to".
+ *
+ * CI checks out the cabinet alone, so every case that DRIVES the panel (its
+ * Zod form, DTO and persistence) skips there: running the panel's code needs
+ * the panel's checkout, and only a machine holding both trees has one. What CI
+ * does check is the static half of the seam, by `SERVERS_GLOBE_DIGEST` below:
+ * the catalog the panel's control offers and the files that draw it are a
+ * copy of this repository's (`sync-originkit.mjs`), and both sides hash their
+ * own copy to the same literal.
  */
+
+/**
+ * SHA-256 of the canonical globe surface: the variants, the default, the whole
+ * prop catalog (every range, step, default and choice), which file draws each
+ * variant, and the LF hashes of those files plus the support files.
+ *
+ * Identical to `SERVERS_GLOBE_DIGEST` in `rezeis-admin/test/reiwa-parity-digest.spec.ts`,
+ * which computes it from the panel's vendored `originkit/`.
+ */
+const SERVERS_GLOBE_DIGEST =
+  "afb13cf5761532f0e3d8852305da129cdd148c5578d9d8b7876581d95382d54e";
+
+const ORIGINKIT_URL = new URL("../../web/src/components/reactbits/originkit/", import.meta.url);
+
+function canonicalGlobeSurface(): Record<string, unknown> {
+  const names = [...Object.values(GLOBE_COMPONENT_FILE), ...GLOBE_SUPPORT_FILES].sort();
+  const files: Record<string, string> = {};
+  for (const name of names) {
+    files[name] = lfSha256(readFileSync(fileURLToPath(new URL(name, ORIGINKIT_URL)), "utf8"));
+  }
+  return {
+    variants: [...GLOBE_VARIANTS],
+    defaultVariant: DEFAULT_GLOBE_VARIANT,
+    catalog: GLOBE_CATALOG,
+    componentFiles: GLOBE_COMPONENT_FILE,
+    files,
+  };
+}
 
 let panel: PanelBundle;
 if (hasPanel) panel = await loadPanelBundle();
@@ -142,7 +197,7 @@ describe("servers globe round trip, panel → API → cabinet", () => {
     console.info(
       hasPanel
         ? `servers-globe round trip: driving the panel at ${PANEL_REPO_PATH}`
-        : `servers-globe round trip: no sibling checkout at ${PANEL_REPO_PATH} — cases skip`,
+        : `servers-globe round trip: no sibling checkout at ${PANEL_REPO_PATH} — the panel-driven cases SKIP (they need the panel code); SERVERS_GLOBE_DIGEST still runs`,
     );
     if (hasPanelRepo) {
       expect(
@@ -239,6 +294,30 @@ describe("servers globe round trip, panel → API → cabinet", () => {
       // production.
       const result = roundTrip({ enabled: true, variant: "globe", props: { speed: 4 } });
       expect(result.rejectedBy).not.toBe("cabinet snapshot guard");
+    });
+  });
+
+  describe("the surface both repositories pin", () => {
+    it("hashes the globe catalog and its files to the digest the panel's copy hashes to", () => {
+      // THE ANSWER, restated — so silencing a failure by editing the constant
+      // above has to be done twice, in two places that read differently.
+      expect(SERVERS_GLOBE_DIGEST).toBe(
+        "afb13cf5761532f0e3d8852305da129cdd148c5578d9d8b7876581d95382d54e",
+      );
+      expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
+      expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+
+      const surface = canonicalGlobeSurface();
+      expect(GLOBE_VARIANTS.length).toBeGreaterThan(2);
+      expect(canonicalise(surface).length, "the canonical globe surface came out empty").toBeGreaterThan(2000);
+      for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+        expect(SERVERS_GLOBE_DIGEST).not.toBe(vacuous);
+      }
+
+      const computed = digestOf(surface);
+      expect(computed, digestDriftMessage(SERVERS_GLOBE_SURFACE, computed, "reiwa")).toBe(
+        SERVERS_GLOBE_DIGEST,
+      );
     });
   });
 

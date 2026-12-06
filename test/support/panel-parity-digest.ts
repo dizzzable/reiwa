@@ -309,3 +309,18 @@ export const QR_STYLE_CONTRACT_SURFACE: ParitySurface = {
   remedy:
     "make the backend's constants and rules say what the renderer says (or the reverse) — the DTO and the reader take them from there",
 };
+
+export const SERVERS_GLOBE_SURFACE: ParitySurface = {
+  title: "The servers globe catalog and the files that draw it",
+  panelSources: [
+    "reiwa/web/src/components/reactbits/originkit/globe-preferences.ts — GLOBE_CATALOG, GLOBE_VARIANTS, DEFAULT_GLOBE_VARIANT, GLOBE_COMPONENT_FILE, GLOBE_SUPPORT_FILES",
+    "reiwa/web/src/components/reactbits/originkit/ — Globe.tsx, GlobeMesh.tsx, DitherGlobe.tsx, globe-land-110m.ts",
+    "rezeis-admin/web/src/components/reactbits/originkit/ — the panel's copy (sync-originkit.mjs)",
+  ],
+  reiwaConstant: "SERVERS_GLOBE_DIGEST",
+  reiwaFile: "reiwa/test/web/servers-globe-round-trip.test.ts",
+  rezeisConstant: "SERVERS_GLOBE_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "run rezeis-admin/web/scripts/sync-originkit.mjs so the panel's originkit/ is this one again — never edit the copy by hand",
+};
