@@ -219,6 +219,7 @@ export {
   getPartnerReferrals,
   getPartnerStatus,
   getPartnerWithdrawals,
+  payAddOnWithPartnerBalance,
   payWithPartnerBalance,
   type PartnerStatus,
   type PartnerInfo,

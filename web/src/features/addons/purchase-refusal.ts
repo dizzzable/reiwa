@@ -42,7 +42,7 @@ export const ADD_ON_PURCHASE_REFUSAL_CODES = [
 export type AddOnPurchaseRefusalCode = (typeof ADD_ON_PURCHASE_REFUSAL_CODES)[number];
 
 /** What the page reads again before the subscriber takes the next step. */
-export type AddOnPurchaseReread = "eligibility" | "gateways" | "subscriptions" | "policy";
+export type AddOnPurchaseReread = "eligibility" | "gateways" | "subscriptions" | "policy" | "partner";
 
 export interface AddOnPurchaseFailureAnswer {
   /** The toast, as an i18n key. */
