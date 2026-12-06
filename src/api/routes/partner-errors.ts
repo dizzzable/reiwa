@@ -130,6 +130,56 @@ export function readPartnerWithdrawalRefusal(e: unknown): PartnerWithdrawalRefus
   };
 }
 
+/**
+ * The refusals of an add-on paid with the partner balance that are about the
+ * BALANCE (rezeis-admin `PartnerBalancePaymentService.payAddOn`, forwarded by
+ * its error filter). The add-on's own refusals — withdrawn, changed, the part —
+ * are the checkout's and are read by `readAddOnPurchaseRefusal`; the hold by
+ * `readBalanceHoldRefusal`. Forwarded as the code, a status chosen here and a
+ * fixed sentence: never the panel's words, and never its 403, which the page
+ * would read as a lost session.
+ */
+export const PARTNER_BALANCE_ADDON_REFUSAL_CODES = [
+  "INSUFFICIENT_PARTNER_BALANCE",
+  "PARTNER_BALANCE_DISABLED",
+  "PARTNER_BALANCE_NOT_AVAILABLE",
+  "PARTNER_BALANCE_PAYMENT_IN_PROGRESS",
+  "ADDON_NOT_DELIVERABLE",
+] as const;
+export type PartnerBalanceAddOnRefusalCode = (typeof PARTNER_BALANCE_ADDON_REFUSAL_CODES)[number];
+
+const BALANCE_ADDON_REFUSALS: Readonly<
+  Record<PartnerBalanceAddOnRefusalCode, { readonly status: number; readonly message: string }>
+> = {
+  INSUFFICIENT_PARTNER_BALANCE: { status: 400, message: "The partner balance does not cover this add-on" },
+  PARTNER_BALANCE_DISABLED: { status: 409, message: "Paying with the partner balance is switched off" },
+  PARTNER_BALANCE_NOT_AVAILABLE: { status: 409, message: "The partner balance is not available" },
+  PARTNER_BALANCE_PAYMENT_IN_PROGRESS: { status: 409, message: "This purchase is already being paid" },
+  ADDON_NOT_DELIVERABLE: { status: 409, message: "The add-on cannot be delivered now; nothing was charged" },
+};
+
+export interface PartnerBalanceAddOnRefusal {
+  readonly status: number;
+  readonly body: { readonly code: PartnerBalanceAddOnRefusalCode; readonly message: string };
+}
+
+/** The balance refusal inside a failed add-on payment, or `null` for anything else. */
+export function readPartnerBalanceAddOnRefusal(e: unknown): PartnerBalanceAddOnRefusal | null {
+  if (!(e instanceof UpstreamError) || ![400, 403, 409].includes(e.status)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(e.body);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const body = parsed as { code?: unknown; errorCode?: unknown };
+  const code = typeof body.code === "string" ? body.code : body.errorCode;
+  if (!(PARTNER_BALANCE_ADDON_REFUSAL_CODES as readonly unknown[]).includes(code)) return null;
+  const rule = BALANCE_ADDON_REFUSALS[code as PartnerBalanceAddOnRefusalCode];
+  return { status: rule.status, body: { code: code as PartnerBalanceAddOnRefusalCode, message: rule.message } };
+}
+
 /** An ISO-8601 instant exactly as `Date#toISOString` writes it, or `null`. */
 function exactInstant(value: unknown): string | null {
   if (typeof value !== "string") return null;

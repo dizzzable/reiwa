@@ -33,6 +33,9 @@ const api = vi.hoisted(() => ({
   getEnabledGateways: vi.fn(),
   getSubscriptionAddOns: vi.fn(),
   purchaseAddOn: vi.fn(),
+  // Not a partner: the page offers no balance beside the gateways.
+  getPartnerInfo: vi.fn(async () => null),
+  payAddOnWithPartnerBalance: vi.fn(),
 }));
 const translate = vi.hoisted(() => ({
   t: ((key: string) => key) as (key: string, options?: Record<string, unknown>) => string,

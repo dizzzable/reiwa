@@ -75,6 +75,21 @@ export const payWithPartnerBalance = (input: {
 }) =>
   apiClient.post<PartnerBalancePayResult>("/partner/pay", input).then((r) => r.data);
 
+/**
+ * Buy an add-on with the partner balance: debited and delivered by the panel
+ * at once, no payment page. `idempotencyKey` is required — one per attempt, so
+ * a repeat of the same press is answered with the same payment, never a
+ * second debit.
+ */
+export const payAddOnWithPartnerBalance = (input: {
+  addOnId: string;
+  subscriptionId: string;
+  idempotencyKey: string;
+  expectedAddOnRevision?: number;
+  targetPart?: "primary" | "secondary";
+}) =>
+  apiClient.post<PartnerBalancePayResult>("/partner/pay-addon", input).then((r) => r.data);
+
 export const getPartnerReferrals = (page = 1, limit = 6) =>
   apiClient
     .get<PartnerReferralsResponse>("/partner/referrals", { params: { page, limit } })

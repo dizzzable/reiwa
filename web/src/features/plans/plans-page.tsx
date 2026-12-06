@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +16,7 @@ import { useTrialToConvert } from '@/lib/trial-conversion'
 import { BackButton } from '@/components/ui/back-button'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { TariffCard } from './tariff-card'
+import { GUEST_PLAN_PARAM, readGuestPlanId } from './guest-plan-destination'
 
 export default function PlansPage() {
   const navigate = useNavigate()
@@ -87,6 +89,29 @@ export default function PlansPage() {
   }
 
   const limitNotice = subscriptionLimitMessage(t, actionPolicy)
+
+  // `?plan=<id>`: a tariff a guest picked on `/tariffs` before signing up or
+  // in (`guest-plan-destination.ts`). Once this subscriber's OWN list is known
+  // — their prices, their trial, their capacity — the plan opens as if pressed
+  // here, by the same `handleSelect`; a plan their list does not offer leaves
+  // them on the list. Taken once, and dropped from the address. Read off the
+  // document, as `?next=` is (`lib/next-destination.ts`): it arrives once,
+  // with the navigation that opened this page.
+  const [pickedPlanId] = useState(() =>
+    typeof window === 'undefined'
+      ? null
+      : readGuestPlanId(new URLSearchParams(window.location.search).get(GUEST_PLAN_PARAM)),
+  )
+  const pickedTaken = useRef(false)
+  useEffect(() => {
+    if (pickedPlanId === null || pickedTaken.current) return
+    if (listLoading || !policyFetched) return
+    pickedTaken.current = true
+    navigate('/plans', { replace: true })
+    const picked = activePlans.find((plan) => String(plan.id) === pickedPlanId)
+    if (picked !== undefined) handleSelect(picked)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickedPlanId, listLoading, policyFetched])
 
   return (
     <div className="pb-8">

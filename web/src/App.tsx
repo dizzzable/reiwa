@@ -124,6 +124,7 @@ const PartnerPage = lazy(
   () => import("@/features/partner/partner-page"),
 );
 const PlansPage = lazy(() => import("@/features/plans/plans-page"));
+const PublicTariffsPage = lazy(() => import("@/features/plans/public-tariffs-page"));
 const PurchasePage = lazy(() => import("@/features/purchase/purchase-page"));
 const RenewalPage = lazy(() => import("@/features/renewal/renewal-page"));
 const UpgradePage = lazy(() => import("@/features/upgrade/upgrade-page"));
@@ -219,6 +220,9 @@ export default function App() {
           <Route path="/legal" element={<LegalPage />} />
           {/* Public anonymous support — no login required. */}
           <Route path="/support/guest" element={<GuestSupportPage />} />
+          {/* «Показывать тарифы гостям»: the anonymous catalogue for a visitor
+              who has not signed in; off, it sends them to sign in. */}
+          <Route path="/tariffs" element={<PublicTariffsPage />} />
           {/* Where an "add to app" link lands after leaving a Telegram Mini App.
               Public because it opens in a browser that has none of Telegram's
               cookies; it opens only a link the public catalog vouches for,

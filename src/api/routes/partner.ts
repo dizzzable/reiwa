@@ -8,7 +8,15 @@ import { resolvePurchaseChannel, resolveUserIdentity } from "../middleware/user-
 import { sendSafeError } from "../lib/error-response.js";
 import { describeUpstreamError, isUpstreamStatus } from "../lib/upstream-error.js";
 import { extractCheckoutRefusalCode, extractSubscriptionLimitCode } from "./payments-errors.js";
-import { readBalanceHoldRefusal, readPartnerWithdrawalRefusal } from "./partner-errors.js";
+import {
+  readBalanceHoldRefusal,
+  readPartnerBalanceAddOnRefusal,
+  readPartnerWithdrawalRefusal,
+} from "./partner-errors.js";
+import { readAddOnPurchaseRefusal } from "./add-on-purchase-errors.js";
+import { requireMode } from "../middleware/access-mode.js";
+import { getRequestLogger } from "../middleware/logger-accessor.js";
+import { isAddOnTargetPart } from "../../infrastructure/admin-client/namespaces/add-ons.js";
 
 export function createPartnerRouter(deps: {
   adminClient: AdminClient | null;
@@ -97,6 +105,75 @@ export function createPartnerRouter(deps: {
       sendSafeError(req, res, e, 400, "Partner balance payment failed", "partner/pay");
     }
   });
+
+  // POST /api/v1/partner/pay-addon — buy an add-on with the partner balance.
+  //
+  // Debited and delivered by the panel at once (`payAddOn`), so a fresh
+  // session answer first, like the other balance purchase, and the add-on
+  // purchase gate of the access mode, like the add-on checkout. The key is
+  // required: the page mints one per attempt, and a repeat of the same press
+  // is answered by the panel as a replay, never a second debit.
+  router.post(
+    "/partner/pay-addon",
+    requireSession,
+    requireFreshSession,
+    requireMode("purchase.addon"),
+    async (req: AuthRequest, res) => {
+      try {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const { addOnId, subscriptionId, idempotencyKey, targetPart } = body;
+        if (
+          typeof addOnId !== "string" ||
+          addOnId.length === 0 ||
+          typeof subscriptionId !== "string" ||
+          subscriptionId.length === 0 ||
+          typeof idempotencyKey !== "string" ||
+          idempotencyKey.length === 0 ||
+          idempotencyKey.length > 128
+        ) {
+          res.status(400).json({ message: "addOnId, subscriptionId and idempotencyKey are required" });
+          return;
+        }
+        if (targetPart !== undefined && !isAddOnTargetPart(targetPart)) {
+          res.status(400).json({ message: "targetPart must be 'primary' or 'secondary'" });
+          return;
+        }
+        const result = await adminClient?.addOns.purchaseWithPartnerBalance({
+          identity: resolveUserIdentity(req),
+          addOnId,
+          subscriptionId,
+          idempotencyKey,
+          channel: resolvePurchaseChannel(req.context),
+          expectedAddOnRevision:
+            typeof body["expectedAddOnRevision"] === "number" ? body["expectedAddOnRevision"] : undefined,
+          contractVersion: typeof body["contractVersion"] === "number" ? body["contractVersion"] : undefined,
+          ...(targetPart === undefined ? {} : { targetPart }),
+        });
+        if (result === undefined) {
+          res.status(503).json({ message: "Partner balance payment unavailable" });
+          return;
+        }
+        res.json(result);
+      } catch (e: unknown) {
+        const hold = readBalanceHoldRefusal(e);
+        if (hold !== null) {
+          res.status(400).json(hold);
+          return;
+        }
+        // About the balance, then about the add-on (the checkout's own table).
+        const refusal = readPartnerBalanceAddOnRefusal(e) ?? readAddOnPurchaseRefusal(e);
+        if (refusal !== null) {
+          getRequestLogger(req).warn(
+            { code: refusal.body.code, upstreamStatus: describeUpstreamError(e).status },
+            "partner/pay-addon refused",
+          );
+          res.status(refusal.status).json(refusal.body);
+          return;
+        }
+        sendSafeError(req, res, e, 400, "Partner balance payment failed", "partner/pay-addon");
+      }
+    },
+  );
 
   // GET /api/v1/partner/status
   // Lightweight check used by the bottom-nav to switch between the Referral

@@ -46,6 +46,7 @@ const USER = 'user-fresh';
 const ACTIONS: ReadonlyArray<Omit<SocketlessRequest, 'headers'> & { readonly label: string }> = [
   { label: 'partner withdraw', method: 'POST', url: '/api/v1/partner/withdraw', body: { amount: 1000, method: 'card', requisites: '4242' } },
   { label: 'partner pay', method: 'POST', url: '/api/v1/partner/pay', body: { purchaseType: 'RENEW', planId: 'plan-1', durationDays: 30 } },
+  { label: 'partner pay add-on', method: 'POST', url: '/api/v1/partner/pay-addon', body: { addOnId: 'addon-1', subscriptionId: 'sub-1', idempotencyKey: 'key-1' } },
   { label: 'change password', method: 'POST', url: '/api/v1/auth/change-password', body: { currentPasswordHash: 'a'.repeat(64), newPasswordHash: 'b'.repeat(64) } },
   { label: 'link Telegram', method: 'POST', url: '/api/v1/link/telegram/initiate' },
   { label: 'link e-mail', method: 'POST', url: '/api/v1/link/email/initiate', body: { email: 'owner@example.com' } },
@@ -118,7 +119,12 @@ async function standInPanel(state: () => StateAnswer) {
         : (actions.push(`${req.method ?? ''} ${url.split('?')[0]}`),
           {
             status: 200,
-            body: { success: true, code: '123456', expiresAt: new Date(Date.now() + MINUTE).toISOString(), verified: true, paymentId: 'pay-1', id: 'w-1' },
+            body: {
+              success: true, code: '123456', expiresAt: new Date(Date.now() + MINUTE).toISOString(), verified: true, paymentId: 'pay-1', id: 'w-1',
+              // The add-on paid with the balance: its answer is checked by shape.
+              transactionStatus: 'COMPLETED', gatewayType: 'PARTNER_BALANCE', purchaseType: 'ADDITIONAL', amount: '99', currency: 'RUB',
+              checkoutUrl: null, providerMode: 'NONE', createdAt: new Date().toISOString(),
+            },
           });
       const send = () => {
         res.statusCode = answer.status;

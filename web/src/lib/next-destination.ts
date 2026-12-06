@@ -50,6 +50,27 @@ export function readNextDestination(
 }
 
 /**
+ * Where a sign-in (or the sign-in right after sign-up) continues: a page the
+ * server asked for first — a required step, never `/` or `/dashboard` — with
+ * the destination riding along; else the validated `next`; else the dashboard.
+ * A `next` that leads back to the sign-in form is no destination.
+ */
+export function postAuthDestination(redirectUrl: string | undefined | null, next: string | null): string {
+  const server = sanitizeNextDestination(redirectUrl)
+  if (server !== null && pathOf(server) !== '/' && pathOf(server) !== '/dashboard') {
+    return server.includes('?') ? server : `${server}${nextDestinationQuery(next)}`
+  }
+  return next !== null && pathOf(next) !== '/sign-in' ? next : '/dashboard'
+}
+
+/** The path of a same-origin target, lower-cased, with no trailing slash. */
+function pathOf(target: string): string {
+  let path = new URL(target, 'https://cabinet.invalid').pathname.toLowerCase()
+  while (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
+  return path
+}
+
+/**
  * `?next=<encoded>` for appending to a redirect target, or `''`.
  *
  * Empty for anything that fails validation, so a crafted value is dropped at

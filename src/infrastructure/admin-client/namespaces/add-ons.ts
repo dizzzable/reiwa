@@ -193,6 +193,18 @@ const checkoutResultSchema = z.object({
 
 export type AddOnCheckoutResult = z.infer<typeof checkoutResultSchema>;
 
+/** {@link AddOnsNamespace.purchaseWithPartnerBalance}: the checkout's selection, no gateway, a key required. */
+export interface AddOnPartnerBalancePurchaseInput {
+  readonly identity: UserIdentity;
+  readonly addOnId: string;
+  readonly subscriptionId: string;
+  readonly idempotencyKey: string;
+  readonly channel?: string;
+  readonly expectedAddOnRevision?: number;
+  readonly contractVersion?: number;
+  readonly targetPart?: AddOnTargetPart;
+}
+
 export interface AddOnPurchaseInput {
   readonly identity: UserIdentity;
   readonly addOnId: string;
@@ -332,6 +344,42 @@ export class AddOnsNamespace {
     const raw = await this.transport.request<unknown>(
       'POST',
       '/api/internal/add-ons/purchase',
+      payload,
+    );
+    return checkoutResultSchema.parse(raw);
+  }
+
+  /**
+   * Buys an add-on with the partner balance (rezeis-admin
+   * `PartnerBalancePaymentService.payAddOn`): debited and delivered at once,
+   * no provider, no redirect. The same selection as {@link purchase} without a
+   * gateway; the key is required, so a repeat of the same press replays it.
+   */
+  async purchaseWithPartnerBalance(input: AddOnPartnerBalancePurchaseInput): Promise<AddOnCheckoutResult> {
+    const payload: Record<string, unknown> = {
+      addOnId: input.addOnId,
+      subscriptionId: input.subscriptionId,
+      idempotencyKey: input.idempotencyKey,
+    };
+    if (typeof input.identity.userId === 'string' && input.identity.userId.length > 0) {
+      payload['userId'] = input.identity.userId;
+    }
+    if (typeof input.identity.telegramId === 'string' && input.identity.telegramId.length > 0) {
+      payload['telegramId'] = input.identity.telegramId;
+    }
+    if (input.channel) payload['channel'] = input.channel;
+    if (typeof input.expectedAddOnRevision === 'number') {
+      payload['expectedAddOnRevision'] = input.expectedAddOnRevision;
+    }
+    if (typeof input.contractVersion === 'number') {
+      payload['contractVersion'] = input.contractVersion;
+    }
+    if (isAddOnTargetPart(input.targetPart)) {
+      payload['targetPart'] = input.targetPart;
+    }
+    const raw = await this.transport.request<unknown>(
+      'POST',
+      '/api/internal/add-ons/partner-balance/purchase',
       payload,
     );
     return checkoutResultSchema.parse(raw);

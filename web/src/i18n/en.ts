@@ -6,6 +6,18 @@ export const en: RuDict = {
     body: 'An unexpected error occurred. We have received a report about it. Please try reloading the page.',
     reload: 'Reload',
   },
+  // The public tariffs page for a guest (/tariffs), when the operator turned on
+  // «Показывать тарифы гостям». General prices, no personal discounts.
+  publicTariffs: {
+    entry: 'Plans',
+    title: 'Plans',
+    subtitle: 'Pick a plan — its purchase opens after you sign up.',
+    subtitleSignIn: 'Pick a plan — its purchase opens after you sign in.',
+    cta: 'Sign up and buy',
+    ctaSignIn: 'Sign in and buy',
+    haveAccount: 'Already have an account?',
+    signIn: 'Sign in',
+  },
   guestSupport: {
     title: 'Support',
     subtitle: 'Describe your problem — no account needed. An operator will reply here.',
@@ -1772,6 +1784,11 @@ export const en: RuDict = {
       // A subscription of two parts: traffic is topped up or reset for one of
       // them. The panel refused because no part was named, or the add-on cannot
       // be applied to it. A traffic reset has its own words (`resetPart…`).
+      // Paying from the partner balance (features/addons/balance-payment.ts).
+      balanceInsufficient: 'Your partner balance is not enough. Choose another payment method.',
+      balanceUnavailable: 'Paying from the partner balance is not available right now. Choose another payment method.',
+      balanceInProgress: 'This payment is already in progress. Wait a moment and check your subscription.',
+      notDeliverable: 'This add-on cannot be applied to the subscription right now. Nothing was taken from your balance.',
       targetPartRequired:
         'Choose which part of the subscription the traffic is added to. The list has been refreshed — choose the add-on again.',
       targetPartUnavailable:
@@ -1799,6 +1816,12 @@ export const en: RuDict = {
     },
     free: 'Free',
     freeApplied: 'Add-on activated',
+    // Paying for an add-on from the partner balance: an option at the payment
+    // method step when the balance covers it (lib/partner-balance-eligibility.ts).
+    payWithBalance: 'Pay from partner balance',
+    balanceAvailable: 'Balance: {{amount}} {{currency}}',
+    confirmBalance: 'Pay from balance',
+    balancePaid: 'Add-on paid from your partner balance',
     validUntil: 'Valid until {{date}}',
     untilSubscriptionEnd: 'Until the subscription ends',
     // Which bound ends the add-on, as the panel says (`eligibility.endsBound`;

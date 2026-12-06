@@ -5,13 +5,15 @@
  * the renewal flow:
  *   1. Pick the target subscription (skipped when the user has only one).
  *   2. Pick an add-on applicable to that subscription's plan.
- *   3. Pick a payment gateway (skipped for free add-ons — applied instantly).
- *   4. Checkout → provider redirect, or instant success for free add-ons.
+ *   3. Pick a payment gateway (skipped for free add-ons — applied instantly),
+ *      or the partner balance when it covers the price.
+ *   4. Checkout → provider redirect, or instant success for free add-ons and
+ *      for a purchase paid from the partner balance.
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
-import { Gauge, Plus, RotateCcw, Smartphone } from "lucide-react";
+import { Gauge, Plus, RotateCcw, Smartphone, Wallet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -19,7 +21,9 @@ import {
   claimFreeTrafficReset,
   getAllSubscriptions,
   getEnabledGateways,
+  getPartnerInfo,
   getSubscriptionAddOns,
+  payAddOnWithPartnerBalance,
   purchaseAddOn,
   type AddOnTargetPart,
   type EligibleAddOn,
@@ -60,6 +64,10 @@ import {
   targetPartToSend,
 } from "@/features/addons/target-part";
 import { PLATFORM_POLICY_QUERY_KEY } from "@/lib/platform-policy-query-key";
+import { answerBalanceAddOnFailure, balancePriceFor, PARTNER_BALANCE_METHOD } from "@/features/addons/balance-payment";
+import { PartnerBalanceHoldNotice } from "@/features/partner/partner-balance-hold-notice";
+import { balanceHoldRefusalMessage, standingBalanceHold } from "@/lib/partner-balance-hold";
+import { readSessionCheckRefusal } from "@/lib/session-check";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -118,7 +126,10 @@ const REREAD_QUERY_KEYS: Readonly<Record<AddOnPurchaseReread, readonly unknown[]
   gateways: ["gateways"],
   subscriptions: subscriptionQueryKeys.root,
   policy: PLATFORM_POLICY_QUERY_KEY,
+  partner: ["partner", "info"],
 };
+
+const ADDON_BALANCE_HOLD_NOTICE_ID = "addon-partner-balance-hold";
 
 
 
@@ -637,6 +648,15 @@ function SelectGateway() {
     queryFn: getEnabledGateways,
     staleTime: 300_000,
   });
+  // The partner info the upgrade screen reads, under the same key: the balance
+  // is offered here on the same terms (`balancePriceFor`).
+  const { data: partner, isLoading: partnerLoading } = useQuery({
+    queryKey: ["partner", "info"],
+    queryFn: getPartnerInfo,
+    staleTime: 60_000,
+  });
+  const balancePrice = balancePriceFor(selectedAddOn ?? null, partner);
+  const balanceHold = standingBalanceHold(partner?.balanceHold);
 
   const choose = (gw: { type: string; displayName?: string | null; displayIconSvg?: string | null; currency: string }) =>
     selectGateway({
@@ -665,9 +685,10 @@ function SelectGateway() {
     [gateways, isTma, selectedAddOn],
   );
 
+  // One gateway and no balance to offer beside it: nothing to choose.
   useEffect(() => {
-    if (!isLoading && offerable.length === 1) choose(offerable[0]!);
-  }, [isLoading, offerable]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isLoading && !partnerLoading && balancePrice === null && offerable.length === 1) choose(offerable[0]!);
+  }, [isLoading, partnerLoading, balancePrice, offerable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const priceFor = (currency: string): string | null => {
     const row = selectedAddOn?.prices.find((p) => p.currency === currency);
@@ -691,6 +712,42 @@ function SelectGateway() {
         <p className="px-5 text-sm text-[color:var(--brand-muted-foreground)]">{selectedAddOn.name}</p>
       )}
       <div className="px-5 space-y-2">
+        {balancePrice !== null && partner && (
+          <>
+            {/* On hold after a password recovery it is still shown — without a
+                press — and the notice under it says for how long and why. */}
+            <button
+              type="button"
+              data-testid="addon-pay-with-balance"
+              disabled={balanceHold !== null}
+              aria-describedby={balanceHold ? ADDON_BALANCE_HOLD_NOTICE_ID : undefined}
+              onClick={() =>
+                selectGateway({
+                  id: PARTNER_BALANCE_METHOD,
+                  label: t("addons.payWithBalance"),
+                  icon: "💳",
+                  currency: balancePrice.currency,
+                })
+              }
+              className="w-full glass-card p-4 flex items-center gap-4 hover:border-(--brand-ink)/30 active:scale-[0.98] transition-all disabled:opacity-60 disabled:active:scale-100"
+            >
+              <Wallet className="h-7 w-7 shrink-0 text-(--brand-ink)" aria-hidden />
+              <div className="min-w-0 flex-1 text-left">
+                <p className="font-medium text-[color:var(--brand-foreground)]">{t("addons.payWithBalance")}</p>
+                <p className="text-xs text-[color:var(--brand-muted-foreground)]">
+                  {t("addons.balanceAvailable", {
+                    amount: (partner.balance / 100).toFixed(2),
+                    currency: partner.balanceCurrency,
+                  })}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm font-semibold text-(--brand-ink-text)">
+                {formatPrice(balancePrice.price, balancePrice.currency)}
+              </span>
+            </button>
+            {balanceHold && <PartnerBalanceHoldNotice hold={balanceHold} id={ADDON_BALANCE_HOLD_NOTICE_ID} />}
+          </>
+        )}
         {offerable.map((gw) => {
           const price = priceFor(gw.currency);
           return (
@@ -710,7 +767,7 @@ function SelectGateway() {
             </button>
           );
         })}
-        {offerable.length === 0 && (
+        {offerable.length === 0 && balancePrice === null && (
           <div className="py-8 text-center text-sm text-[color:var(--brand-muted-foreground)]">
             {gateways.length === 0 ? t("purchase.gateway.empty") : t("addons.noCompatibleGateway")}
           </div>
@@ -845,7 +902,11 @@ function ReviewStep() {
           </p>
         )}
         <StadiumButton fullWidth disabled={!partSettled} onClick={() => confirm()}>
-          {free ? t("addons.confirmFree") : t("addons.confirm")}
+          {free
+            ? t("addons.confirmFree")
+            : selectedGateway.id === PARTNER_BALANCE_METHOD
+              ? t("addons.confirmBalance")
+              : t("addons.confirm")}
         </StadiumButton>
         <StadiumButton fullWidth variant="ghost" onClick={() => setStep("addon")}>
           {t("addons.back")}
@@ -865,6 +926,94 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
 }
 
 function CheckoutStep() {
+  const { selectedGateway } = useAddOnStore();
+  return selectedGateway?.id === PARTNER_BALANCE_METHOD ? <BalanceCheckoutStep /> : <GatewayCheckoutStep />;
+}
+
+/**
+ * The partner balance pays: one request, debited and delivered by the panel at
+ * once, no payment page. The key is per attempt (per mount), as on the gateway
+ * checkout: a repeat of the same press is answered with the same payment.
+ */
+function BalanceCheckoutStep() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { selectedSubscriptionId, selectedAddOn, selectedTargetPart, setStep } = useAddOnStore();
+  const partDecision = selectedAddOn ? decideTargetPart(selectedAddOn, selectedTargetPart) : null;
+  const targetPart = partDecision === null ? undefined : targetPartToSend(partDecision);
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
+  const { data: partner } = useQuery({
+    queryKey: ["partner", "info"],
+    queryFn: getPartnerInfo,
+    staleTime: 60_000,
+  });
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      payAddOnWithPartnerBalance({
+        addOnId: selectedAddOn!.id,
+        subscriptionId: selectedSubscriptionId!,
+        expectedAddOnRevision: selectedAddOn!.revision,
+        idempotencyKey,
+        ...(targetPart !== undefined ? { targetPart } : {}),
+      }),
+    onSuccess: () => {
+      toast.success(t("addons.balancePaid"));
+      void queryClient.invalidateQueries({ queryKey: ["add-ons-eligibility"] });
+      void queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["devices"] });
+      void queryClient.invalidateQueries({ queryKey: ["partner", "info"] });
+      navigate("/dashboard", { replace: true });
+    },
+    onError: (error) => {
+      // Signed out elsewhere, or the panel could not say: nothing was paid.
+      const sessionRefusal = readSessionCheckRefusal(error);
+      if (sessionRefusal !== null) {
+        if (sessionRefusal === "unavailable") toast.error(t("auth.sessionCheckUnavailable"));
+        setStep("review");
+        return;
+      }
+      // The balance went on hold after the page read the partner info.
+      const holdMessage = balanceHoldRefusalMessage(error, t, partner?.balanceHold?.timezone ?? null, i18n.language);
+      if (holdMessage !== null) {
+        toast.error(holdMessage);
+        void queryClient.invalidateQueries({ queryKey: ["partner", "info"] });
+        setStep("gateway");
+        return;
+      }
+      const answer = answerBalanceAddOnFailure(error, selectedAddOn);
+      toast.error(t(answer.messageKey));
+      for (const stale of answer.reread) {
+        void queryClient.invalidateQueries({ queryKey: REREAD_QUERY_KEYS[stale] });
+      }
+      setStep(answer.step);
+    },
+  });
+
+  useEffect(() => {
+    if (!selectedAddOn || !selectedSubscriptionId) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    if (partDecision !== null && !isTargetPartSettled(partDecision)) {
+      setStep("review");
+      return;
+    }
+    if (!mutation.isPending && !mutation.isSuccess && !mutation.isError) {
+      mutation.mutate();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="flex h-48 flex-col items-center justify-center gap-4" role="status" aria-live="polite">
+      <div className="h-10 w-10 animate-spin rounded-full border-2 border-(--brand-ink) border-t-transparent" />
+      <p className="text-sm text-[color:var(--brand-muted-foreground)]">{t("addons.creating")}</p>
+    </div>
+  );
+}
+
+function GatewayCheckoutStep() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

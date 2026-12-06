@@ -14,11 +14,12 @@ import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { ExternalAuthButtons } from './external-auth-buttons'
 import { EntryVisualPane } from './entry-visual'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
+import { GuestTariffsLink } from '@/features/plans/guest-tariffs-link'
 import { keepQuery } from '@/lib/keep-query'
 import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
 import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
 import { cn } from '@/lib/utils'
-import { nextDestinationQuery, readNextDestination, sanitizeNextDestination } from '@/lib/next-destination'
+import { nextDestinationQuery, postAuthDestination, readNextDestination } from '@/lib/next-destination'
 import { useBranding } from '@/lib/branding-provider'
 import { useAccessMode } from '@/lib/use-access-mode'
 import { readSignInHandoff } from './password-reset-api'
@@ -42,21 +43,9 @@ const autoFocusFinePointer =
  * only ever the default, and `next` wins. Anything else a server says here one
  * day is a step it requires, so it goes first and `next` rides along with it.
  */
-function signInDestination(redirectUrl: string | undefined, next: string | null): string {
-  const server = sanitizeNextDestination(redirectUrl)
-  if (server !== null && pathOf(server) !== '/' && pathOf(server) !== '/dashboard') {
-    return server.includes('?') ? server : `${server}${nextDestinationQuery(next)}`
-  }
-  // A `next` that leads back to this form is no destination.
-  return next !== null && pathOf(next) !== '/sign-in' ? next : '/dashboard'
-}
-
-/** The path of a same-origin target, lower-cased, with no trailing slash. */
-function pathOf(target: string): string {
-  let path = new URL(target, 'https://cabinet.invalid').pathname.toLowerCase()
-  while (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
-  return path
-}
+// Shared with the sign-up's own sign-in (`register-page.tsx`), which continues
+// to `next` by the same rule (`lib/next-destination.ts`).
+const signInDestination = postAuthDestination
 
 export default function SignInPage() {
   const { t } = useTranslation()
@@ -455,6 +444,8 @@ export default function SignInPage() {
               (`guest-support-link.tsx`) — no second condition here, or the two
               screens disagree with the other three again. */}
           <GuestSupportLink className="mt-4 self-center" />
+          {/* «Тарифы» — only when the operator shows them to guests. */}
+          <GuestTariffsLink className="mt-2 self-center" />
         </motion.div>
         </div>
 
