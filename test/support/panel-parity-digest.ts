@@ -264,3 +264,17 @@ export const ICON_EFFECT_CSS_SURFACE: ParitySurface = {
   remedy:
     "copy the marked block from reiwa's web/src/index.css into the panel's icon-effects-preview.css unchanged (reduced-motion rules keep the panel's :root:not([data-force-icon-motion]) scope)",
 };
+
+export const CARD_EFFECT_COMPONENTS_SURFACE: ParitySurface = {
+  title: "The frozen card-effect components",
+  panelSources: [
+    "rezeis-admin/web/src/components/reactbits/*.tsx — the source of the copies (sync-card-effects.mjs)",
+    "reiwa/web/src/components/reactbits/*.tsx and card-effects.manifest.json — the copies",
+  ],
+  reiwaConstant: "CARD_EFFECT_COMPONENTS_DIGEST",
+  reiwaFile: "reiwa/web/test/card-effect-components-freeze.test.ts",
+  rezeisConstant: "CARD_EFFECT_COMPONENTS_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "re-run rezeis-admin/web/scripts/sync-card-effects.mjs so both trees hold the same components and manifest — never edit a copy by hand",
+};
