@@ -1,7 +1,19 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  LOGIN_POLICY_SURFACE,
+} from '../support/panel-parity-digest.js';
+import { PANEL_LOGIN_POLICY } from '../support/panel-parity-manifest.js';
+import { PANEL_REPO_PATH, hasPanelRepo } from './panel-modules.js';
 import {
   LOGIN_MAX_LENGTH,
   LOGIN_MIN_LENGTH,
@@ -34,10 +46,19 @@ import {
  * compared.
  */
 
-const PANEL_POLICY = readFileSync(
-  new URL('../../../rezeis/rezeis-admin/src/modules/auth/utils/login-policy.util.ts', import.meta.url),
-  'utf8',
-);
+const PANEL_POLICY_FILE = `${PANEL_REPO_PATH}src/modules/auth/utils/login-policy.util.ts`;
+const hasPanelPolicy = existsSync(PANEL_POLICY_FILE);
+
+/**
+ * SHA-256 of the canonical form of `PANEL_LOGIN_POLICY`.
+ *
+ * Identical to `LOGIN_POLICY_DIGEST` in `rezeis-admin/test/reiwa-parity-digest.spec.ts`,
+ * which computes it from the panel's LIVE `loginPolicy`. This file used to read
+ * the panel's source out of a sibling checkout and failed outright where there
+ * is none — in this repository's CI, always. Changing this line is a
+ * two-repository change; the failure message says how.
+ */
+const LOGIN_POLICY_DIGEST = '30d50db1b34608fbd6726ca894eba993fa69e29123a1537d7657842616347185';
 
 describe('the browser and the BFF agree with each other', () => {
   it('a login is 3–64 characters of letters, digits, dot, hyphen, underscore', () => {
@@ -58,15 +79,50 @@ describe('the browser and the BFF agree with each other', () => {
 });
 
 describe('the browser and the BFF agree with the PANEL', () => {
+  it('states the panel policy digest before computing it, over something', () => {
+    expect(LOGIN_POLICY_DIGEST).toBe('30d50db1b34608fbd6726ca894eba993fa69e29123a1537d7657842616347185');
+    expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+    // NON-VACUITY: a manifest that lost its numbers hashes to something stable too.
+    expect(PANEL_LOGIN_POLICY.maxLength).toBeGreaterThan(PANEL_LOGIN_POLICY.minLength);
+    expect(PANEL_LOGIN_POLICY.patternSource.length).toBeGreaterThan(5);
+    for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+      expect(LOGIN_POLICY_DIGEST, 'the pinned digest is the digest of nothing').not.toBe(vacuous);
+    }
+    const computed = digestOf(PANEL_LOGIN_POLICY);
+    expect(computed, digestDriftMessage(LOGIN_POLICY_SURFACE, computed, 'reiwa')).toBe(LOGIN_POLICY_DIGEST);
+  });
+
+  it('says which panel it compares against', () => {
+    console.info(
+      hasPanelPolicy
+        ? `credential rules parity: also reading the panel at ${PANEL_POLICY_FILE}`
+        : `credential rules parity: no sibling checkout at ${PANEL_REPO_PATH} — comparing against the committed manifest (pinned by LOGIN_POLICY_DIGEST)`,
+    );
+    if (hasPanelRepo) {
+      expect(
+        hasPanelPolicy,
+        `the rezeis-admin checkout is at ${PANEL_REPO_PATH} but ${PANEL_POLICY_FILE} is not — it moved, and the live comparison is skipping`,
+      ).toBe(true);
+    }
+  });
+
+  it.skipIf(!hasPanelPolicy)('the manifest still matches the LIVE panel source, when the sibling is here', () => {
+    const source = readFileSync(PANEL_POLICY_FILE, 'utf8');
+    expect(source).toContain(`minLength: ${PANEL_LOGIN_POLICY.minLength}`);
+    expect(source).toContain(`maxLength: ${PANEL_LOGIN_POLICY.maxLength}`);
+    expect(source).toContain(`/${PANEL_LOGIN_POLICY.patternSource}/${PANEL_LOGIN_POLICY.patternFlags}`);
+  });
+
   it('the panel’s own constants are 3 and 64', () => {
-    expect(PANEL_POLICY).toContain('minLength: 3');
-    expect(PANEL_POLICY).toContain('maxLength: 64');
+    expect(PANEL_LOGIN_POLICY.minLength).toBe(3);
+    expect(PANEL_LOGIN_POLICY.maxLength).toBe(64);
     expect(LOGIN_MIN_LENGTH).toBe(3);
     expect(LOGIN_MAX_LENGTH).toBe(64);
   });
 
   it('the panel allows a dot, and so do both cabinet copies', () => {
-    expect(PANEL_POLICY).toContain('/^[A-Za-z0-9._-]+$/');
+    expect(PANEL_LOGIN_POLICY.patternSource).toBe('^[A-Za-z0-9._-]+$');
+    expect(new RegExp(PANEL_LOGIN_POLICY.patternSource).test('first.last')).toBe(true);
     expect(validateLoginName('first.last')).toBeNull();
     expect(loginProblem('first.last')).toBeNull();
     expect(validateLoginName('first last')).toBe('invalidChars');

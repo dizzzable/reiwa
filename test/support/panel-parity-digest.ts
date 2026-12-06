@@ -356,3 +356,17 @@ export const PLAN_CARD_STYLE_SAVES_SURFACE: ParitySurface = {
   remedy:
     "regenerate PANEL_PLAN_CARD_STYLE_SAVES from rezeis-admin's planCardStyleSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
 };
+
+export const LOGIN_POLICY_SURFACE: ParitySurface = {
+  title: "The panel's login policy (length bounds and character class)",
+  panelSources: [
+    "rezeis-admin/src/modules/auth/utils/login-policy.util.ts — loginPolicy",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_LOGIN_POLICY",
+  ],
+  reiwaConstant: "LOGIN_POLICY_DIGEST",
+  reiwaFile: "reiwa/test/web/credential-rules-parity.test.ts",
+  rezeisConstant: "LOGIN_POLICY_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "mirror the change in the cabinet's web/src/features/auth/credential-rules.ts and src/api/lib/credential-policy.ts, then in PANEL_LOGIN_POLICY",
+};

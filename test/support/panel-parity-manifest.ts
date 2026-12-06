@@ -1668,3 +1668,19 @@ export const PANEL_PLAN_CARD_STYLE_SAVES: Readonly<Record<string, PanelSaveOutco
     delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"dark","color":null}}},
   },
 };
+
+/**
+ * THE PANEL'S LOGIN POLICY (`loginPolicy` in
+ * `rezeis-admin/src/modules/auth/utils/login-policy.util.ts`): the length
+ * bounds and the character class of a login, shared by the panel's admins and
+ * its linked web accounts. The cabinet's browser and BFF copies must say the
+ * same; `credential-rules-parity.test.ts` compares them against this, pinned
+ * by `LOGIN_POLICY_DIGEST`, and the panel's own spec computes the same digest
+ * from the live module.
+ */
+export const PANEL_LOGIN_POLICY = {
+  minLength: 3,
+  maxLength: 64,
+  patternSource: "^[A-Za-z0-9._-]+$",
+  patternFlags: "",
+} as const;
