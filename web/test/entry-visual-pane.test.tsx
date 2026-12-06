@@ -138,9 +138,7 @@ describe("the strip of countries", () => {
   });
 
   it("is shown for a context that predates the switch", () => {
-    const legacy = { ...split() } as Partial<EntrySettings>;
-    delete legacy.placeStrip;
-    delete legacy.planetSize;
+    const { placeStrip: _strip, planetSize: _size, ...legacy } = split();
     mount(legacy as EntrySettings);
     expect(container.querySelector("[data-entry-place-strip]")).not.toBeNull();
   });
