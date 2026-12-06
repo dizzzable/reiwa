@@ -2077,6 +2077,8 @@ export const en: RuDict = {
     loadFailed: 'Could not load notifications. Tap to retry.',
     markAllReadFailed: 'Could not mark notifications as read. Please try again.',
     emptyBody: 'Notification text is unavailable.',
+    mediaVideo: 'Video',
+    mediaImage: 'Image',
     feedSub: 'Received notifications',
     types: {
       broadcast: 'News',
