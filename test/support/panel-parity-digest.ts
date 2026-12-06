@@ -340,3 +340,19 @@ export const ICON_DECOR_SAVES_SURFACE: ParitySurface = {
   remedy:
     "regenerate PANEL_ICON_DECOR_SAVES from rezeis-admin's iconDecorSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
 };
+
+export const PLAN_CARD_STYLE_SAVES_SURFACE: ParitySurface = {
+  title: "What the panel's API makes of a per-plan tariff-card style",
+  panelSources: [
+    "rezeis-admin/src/modules/settings/dto/update-branding-settings.dto.ts — the planCardStyles validators",
+    "rezeis-admin/src/modules/settings/utils/branding-settings.util.ts — readPlanCardStyles, mergeBrandingSettings, toCabinetBranding",
+    "rezeis-admin/test/helpers/reiwa-parity-saves.ts — planCardStyleProbes()",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_PLAN_CARD_STYLE_SAVES",
+  ],
+  reiwaConstant: "PLAN_CARD_STYLE_SAVES_DIGEST",
+  reiwaFile: "reiwa/test/web/plan-card-styles-round-trip.test.ts",
+  rezeisConstant: "PLAN_CARD_STYLE_SAVES_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "regenerate PANEL_PLAN_CARD_STYLE_SAVES from rezeis-admin's planCardStyleSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
+};

@@ -9,7 +9,21 @@ import {
   type ResolvedPlanCardStyle,
 } from "@/features/plans/plan-card-visual";
 import { buildTextureCss } from "@/lib/app-texture";
+import { DEFAULT_PUBLIC_CONFIG } from "@/types/branding";
 import type { AppBackgroundTexture, Branding } from "@/types/branding";
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  CANONICAL_FIXTURE_FORM,
+  canonicalise,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  PLAN_CARD_STYLE_SAVES_SURFACE,
+} from "../support/panel-parity-digest.js";
+import { PANEL_PLAN_CARD_STYLE_SAVES } from "../support/panel-parity-manifest.js";
 
 /**
  * One per-plan tariff-card style, carried the whole way from the panel control
@@ -54,7 +68,46 @@ import type { AppBackgroundTexture, Branding } from "@/types/branding";
  * CommonJS and can require neither. reiwa is also the side that pays for a
  * disagreement, which makes it the right place to notice one. Same sibling
  * checkout, same narrow skip, as `card-effect-catalog-parity.test.ts` next door.
+ *
+ * ── WHAT RUNS IN CI ─────────────────────────────────────────────────────────
+ * The cases that DRIVE the panel skip wherever reiwa is checked out alone,
+ * which is every CI run. Stages 2–4 are nonetheless checked there, as data:
+ * the panel runs a fixed probe list through its DTO, changed-field gate,
+ * persistence and cabinet projection (`rezeis-admin/test/helpers/reiwa-parity-saves.ts`)
+ * and pins the outcome by `PLAN_CARD_STYLE_SAVES_DIGEST`; this repository
+ * keeps the same outcome as `PANEL_PLAN_CARD_STYLE_SAVES` under the same
+ * literal, and "what the panel's API sends, against the cabinet" pushes every
+ * accepted value through stages 5 and 6. Stage 1, the panel's Zod form, is
+ * left to the local cases — including the 501-entry refusal, which only the
+ * form makes (the API alone keeps the first 500, as the record shows).
  */
+
+/**
+ * SHA-256 of `PANEL_PLAN_CARD_STYLE_SAVES`. Identical to
+ * `PLAN_CARD_STYLE_SAVES_DIGEST` in `rezeis-admin/test/reiwa-parity-digest.spec.ts`,
+ * computed there from the panel's LIVE stages 2–4.
+ */
+const PLAN_CARD_STYLE_SAVES_DIGEST =
+  "eb4b4e14d05076dc75d8f6db547e7d0bc9c4937be540db3db024dff65fce83a7";
+
+/** The plan every single-entry probe is filed under (`PLAN_CARD_PROBE_PLAN` there). */
+const PROBE_PLAN = "plan_alpha";
+
+/** A recorded cap probe (`{ uniformEntries, keyPrefix, entry }`) back as the map it stands for. */
+function expandUniform(value: unknown): Record<string, unknown> {
+  const record = (value ?? {}) as Record<string, unknown>;
+  const count = record["uniformEntries"];
+  if (typeof count !== "number") return record;
+  const prefix = String(record["keyPrefix"]);
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [`${prefix}${index}`, record["entry"]]),
+  );
+}
+
+/** The cabinet's own default public config, as it crosses the wire. */
+const DEFAULT_WIRE = JSON.parse(JSON.stringify(DEFAULT_PUBLIC_CONFIG)) as Record<string, unknown> & {
+  readonly branding: Record<string, unknown>;
+};
 
 /** The sibling checkout itself: `<workspace>/rezeis/rezeis-admin/`. */
 const PANEL_REPO_URL = new URL("../../../rezeis/rezeis-admin/", import.meta.url);
@@ -394,7 +447,7 @@ describe("per-plan tariff-card style round trip, panel → API → cabinet", () 
     console.info(
       hasSibling
         ? `plan-card-style round trip: driving the panel at ${PANEL_REPO_PATH}`
-        : `plan-card-style round trip: no sibling checkout at ${PANEL_REPO_PATH} — cases skip`,
+        : `plan-card-style round trip: no sibling checkout at ${PANEL_REPO_PATH} — the panel-driven cases SKIP (they need the panel code); PLAN_CARD_STYLE_SAVES_DIGEST and the cabinet half still run`,
     );
     if (hasSiblingRepo) {
       expect(
@@ -406,6 +459,103 @@ describe("per-plan tariff-card style round trip, panel → API → cabinet", () 
     // pass by having loaded nothing at all.
     expect(typeof resolvePlanCardStyle).toBe("function");
     expect(typeof describePublicConfigSnapshot).toBe("function");
+  });
+
+  describe("what the panel's API sends, against the cabinet", () => {
+    // Runs everywhere. Every value comes from `PANEL_PLAN_CARD_STYLE_SAVES`,
+    // the panel's own stages 2–4 recorded as data and pinned in both
+    // repositories.
+    const accepted = Object.entries(PANEL_PLAN_CARD_STYLE_SAVES).filter(([, outcome]) => outcome.accepted);
+
+    /** Stage 5 over one delivered map, then stage 6 for the probe plan. */
+    const deliver = (delivered: unknown): { readonly map: Record<string, unknown>; readonly resolved: ResolvedPlanCardStyle } => {
+      const map = expandUniform(delivered);
+      const branding: Record<string, unknown> = { ...DEFAULT_WIRE.branding, planCardStyles: map };
+      const rejection = describePublicConfigSnapshot({ ...DEFAULT_WIRE, branding });
+      expect(
+        rejection,
+        `the cabinet's snapshot guard refuses a value the panel's API accepts and sends — the ENTIRE branding snapshot would be discarded: ${JSON.stringify(rejection)}`,
+      ).toBeNull();
+      return { map, resolved: resolvePlanCardStyle(PROBE_PLAN, branding as unknown as Branding) };
+    };
+
+    it("states the saves digest before computing it, over something", () => {
+      expect(PLAN_CARD_STYLE_SAVES_DIGEST).toBe(
+        "eb4b4e14d05076dc75d8f6db547e7d0bc9c4937be540db3db024dff65fce83a7",
+      );
+      expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
+      expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+
+      expect(accepted.length).toBeGreaterThan(30);
+      expect(accepted.length).toBeLessThan(Object.keys(PANEL_PLAN_CARD_STYLE_SAVES).length);
+      expect(PANEL_PLAN_CARD_STYLE_SAVES["a builder gradient"]?.accepted).toBe(true);
+      for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+        expect(PLAN_CARD_STYLE_SAVES_DIGEST).not.toBe(vacuous);
+      }
+
+      const computed = digestOf(PANEL_PLAN_CARD_STYLE_SAVES);
+      expect(computed, digestDriftMessage(PLAN_CARD_STYLE_SAVES_SURFACE, computed, "reiwa")).toBe(
+        PLAN_CARD_STYLE_SAVES_DIGEST,
+      );
+    });
+
+    it("takes every style map the panel's API sends, cap included", () => {
+      for (const [name, outcome] of accepted) {
+        expect(() => deliver(outcome.delivered), name).not.toThrow();
+      }
+      const cap = PANEL_PLAN_CARD_STYLE_SAVES["the 500-entry cap"];
+      expect(cap?.accepted).toBe(true);
+      expect(Object.keys(deliver(cap?.delivered).map)).toHaveLength(500);
+    });
+
+    it("draws what the operator set, field by field", () => {
+      const drawn: string[] = [];
+      for (const [name, outcome] of accepted) {
+        const { map, resolved } = deliver(outcome.delivered);
+        const style = map[PROBE_PLAN] as Record<string, unknown> | undefined;
+        if (style === undefined) continue;
+        if (typeof style["gradient"] === "string") {
+          expect(resolved.gradient, name).toBe(style["gradient"]);
+        }
+        if (typeof style["accent"] === "string") {
+          expect(resolved.accent, name).toBe(style["accent"]);
+        }
+        if (typeof style["textureUrl"] === "string") {
+          expect(resolved.textureUrl, `${name}: the panel stores this texture address and the cabinet does not draw it`).toBe(
+            style["textureUrl"],
+          );
+        }
+        if (typeof style["cardEffect"] === "string") {
+          expect(resolved.effect, name).toBe(style["cardEffect"]);
+          expect(resolved.effectOpacity, name).toBe(style["cardEffectOpacity"]);
+        }
+        const text = style["text"] as { mode?: string; color?: string | null } | undefined;
+        if (text?.mode === "custom" && typeof text.color === "string") {
+          expect(resolved.contrast.foreground, name).toBe(text.color);
+        }
+        drawn.push(name);
+      }
+      expect(drawn.length, "no single-plan probe reached the cabinet").toBeGreaterThan(20);
+    });
+
+    it("draws a different tile for every texture preset the panel stores", () => {
+      // `patternSvg` falls back to `dots` for an id it does not know, so a
+      // preset the panel stores and the cabinet never heard of draws dots in
+      // silence. Distinct images are what make that visible.
+      const images = new Map<string, string>();
+      for (const [name, outcome] of accepted) {
+        const { map, resolved } = deliver(outcome.delivered);
+        const preset = (map[PROBE_PLAN] as Record<string, unknown> | undefined)?.["texturePreset"];
+        if (typeof preset !== "string") continue;
+        expect(resolved.textureImage, name).toBeTruthy();
+        images.set(preset, resolved.textureImage as string);
+      }
+      expect(images.size).toBeGreaterThan(4);
+      expect(
+        new Set(images.values()).size,
+        `the cabinet draws the same image for two presets, so one of ${[...images.keys()].join(", ")} is falling through to its 'dots' default`,
+      ).toBe(images.size);
+    });
   });
 
   describe.skipIf(!hasSibling)("gradient", () => {

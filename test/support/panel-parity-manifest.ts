@@ -1422,3 +1422,249 @@ export const PANEL_ICON_DECOR_SAVES: Readonly<Record<string, PanelSaveOutcome>> 
     delivered: {"quests":{"glyph":"ticket"}},
   },
 };
+
+/**
+ * `planCardStyles` probes through the panel's stages 2–4, from
+ * `planCardStyleSaves()` in `rezeis-admin/test/helpers/reiwa-parity-saves.ts`:
+ * the probe input, whether the panel's API took it, and the value the cabinet
+ * is then sent. The two cap probes are written as `UniformMap`s
+ * (`{ uniformEntries, keyPrefix, entry }`) and expanded before use. Pinned by
+ * `PLAN_CARD_STYLE_SAVES_DIGEST`.
+ */
+export const PANEL_PLAN_CARD_STYLE_SAVES: Readonly<Record<string, PanelSaveOutcome>> = {
+  "a builder gradient": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)"}},
+  },
+  "a two-stop gradient": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "a radial gradient": {
+    input: {"plan_alpha":{"gradient":"radial-gradient(circle at 30% 20%, #0ea5e9, #1e3a8a)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"radial-gradient(circle at 30% 20%, #0ea5e9, #1e3a8a)"}},
+  },
+  "a pasted gradient with colour functions and layers": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, hsl(262 83% 58%) 100%), linear-gradient(45deg, #000 0%, #111 100%)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, hsl(262 83% 58%) 100%), linear-gradient(45deg, #000 0%, #111 100%)"}},
+  },
+  "a cleared gradient": {
+    input: {"plan_alpha":{"gradient":"","accent":"#22c55e"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a colour where a gradient belongs": {
+    input: {"plan_alpha":{"gradient":"red"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a gradient carrying a url()": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222), url(https://example.com/x.png)"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a lower-case accent": {
+    input: {"plan_alpha":{"accent":"#22c55e"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e"}},
+  },
+  "an upper-case accent": {
+    input: {"plan_alpha":{"accent":"#22C55E"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22C55E"}},
+  },
+  "a three-digit accent": {
+    input: {"plan_alpha":{"accent":"#2c5"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#2c5"}},
+  },
+  "an accent with alpha": {
+    input: {"plan_alpha":{"accent":"#22c55e80"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e80"}},
+  },
+  "a padded accent": {
+    input: {"plan_alpha":{"accent":"  #22c55e  "}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e"}},
+  },
+  "a half-typed accent": {
+    input: {"plan_alpha":{"accent":"#22c5e"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a cleared accent": {
+    input: {"plan_alpha":{"accent":"","gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an uploaded texture": {
+    input: {"plan_alpha":{"textureUrl":"/uploads/branding/texture.png","texturePreset":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"/uploads/branding/texture.png"}},
+  },
+  "a texture by https URL": {
+    input: {"plan_alpha":{"textureUrl":"https://cdn.example.com/texture.png"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"https://cdn.example.com/texture.png"}},
+  },
+  "a texture as a data URI": {
+    input: {"plan_alpha":{"textureUrl":"data:image/png;base64,iVBORw0KGgo="}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"data:image/png;base64,iVBORw0KGgo="}},
+  },
+  "a texture by javascript URL": {
+    input: {"plan_alpha":{"textureUrl":"javascript:alert(1)"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a texture back to none": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","texturePreset":null,"textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an unknown texture preset": {
+    input: {"plan_alpha":{"texturePreset":"plaid"}},
+    accepted: false,
+    delivered: null,
+  },
+  "an effect with its props": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{"speed":4,"scale":1}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{"speed":4,"scale":1},"cardEffectOpacity":1}},
+  },
+  "an effect at an opacity step": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectOpacity":0.35000000000000003}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{},"cardEffectOpacity":0.35000000000000003}},
+  },
+  "an effect turned off": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an effect from a newer panel": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"hologram-rain"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an opacity out of range": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectOpacity":2}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{},"cardEffectOpacity":1}},
+  },
+  "a custom text colour, short": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#fff"}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#fff"}}},
+  },
+  "a custom text colour, upper-case": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#22C55E"}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#22C55E"}}},
+  },
+  "a custom text colour with alpha": {
+    input: {"plan_alpha":{"text":{"mode":"custom","color":"#22c55eff"}}},
+    accepted: true,
+    delivered: {},
+  },
+  "a custom text mode without a colour": {
+    input: {"plan_alpha":{"text":{"mode":"custom","color":null}}},
+    accepted: true,
+    delivered: {},
+  },
+  "a text mode from a newer panel": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"shimmer","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an entry with every field empty": {
+    input: {"plan_alpha":{"gradient":"","accent":"","texturePreset":null,"textureUrl":null}},
+    accepted: false,
+    delivered: null,
+  },
+  "an unknown member": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","sparkle":true}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "no plan styles at all": {
+    input: {},
+    accepted: true,
+    delivered: {},
+  },
+  "the 500-entry cap": {
+    input: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"accent":"#22c55e","gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"gradient":"linear-gradient(90deg,#111,#222)","accent":"#22c55e"}},
+  },
+  "one over the cap": {
+    input: {"uniformEntries":501,"keyPrefix":"plan_","entry":{"accent":"#22c55e"}},
+    accepted: true,
+    delivered: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"accent":"#22c55e"}},
+  },
+  "the 'dots' texture": {
+    input: {"plan_alpha":{"texturePreset":"dots","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"dots"}},
+  },
+  "the 'grid' texture": {
+    input: {"plan_alpha":{"texturePreset":"grid","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"grid"}},
+  },
+  "the 'diagonal' texture": {
+    input: {"plan_alpha":{"texturePreset":"diagonal","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"diagonal"}},
+  },
+  "the 'cross' texture": {
+    input: {"plan_alpha":{"texturePreset":"cross","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"cross"}},
+  },
+  "the 'waves' texture": {
+    input: {"plan_alpha":{"texturePreset":"waves","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"waves"}},
+  },
+  "the 'carbon' texture": {
+    input: {"plan_alpha":{"texturePreset":"carbon","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"carbon"}},
+  },
+  "the 'triangles' texture": {
+    input: {"plan_alpha":{"texturePreset":"triangles","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"triangles"}},
+  },
+  "the 'noise' texture": {
+    input: {"plan_alpha":{"texturePreset":"noise","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"noise"}},
+  },
+  "the 'inherit' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"inherit","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "the 'auto' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"auto","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"auto","color":null}}},
+  },
+  "the 'light' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"light","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"light","color":null}}},
+  },
+  "the 'dark' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"dark","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"dark","color":null}}},
+  },
+};
