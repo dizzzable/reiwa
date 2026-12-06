@@ -17,6 +17,7 @@ import { SESSION_QUERY_KEY, useSession } from '@/hooks/use-session'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { getPasswordState, PASSWORD_STATE_QUERY_KEY, setFirstPassword } from './account-security-api'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './credential-rules'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 export default function ChangePasswordPage() {
   const { t } = useTranslation()
@@ -149,11 +150,14 @@ export default function ChangePasswordPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="medium" />
 
       {/* Opacity-only entrance: the tile and glass inputs inside carry
           backdrop-filter, and a y-slide re-blurs their backdrop every frame. */}
-      <motion.div
+      <motion.main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4 }}
@@ -262,7 +266,7 @@ export default function ChangePasswordPage() {
             </StadiumButton>
           </form>
         )}
-      </motion.div>
+      </motion.main>
     </div>
   )
 }

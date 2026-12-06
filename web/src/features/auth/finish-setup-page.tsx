@@ -12,6 +12,7 @@ import { hashPassword } from '@/lib/crypto'
 import { nextDestinationQuery, readNextDestination } from '@/lib/next-destination'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { validateLoginName, validateNewPassword } from './credential-rules'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // The same rules as registration and `/claim` (`credential-rules.ts`), which
 // are the panel's: 3–64 characters of `A-Za-z0-9._-`, password 8–256.
@@ -150,9 +151,10 @@ export default function FinishSetupPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="low" />
 
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -284,7 +286,7 @@ export default function FinishSetupPage() {
             {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : t('finishSetup.haveAccount')}
           </button>
         </motion.form>
-      </div>
+      </main>
     </div>
   )
 }

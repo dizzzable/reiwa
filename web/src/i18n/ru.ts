@@ -118,6 +118,7 @@ export const ru = {
     // навигации.
     primaryNav: 'Основная навигация',
     loadingPage: 'Загрузка страницы',
+    skipToContent: 'Перейти к содержимому',
     swErrorTitle: 'Ошибка конфигурации',
     loading: 'Загрузка...',
     save: 'Сохранить',

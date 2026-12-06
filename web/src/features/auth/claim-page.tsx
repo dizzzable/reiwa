@@ -13,6 +13,7 @@ import { nextDestinationQuery, readNextDestination } from '@/lib/next-destinatio
 import { readTelegramLaunchInitData } from '@/lib/telegram-launch-params'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
 import { validateLoginName, validateNewPassword } from './credential-rules'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // ── Validation ───────────────────────────────────────────────────────────────
 //
@@ -229,9 +230,10 @@ export default function ClaimPage() {
     // the iOS keyboard shrinks only the visual viewport — without an inner
     // scroller WebKit jerks the layout viewport to reveal the focused input.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="low" />
 
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="relative z-10 mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: -10 }}
@@ -412,7 +414,7 @@ export default function ClaimPage() {
             )}
           </div>
         )}
-      </div>
+      </main>
     </div>
   )
 }

@@ -22,6 +22,7 @@ import { nextDestinationQuery, readNextDestination, sanitizeNextDestination } fr
 import { useBranding } from '@/lib/branding-provider'
 import { useAccessMode } from '@/lib/use-access-mode'
 import { readSignInHandoff } from './password-reset-api'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // Autofocusing the username field on a touch device raises the iOS keyboard in
 // the middle of the mount animation (viewport shrink vs. entrance motion, plus
@@ -231,9 +232,12 @@ export default function SignInPage() {
     // viewport to reveal the focused input. `min-h-full` + justify-center on
     // the inner column keeps content centered while the keyboard is closed.
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="medium" />
 
-      <div
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         className={cn(
           'relative z-10 mx-auto flex min-h-full w-full flex-col items-center justify-center py-8',
           // «Две панели» (owner, 05.12.2026): from `lg` up the screen is one row
@@ -457,7 +461,7 @@ export default function SignInPage() {
         {/* The other half of the pair. It renders nothing unless the operator
             chose «две панели» with a visual, and nothing below `lg` either. */}
         <EntryVisualPane entry={entry} />
-      </div>
+      </main>
     </div>
   )
 }

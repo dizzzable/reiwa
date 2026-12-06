@@ -202,6 +202,13 @@ body {
 }
 .scroll-area::-webkit-scrollbar { display: none; }
 
+/* ─── Skip-link target ───────────────────────────────────────────────────────
+   Every `<main>` the skip link can land on (`skip-to-content-link.tsx`) carries
+   `tabIndex={-1}` so that it can take focus. That focus is a hand-off point,
+   not a control: a ring drawn around the whole page would only look like a
+   bug. The next Tab lands on a real control, which keeps its own ring. */
+#main-content:focus { outline: none; }
+
 /* ─── Entry-form scroller: keyboard reveal room ────────────────────────────────
    The six auth screens are their own scroller (`scroll-area h-dvh`) with a
    `min-h-full` + `justify-center` column inside, so the keyboard can be

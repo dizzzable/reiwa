@@ -25,6 +25,7 @@ import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '
 import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
 import { validateLoginName, validateNewPassword } from './credential-rules'
 import { cn } from '@/lib/utils'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // ── Validation ────────────────────────────────────────────────────────────────
 //
@@ -403,9 +404,12 @@ export default function RegisterPage() {
     // (This form is also the tallest auth screen; before, overflow-hidden
     // simply clipped it on short viewports.)
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="low" />
 
-      <div
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         className={cn(
           'relative z-10 mx-auto flex min-h-full w-full flex-col justify-center py-8',
           // «Две панели», as on /sign-in: one row from `lg` up, the classic
@@ -776,7 +780,7 @@ export default function RegisterPage() {
 
         {/* The other half of the pair — nothing unless the operator chose it. */}
         <EntryVisualPane entry={entry} />
-      </div>
+      </main>
     </div>
   )
 }

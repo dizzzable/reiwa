@@ -11,6 +11,7 @@ import { detectCurrentPlatform } from '@/features/connect/platform-detect'
 import { useSession } from '@/hooks/use-session'
 import { useBranding } from '@/lib/branding-provider'
 import { sanitizeNextDestination } from '@/lib/next-destination'
+import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 /**
  * What the customer just typed. Lives in the calling page's memory for as long
@@ -159,8 +160,11 @@ export function SaveCredentialsScreen({
 
   return (
     <div className="scroll-area entry-scroller relative h-dvh overflow-x-hidden bg-(--brand-bg-primary) px-4">
+      <SkipToContentLink />
       <EntryBackground intensity="low" />
-      <motion.div
+      <motion.main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.3 }}
@@ -287,7 +291,7 @@ export function SaveCredentialsScreen({
           </StadiumButton>
         </PressPlate>
         </div>
-      </motion.div>
+      </motion.main>
     </div>
   )
 }
