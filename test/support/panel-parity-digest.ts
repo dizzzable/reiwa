@@ -278,3 +278,34 @@ export const CARD_EFFECT_COMPONENTS_SURFACE: ParitySurface = {
   remedy:
     "re-run rezeis-admin/web/scripts/sync-card-effects.mjs so both trees hold the same components and manifest — never edit a copy by hand",
 };
+
+export const QR_KIT_SURFACE: ParitySurface = {
+  title: "The QR renderer the panel previews with",
+  panelSources: [
+    "reiwa/web/src/lib/qr-style.ts, qr-options.ts, qr-logo.ts, qr-logo-source.ts — the source",
+    "rezeis-admin/web/src/lib/qr/kit/ — the panel's copy (sync-landing-kit.mjs)",
+  ],
+  reiwaConstant: "QR_KIT_DIGEST",
+  reiwaFile: "reiwa/test/web/qr-style-round-trip.test.ts",
+  rezeisConstant: "QR_KIT_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "run rezeis-admin/web/scripts/sync-landing-kit.mjs so the panel's kit/ is this renderer again — never edit the kit by hand",
+};
+
+export const QR_STYLE_CONTRACT_SURFACE: ParitySurface = {
+  title: "The QR style contract between the panel's backend and the cabinet's renderer",
+  panelSources: [
+    "reiwa/web/src/lib/qr-style.ts — MODULE_SHAPES, EYE_SHAPES, LOGO_SIZES, LOGO_PLATES, HEX, LOGO_SRC, LOGO_SRC_MAX_LENGTH, MAX_DARK_LUMINANCE, QR_STYLE_PLAIN, isUsableDark, isQrLogoSrc",
+    "reiwa/web/src/lib/qr-logo-source.ts — LOGO_SVG_MAX_BYTES",
+    "rezeis-admin/src/modules/settings/interfaces/branding-settings.interface.ts — QR_MODULE_SHAPES, QR_EYE_SHAPES, QR_LOGO_SIZES, QR_LOGO_PLATES, QR_STYLE_PLAIN",
+    "rezeis-admin/src/modules/settings/utils/branding-qr-style.util.ts — the colour floor, the logo address rule, QR_LOGO_SVG_MAX_BYTES",
+    "either spec's probe lists (QR_DARK_PROBES, QR_LOGO_SRC_PROBES), which must stay identical",
+  ],
+  reiwaConstant: "QR_STYLE_CONTRACT_DIGEST",
+  reiwaFile: "reiwa/test/web/qr-style-round-trip.test.ts",
+  rezeisConstant: "QR_STYLE_CONTRACT_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "make the backend's constants and rules say what the renderer says (or the reverse) — the DTO and the reader take them from there",
+};

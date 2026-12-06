@@ -1,13 +1,34 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { describePublicConfigSnapshot } from "../../src/application/ports/public-config-persistence.port";
+import { LOGO_SVG_MAX_BYTES } from "@/lib/qr-logo-source";
 import {
+  MAX_DARK_LUMINANCE,
   QR_STYLE_PLAIN,
   isPlainStyle,
+  isQrLogoSrc,
   isUsableDark,
   resolveQrStyle,
   type QrStyle,
 } from "@/lib/qr-style";
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  CANONICAL_FIXTURE_FORM,
+  canonicalise,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  lfSha256,
+  QR_KIT_SURFACE,
+  QR_STYLE_CONTRACT_SURFACE,
+} from "../support/panel-parity-digest.js";
 import {
   hasPanel,
   hasPanelRepo,
@@ -29,13 +50,145 @@ import {
  * module can be covered on its own while the seam between them is not — so this
  * drives the real modules of BOTH repositories, end to end.
  *
- * CI checks out the cabinet alone, so there every panel-driven case SKIPS and
- * only "the cabinet reader on its own" runs. Run this locally, with the panel
- * checked out next to the cabinet, before releasing either side of this field.
+ * CI checks out the cabinet alone, so there every panel-DRIVEN case skips —
+ * running the panel's Zod form, DTO and persistence needs the panel's code,
+ * and only a machine holding both trees has it. Run this locally, with the
+ * panel checked out next to the cabinet, before releasing either side of
+ * this field.
+ *
+ * What CI does check, in "the contract both repositories pin": the two static
+ * halves of the seam, by digests the panel states too —
+ *
+ *   QR_KIT_DIGEST         the renderer the panel previews with is a copy of
+ *                         four files here (`sync-landing-kit.mjs`); each side
+ *                         hashes its own;
+ *   QR_STYLE_CONTRACT_DIGEST
+ *                         the backend's vocabularies, colour floor and logo
+ *                         address rule (`branding-qr-style.util.ts`, the
+ *                         settings interface) against this renderer's own,
+ *                         including the verdicts both give on a fixed probe
+ *                         list, so the arithmetic is compared and not only the
+ *                         constants.
  */
 
 let panel: PanelBundle;
 if (hasPanel) panel = await loadPanelBundle();
+
+/** The renderer's directory, and the four files the panel's kit copies out of it. */
+const QR_LIB_URL = new URL("../../web/src/lib/", import.meta.url);
+const QR_KIT_FILES = ["qr-logo-source.ts", "qr-logo.ts", "qr-options.ts", "qr-style.ts"] as const;
+
+/**
+ * SHA-256 of `{ files: { name: lfSha256(content) } }` over `QR_KIT_FILES`.
+ *
+ * Identical to `QR_KIT_DIGEST` in `rezeis-admin/test/reiwa-parity-digest.spec.ts`,
+ * which hashes the panel's copies in `web/src/lib/qr/kit/` the same way. A change
+ * to the renderer here moves it, and the message names the sync script.
+ */
+const QR_KIT_DIGEST = "ac4f884e0db33c0653d85dc7bcf94d5a250877aa2379585d9e8fd59e377e1be4";
+
+/**
+ * SHA-256 of the canonical QR contract (`cabinetQrContract`).
+ *
+ * Identical to `QR_STYLE_CONTRACT_DIGEST` in
+ * `rezeis-admin/test/reiwa-parity-digest.spec.ts`, which computes it from the
+ * backend's `QR_*` constants and its own `isUsableQrDark` / `isQrLogoSrc`.
+ */
+const QR_STYLE_CONTRACT_DIGEST =
+  "495b9e91905fb94f2d9eb83e5731583ba5781531637b253fda33873407af03e7";
+
+/**
+ * Colours the two contrast rules must give the same verdict on — both sides
+ * of the 7:1 floor, both spellings, and shapes that are not colours at all.
+ * The SAME list is written in the panel's spec; it is part of the digest, so
+ * editing it on one side only is itself a drift.
+ */
+const QR_DARK_PROBES = [
+  "#000", "#000000", "#595959", "#5a5a5a", "#5A5A5A", "#1e3a8a", "#1E3A8A", "#123",
+  "#767676", "#808080", "#ffffff", "#ff0000", "#00ff00", "#0000ff", "#7f1d1d",
+  "#14532d", "#3b0764", "#5959", "#gggggg", "000000", "#0000007f",
+] as const;
+
+/** Logo addresses the two address rules must give the same verdict on. */
+const QR_LOGO_SRC_PROBES = [
+  "/uploads/branding/qr-logo.png",
+  "/uploads/branding/QR_Logo-2.JPEG",
+  "/uploads/branding/a.jpg",
+  "/uploads/branding/a.webp",
+  "/uploads/branding/a.svg",
+  "/uploads/branding/a.gif",
+  "/uploads/branding/.png",
+  "/uploads/branding/../icons/a.png",
+  "/uploads/branding/a..png",
+  "/uploads/icons/a.png",
+  "https://cdn.example.com/qr-logo.png",
+  `/uploads/branding/${"a".repeat(240)}.png`,
+  `/uploads/branding/${"a".repeat(230)}.png`,
+] as const;
+
+/** `const NAME = …` in `qr-style.ts`, by the compiler's parser: these lists are module-private. */
+function qrStyleConst(name: string): ts.Expression {
+  const path = fileURLToPath(new URL("qr-style.ts", QR_LIB_URL));
+  const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.name.text === name && declaration.initializer) {
+        return declaration.initializer;
+      }
+    }
+  }
+  throw new Error(`no \`const ${name}\` in web/src/lib/qr-style.ts — the QR contract cannot be read`);
+}
+
+function qrStyleStrings(name: string): string[] {
+  const node = qrStyleConst(name);
+  if (!ts.isArrayLiteralExpression(node)) throw new Error(`\`${name}\` is no longer an array literal`);
+  return node.elements.map((element) => {
+    if (!ts.isStringLiteralLike(element)) throw new Error(`\`${name}\` holds a member this test cannot read`);
+    return element.text;
+  });
+}
+
+function qrStyleRegex(name: string): { readonly source: string; readonly flags: string } {
+  const node = qrStyleConst(name);
+  if (node.kind !== ts.SyntaxKind.RegularExpressionLiteral) {
+    throw new Error(`\`${name}\` is no longer a regular expression literal`);
+  }
+  const text = (node as ts.RegularExpressionLiteral).text;
+  const close = text.lastIndexOf("/");
+  const regex = new RegExp(text.slice(1, close), text.slice(close + 1));
+  return { source: regex.source, flags: regex.flags };
+}
+
+function qrStyleNumber(name: string): number {
+  const node = qrStyleConst(name);
+  if (!ts.isNumericLiteral(node)) throw new Error(`\`${name}\` is no longer a numeric literal`);
+  return Number(node.text);
+}
+
+/**
+ * The cabinet's half of the QR contract, in the shape the panel's spec builds
+ * from its backend: the closed vocabularies in declaration order, the plain
+ * style, the colour floor and both patterns, the two size caps, and the
+ * verdicts of the two rules on the probe lists.
+ */
+function cabinetQrContract() {
+  return {
+    moduleShapes: qrStyleStrings("MODULE_SHAPES"),
+    eyeShapes: qrStyleStrings("EYE_SHAPES"),
+    logoSizes: qrStyleStrings("LOGO_SIZES"),
+    logoPlates: qrStyleStrings("LOGO_PLATES"),
+    plain: QR_STYLE_PLAIN,
+    maxDarkLuminance: MAX_DARK_LUMINANCE,
+    darkHexPattern: qrStyleRegex("HEX"),
+    logoSrcPattern: qrStyleRegex("LOGO_SRC"),
+    logoSrcMaxLength: qrStyleNumber("LOGO_SRC_MAX_LENGTH"),
+    logoSvgMaxBytes: LOGO_SVG_MAX_BYTES,
+    darkVerdicts: Object.fromEntries(QR_DARK_PROBES.map((probe) => [probe, isUsableDark(probe)])),
+    logoSrcVerdicts: Object.fromEntries(QR_LOGO_SRC_PROBES.map((probe) => [probe, isQrLogoSrc(probe)])),
+  };
+}
 
 /**
  * Whether the sibling panel knows `qrStyle.logo` yet. The cabinet half of the
@@ -168,7 +321,7 @@ describe("QR style round trip, panel → API → cabinet", () => {
             (PANEL_KNOWS_LOGO
               ? " — it knows qrStyle.logo, and the logo cases run"
               : " — it does NOT know qrStyle.logo yet: the logo cases SKIP until the panel half lands")
-        : `qr-style round trip: no sibling checkout at ${PANEL_REPO_PATH} — cases skip`,
+        : `qr-style round trip: no sibling checkout at ${PANEL_REPO_PATH} — the panel-driven cases SKIP (they need the panel code); QR_KIT_DIGEST and QR_STYLE_CONTRACT_DIGEST still run`,
     );
     if (hasPanelRepo) {
       expect(
@@ -288,6 +441,67 @@ describe("QR style round trip, panel → API → cabinet", () => {
         { ...LOGO, extra: 1 },
       ]) {
         expect(dtoRejects({ ...BRAND_NAVY, logo }), JSON.stringify(logo)).toBe(true);
+      }
+    });
+  });
+
+  describe("the contract both repositories pin", () => {
+    // Runs everywhere. The literals are stated again in
+    // `rezeis-admin/test/reiwa-parity-digest.spec.ts`, computed there from the
+    // panel's kit copy and its backend sources.
+    it("hashes the renderer to the digest the panel's kit copy hashes to", () => {
+      expect(QR_KIT_DIGEST).toBe("ac4f884e0db33c0653d85dc7bcf94d5a250877aa2379585d9e8fd59e377e1be4");
+      for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+        expect(QR_KIT_DIGEST).not.toBe(vacuous);
+      }
+      const files: Record<string, string> = {};
+      for (const name of QR_KIT_FILES) {
+        files[name] = lfSha256(readFileSync(fileURLToPath(new URL(name, QR_LIB_URL)), "utf8"));
+      }
+      const computed = digestOf({ files });
+      expect(computed, digestDriftMessage(QR_KIT_SURFACE, computed, "reiwa")).toBe(QR_KIT_DIGEST);
+    });
+
+    it("states the same QR contract as the panel's backend", () => {
+      expect(QR_STYLE_CONTRACT_DIGEST).toBe(
+        "495b9e91905fb94f2d9eb83e5731583ba5781531637b253fda33873407af03e7",
+      );
+      expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
+      expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+
+      const contract = cabinetQrContract();
+      // NON-VACUITY: every list read back, and the probes split both ways —
+      // a reader that answered `false` (or `true`) for everything would
+      // otherwise hash to a stable, meaningless value.
+      expect(contract.moduleShapes.length).toBe(3);
+      expect(contract.eyeShapes.length).toBe(2);
+      expect(contract.logoSizes.length).toBe(2);
+      expect(contract.logoPlates.length).toBe(2);
+      expect(Object.values(contract.darkVerdicts)).toContain(true);
+      expect(Object.values(contract.darkVerdicts)).toContain(false);
+      expect(Object.values(contract.logoSrcVerdicts)).toContain(true);
+      expect(Object.values(contract.logoSrcVerdicts)).toContain(false);
+
+      const computed = digestOf(contract);
+      expect(computed, digestDriftMessage(QR_STYLE_CONTRACT_SURFACE, computed, "reiwa")).toBe(
+        QR_STYLE_CONTRACT_DIGEST,
+      );
+    });
+
+    it("draws every shape, size and plate in that contract as itself", () => {
+      // The vocabularies above are read out of the renderer's source; this is
+      // what proves they are the lists the reader actually narrows against.
+      const contract = cabinetQrContract();
+      for (const modules of contract.moduleShapes) {
+        for (const eyes of contract.eyeShapes) {
+          expect(resolveQrStyle({ modules, eyes, dark: "#000000" })).toMatchObject({ modules, eyes });
+        }
+      }
+      for (const size of contract.logoSizes) {
+        for (const plate of contract.logoPlates) {
+          const logo = { src: "/uploads/branding/qr-logo.png", size, plate };
+          expect(resolveQrStyle({ ...QR_STYLE_PLAIN, logo }).logo).toEqual(logo);
+        }
       }
     });
   });
