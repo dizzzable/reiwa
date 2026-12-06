@@ -12,16 +12,22 @@
  * have something to run against everywhere. It is NOT a second source of truth
  * left unattended:
  *
- *   - each of the three specs states a DIGEST literal of its own section and
+ *   - each spec that reads a section states a DIGEST literal of it and
  *     re-computes it from the data below, so this file cannot be edited
  *     without the edit being deliberate and visible in the diff;
- *   - `rezeis-admin/test/reiwa-parity-digest.spec.ts` states THE SAME three
+ *   - `rezeis-admin/test/reiwa-parity-digest.spec.ts` states THE SAME
  *     literals and computes them from the panel's LIVE sources, so the panel
  *     cannot change this surface without its own CI going red;
  *   - every value below is pushed through the cabinet's real guards, resolvers
  *     and renderers by the cases that used to skip;
  *   - when the sibling checkout IS present, each spec additionally compares the
  *     live panel against this file and names the exact value that differs.
+ *
+ * The first three sections (upload policy, card effects, branding vocabulary)
+ * were the original surfaces; later ones are appended at the end of the file.
+ * Surfaces that are byte-for-byte COPIES in both trees (synced components,
+ * kits, CSS) have no section here — each side hashes its own files instead
+ * (see `panel-parity-digest.ts`).
  *
  * ── WHAT IS AND IS NOT IN HERE ──────────────────────────────────────────────
  * The digest is over MEANING, not bytes. What survives normalisation: every
@@ -1100,4 +1106,565 @@ export const PANEL_BRANDING_VOCABULARY: PanelBrandingVocabulary = {
     ["dark", "light"],
     ["fixed", "user-selectable"],
   ],
+};
+
+export interface PanelBrandingDeliveryPattern {
+  /** `RegExp.prototype.source` — the pattern as the panel wrote it. */
+  readonly source: string;
+  readonly flags: string;
+}
+
+/** What the branding page can put words to, out of the cabinet's delivery report. */
+export interface PanelBrandingDelivery {
+  /** Every guard key the page has a label for, sorted. */
+  readonly fields: readonly string[];
+  /** Every plain reason code the page has words for, sorted. */
+  readonly reasons: readonly string[];
+  /** The patterns that read a reason carrying its bounds, sorted by source. */
+  readonly boundedReasonPatterns: readonly PanelBrandingDeliveryPattern[];
+}
+
+/**
+ * `rezeis-admin/web/src/features/branding/branding-delivery-fields.ts` — the
+ * words the branding page has for what the cabinet's snapshot guard refused.
+ *
+ * `fields` are the keys of `BRANDING_DELIVERY_FIELD_LABELS` and `reasons` the
+ * members of `BRANDING_DELIVERY_REASONS`, both SORTED: they are lookup tables,
+ * and no operator sees the order they are written in. `boundedReasonPatterns`
+ * are the two regular expressions (`OUT_OF_RANGE`, `TOO_MANY`) that read a
+ * reason carrying its own bounds, sorted by source.
+ */
+export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
+  fields: [
+    "botUsername",
+    "branding.appBackground",
+    "branding.bgEffect",
+    "branding.bgPrimary",
+    "branding.bgSecondary",
+    "branding.borderRadius",
+    "branding.brandName",
+    "branding.brandPaletteSource",
+    "branding.cardEffect",
+    "branding.cardEffectOpacity",
+    "branding.cardEffectProps",
+    "branding.cardEffectsByIndex",
+    "branding.cardGradient",
+    "branding.cardGradientSource",
+    "branding.cardLogo",
+    "branding.cardLogoUrl",
+    "branding.cardPattern",
+    "branding.cornerRadii",
+    "branding.fontFamily",
+    "branding.iconColorMode",
+    "branding.iconColors",
+    "branding.iconDecor",
+    "branding.logoUrl",
+    "branding.navGap",
+    "branding.navItems",
+    "branding.planCardStyles",
+    "branding.primary",
+    "branding.primaryFg",
+    "branding.pwaIconUrl",
+    "branding.subscriptionCardGlass",
+    "branding.subscriptionCardText",
+    "branding.surfaceTheme",
+    "branding.tagline",
+    "branding.themeDefaultMode",
+    "branding.themeModePolicy",
+    "branding.themePresetId",
+    "branding.themePresetVersion",
+    "branding.themeVariants",
+    "customIcons",
+    "defaultCurrency",
+    "defaultLocale",
+    "emailEnabled",
+    "locales",
+    "platformBranding",
+    "pricingDisplay",
+    "supportUsername",
+    "telegramSupportButton",
+  ],
+  reasons: [
+    "contains-a-blank-entry",
+    "does-not-match-the-root-card-text-policy",
+    "duplicate-destination-id",
+    "empty",
+    "not-a-boolean",
+    "not-a-hex-colour",
+    "not-a-hex-colour-map",
+    "not-a-non-empty-string",
+    "not-a-preset-id",
+    "not-a-preset-version",
+    "not-a-safe-css-gradient",
+    "not-a-safe-css-gradient-or-null",
+    "not-a-string",
+    "not-a-string-or-null",
+    "not-a-valid-app-background",
+    "not-a-valid-card-effect-slot",
+    "not-a-valid-card-text-policy",
+    "not-a-valid-corner-radius-set",
+    "not-a-valid-custom-icon",
+    "not-a-valid-glass-layer",
+    "not-a-valid-icon-decor-map",
+    "not-a-valid-nav-item",
+    "not-a-valid-plan-card-style-map",
+    "not-a-valid-platform-branding",
+    "not-a-valid-pricing-display",
+    "not-a-valid-surface-theme",
+    "not-a-valid-theme-variant-pair",
+    "not-an-allowed-image-url",
+    "not-an-allowed-value",
+    "not-an-array",
+    "not-an-effect-id",
+    "not-an-object",
+    "not-listed-in-locales",
+  ],
+  boundedReasonPatterns: [
+    { source: "^out-of-range\\[(-?[\\d.]+)\\.\\.(-?[\\d.]+)\\]$", flags: "" },
+    { source: "^too-many-entries\\[max=(\\d+)\\]$", flags: "" },
+  ],
+};
+
+/**
+ * One probe through the panel's stages 2–4 — the API's DTO (with `main.ts`'s
+ * pipe options), the changed-field gate, persistence, and the projection the
+ * internal endpoint serves the cabinet. Produced by
+ * `rezeis-admin/test/helpers/reiwa-parity-saves.ts`.
+ */
+export interface PanelSaveOutcome {
+  readonly input: unknown;
+  /** False: the API refused it, or the save was a no-op. */
+  readonly accepted: boolean;
+  /** The field exactly as the cabinet is sent it; `null` when refused. */
+  readonly delivered: unknown;
+}
+
+/**
+ * `iconDecor` probes through the panel's stages 2–4, from
+ * `iconDecorSaves()` in `rezeis-admin/test/helpers/reiwa-parity-saves.ts`:
+ * the probe input, whether the panel's API took it, and the value the
+ * cabinet is then sent. Pinned by `ICON_DECOR_SAVES_DIGEST`.
+ */
+export const PANEL_ICON_DECOR_SAVES: Readonly<Record<string, PanelSaveOutcome>> = {
+  "the reported case": {
+    input: {"quests":{"effect":"glow","color":"#f59e0b"},"buy":{"effect":"pulse","color":"#22c55e"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glow","color":"#f59e0b"},"buy":{"effect":"pulse","color":"#22c55e"}},
+  },
+  "every key the panel offers": {
+    input: {"quests":{"effect":"pulse","color":"#ff0055"},"wheel":{"effect":"pulse","color":"#ff0055"},"contests":{"effect":"pulse","color":"#ff0055"},"bell":{"effect":"pulse","color":"#ff0055"},"buy":{"effect":"pulse","color":"#ff0055"},"promo":{"effect":"pulse","color":"#ff0055"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"pulse","color":"#ff0055"},"wheel":{"effect":"pulse","color":"#ff0055"},"contests":{"effect":"pulse","color":"#ff0055"},"bell":{"effect":"pulse","color":"#ff0055"},"buy":{"effect":"pulse","color":"#ff0055"},"promo":{"effect":"pulse","color":"#ff0055"}},
+  },
+  "an effect from a newer panel": {
+    input: {"quests":{"effect":"supernova"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"supernova"}},
+  },
+  "a colour without its hash": {
+    input: {"quests":{"color":"ff4081"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a three-digit colour": {
+    input: {"bell":{"color":"#0af"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#0af"}},
+  },
+  "an upper-case colour": {
+    input: {"bell":{"color":"#FF4081"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#FF4081"}},
+  },
+  "an eight-digit colour": {
+    input: {"bell":{"color":"#00aaff80"}},
+    accepted: true,
+    delivered: {"bell":{"color":"#00aaff80"}},
+  },
+  "an upper-case effect": {
+    input: {"quests":{"effect":"Glow"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a padded effect": {
+    input: {"quests":{"effect":" glow "}},
+    accepted: false,
+    delivered: null,
+  },
+  "an unknown member": {
+    input: {"quests":{"effect":"glow","size":2}},
+    accepted: false,
+    delivered: null,
+  },
+  "an empty entry": {
+    input: {"quests":{}},
+    accepted: true,
+    delivered: {},
+  },
+  "no decoration at all": {
+    input: {},
+    accepted: true,
+    delivered: {},
+  },
+  "the 64-entry cap": {
+    input: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"}},
+    accepted: true,
+    delivered: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"}},
+  },
+  "one over the cap": {
+    input: {"icon-0":{"effect":"glow"},"icon-1":{"effect":"glow"},"icon-2":{"effect":"glow"},"icon-3":{"effect":"glow"},"icon-4":{"effect":"glow"},"icon-5":{"effect":"glow"},"icon-6":{"effect":"glow"},"icon-7":{"effect":"glow"},"icon-8":{"effect":"glow"},"icon-9":{"effect":"glow"},"icon-10":{"effect":"glow"},"icon-11":{"effect":"glow"},"icon-12":{"effect":"glow"},"icon-13":{"effect":"glow"},"icon-14":{"effect":"glow"},"icon-15":{"effect":"glow"},"icon-16":{"effect":"glow"},"icon-17":{"effect":"glow"},"icon-18":{"effect":"glow"},"icon-19":{"effect":"glow"},"icon-20":{"effect":"glow"},"icon-21":{"effect":"glow"},"icon-22":{"effect":"glow"},"icon-23":{"effect":"glow"},"icon-24":{"effect":"glow"},"icon-25":{"effect":"glow"},"icon-26":{"effect":"glow"},"icon-27":{"effect":"glow"},"icon-28":{"effect":"glow"},"icon-29":{"effect":"glow"},"icon-30":{"effect":"glow"},"icon-31":{"effect":"glow"},"icon-32":{"effect":"glow"},"icon-33":{"effect":"glow"},"icon-34":{"effect":"glow"},"icon-35":{"effect":"glow"},"icon-36":{"effect":"glow"},"icon-37":{"effect":"glow"},"icon-38":{"effect":"glow"},"icon-39":{"effect":"glow"},"icon-40":{"effect":"glow"},"icon-41":{"effect":"glow"},"icon-42":{"effect":"glow"},"icon-43":{"effect":"glow"},"icon-44":{"effect":"glow"},"icon-45":{"effect":"glow"},"icon-46":{"effect":"glow"},"icon-47":{"effect":"glow"},"icon-48":{"effect":"glow"},"icon-49":{"effect":"glow"},"icon-50":{"effect":"glow"},"icon-51":{"effect":"glow"},"icon-52":{"effect":"glow"},"icon-53":{"effect":"glow"},"icon-54":{"effect":"glow"},"icon-55":{"effect":"glow"},"icon-56":{"effect":"glow"},"icon-57":{"effect":"glow"},"icon-58":{"effect":"glow"},"icon-59":{"effect":"glow"},"icon-60":{"effect":"glow"},"icon-61":{"effect":"glow"},"icon-62":{"effect":"glow"},"icon-63":{"effect":"glow"},"icon-64":{"effect":"glow"}},
+    accepted: false,
+    delivered: null,
+  },
+  "the 'none' effect": {
+    input: {"quests":{"effect":"none"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"none"}},
+  },
+  "the 'pulse' effect": {
+    input: {"quests":{"effect":"pulse"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"pulse"}},
+  },
+  "the 'shake' effect": {
+    input: {"quests":{"effect":"shake"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"shake"}},
+  },
+  "the 'glow' effect": {
+    input: {"quests":{"effect":"glow"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glow"}},
+  },
+  "the 'glint' effect": {
+    input: {"quests":{"effect":"glint"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"glint"}},
+  },
+  "the 'iridescent' effect": {
+    input: {"quests":{"effect":"iridescent"}},
+    accepted: true,
+    delivered: {"quests":{"effect":"iridescent"}},
+  },
+  "the 'default' glyph": {
+    input: {"quests":{"glyph":"default"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"default"}},
+  },
+  "the 'sparkles' glyph": {
+    input: {"quests":{"glyph":"sparkles"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"sparkles"}},
+  },
+  "the 'gift' glyph": {
+    input: {"quests":{"glyph":"gift"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"gift"}},
+  },
+  "the 'star' glyph": {
+    input: {"quests":{"glyph":"star"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"star"}},
+  },
+  "the 'trophy' glyph": {
+    input: {"quests":{"glyph":"trophy"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"trophy"}},
+  },
+  "the 'crown' glyph": {
+    input: {"quests":{"glyph":"crown"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"crown"}},
+  },
+  "the 'flame' glyph": {
+    input: {"quests":{"glyph":"flame"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"flame"}},
+  },
+  "the 'zap' glyph": {
+    input: {"quests":{"glyph":"zap"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"zap"}},
+  },
+  "the 'rocket' glyph": {
+    input: {"quests":{"glyph":"rocket"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"rocket"}},
+  },
+  "the 'heart' glyph": {
+    input: {"quests":{"glyph":"heart"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"heart"}},
+  },
+  "the 'gem' glyph": {
+    input: {"quests":{"glyph":"gem"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"gem"}},
+  },
+  "the 'target' glyph": {
+    input: {"quests":{"glyph":"target"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"target"}},
+  },
+  "the 'bell' glyph": {
+    input: {"quests":{"glyph":"bell"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"bell"}},
+  },
+  "the 'cart' glyph": {
+    input: {"quests":{"glyph":"cart"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"cart"}},
+  },
+  "the 'ticket' glyph": {
+    input: {"quests":{"glyph":"ticket"}},
+    accepted: true,
+    delivered: {"quests":{"glyph":"ticket"}},
+  },
+};
+
+/**
+ * `planCardStyles` probes through the panel's stages 2–4, from
+ * `planCardStyleSaves()` in `rezeis-admin/test/helpers/reiwa-parity-saves.ts`:
+ * the probe input, whether the panel's API took it, and the value the cabinet
+ * is then sent. The two cap probes are written as `UniformMap`s
+ * (`{ uniformEntries, keyPrefix, entry }`) and expanded before use. Pinned by
+ * `PLAN_CARD_STYLE_SAVES_DIGEST`.
+ */
+export const PANEL_PLAN_CARD_STYLE_SAVES: Readonly<Record<string, PanelSaveOutcome>> = {
+  "a builder gradient": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)"}},
+  },
+  "a two-stop gradient": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "a radial gradient": {
+    input: {"plan_alpha":{"gradient":"radial-gradient(circle at 30% 20%, #0ea5e9, #1e3a8a)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"radial-gradient(circle at 30% 20%, #0ea5e9, #1e3a8a)"}},
+  },
+  "a pasted gradient with colour functions and layers": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, hsl(262 83% 58%) 100%), linear-gradient(45deg, #000 0%, #111 100%)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(135deg, rgba(99, 102, 241, 0.9) 0%, hsl(262 83% 58%) 100%), linear-gradient(45deg, #000 0%, #111 100%)"}},
+  },
+  "a cleared gradient": {
+    input: {"plan_alpha":{"gradient":"","accent":"#22c55e"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a colour where a gradient belongs": {
+    input: {"plan_alpha":{"gradient":"red"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a gradient carrying a url()": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222), url(https://example.com/x.png)"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a lower-case accent": {
+    input: {"plan_alpha":{"accent":"#22c55e"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e"}},
+  },
+  "an upper-case accent": {
+    input: {"plan_alpha":{"accent":"#22C55E"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22C55E"}},
+  },
+  "a three-digit accent": {
+    input: {"plan_alpha":{"accent":"#2c5"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#2c5"}},
+  },
+  "an accent with alpha": {
+    input: {"plan_alpha":{"accent":"#22c55e80"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e80"}},
+  },
+  "a padded accent": {
+    input: {"plan_alpha":{"accent":"  #22c55e  "}},
+    accepted: true,
+    delivered: {"plan_alpha":{"accent":"#22c55e"}},
+  },
+  "a half-typed accent": {
+    input: {"plan_alpha":{"accent":"#22c5e"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a cleared accent": {
+    input: {"plan_alpha":{"accent":"","gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an uploaded texture": {
+    input: {"plan_alpha":{"textureUrl":"/uploads/branding/texture.png","texturePreset":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"/uploads/branding/texture.png"}},
+  },
+  "a texture by https URL": {
+    input: {"plan_alpha":{"textureUrl":"https://cdn.example.com/texture.png"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"https://cdn.example.com/texture.png"}},
+  },
+  "a texture as a data URI": {
+    input: {"plan_alpha":{"textureUrl":"data:image/png;base64,iVBORw0KGgo="}},
+    accepted: true,
+    delivered: {"plan_alpha":{"textureUrl":"data:image/png;base64,iVBORw0KGgo="}},
+  },
+  "a texture by javascript URL": {
+    input: {"plan_alpha":{"textureUrl":"javascript:alert(1)"}},
+    accepted: false,
+    delivered: null,
+  },
+  "a texture back to none": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","texturePreset":null,"textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an unknown texture preset": {
+    input: {"plan_alpha":{"texturePreset":"plaid"}},
+    accepted: false,
+    delivered: null,
+  },
+  "an effect with its props": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{"speed":4,"scale":1}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{"speed":4,"scale":1},"cardEffectOpacity":1}},
+  },
+  "an effect at an opacity step": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectOpacity":0.35000000000000003}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{},"cardEffectOpacity":0.35000000000000003}},
+  },
+  "an effect turned off": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an effect from a newer panel": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"hologram-rain"}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an opacity out of range": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectOpacity":2}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","cardEffect":"silk","cardEffectProps":{},"cardEffectOpacity":1}},
+  },
+  "a custom text colour, short": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#fff"}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#fff"}}},
+  },
+  "a custom text colour, upper-case": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#22C55E"}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"custom","color":"#22C55E"}}},
+  },
+  "a custom text colour with alpha": {
+    input: {"plan_alpha":{"text":{"mode":"custom","color":"#22c55eff"}}},
+    accepted: true,
+    delivered: {},
+  },
+  "a custom text mode without a colour": {
+    input: {"plan_alpha":{"text":{"mode":"custom","color":null}}},
+    accepted: true,
+    delivered: {},
+  },
+  "a text mode from a newer panel": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"shimmer","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "an entry with every field empty": {
+    input: {"plan_alpha":{"gradient":"","accent":"","texturePreset":null,"textureUrl":null}},
+    accepted: false,
+    delivered: null,
+  },
+  "an unknown member": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","sparkle":true}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "no plan styles at all": {
+    input: {},
+    accepted: true,
+    delivered: {},
+  },
+  "the 500-entry cap": {
+    input: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"accent":"#22c55e","gradient":"linear-gradient(90deg,#111,#222)"}},
+    accepted: true,
+    delivered: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"gradient":"linear-gradient(90deg,#111,#222)","accent":"#22c55e"}},
+  },
+  "one over the cap": {
+    input: {"uniformEntries":501,"keyPrefix":"plan_","entry":{"accent":"#22c55e"}},
+    accepted: true,
+    delivered: {"uniformEntries":500,"keyPrefix":"plan_","entry":{"accent":"#22c55e"}},
+  },
+  "the 'dots' texture": {
+    input: {"plan_alpha":{"texturePreset":"dots","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"dots"}},
+  },
+  "the 'grid' texture": {
+    input: {"plan_alpha":{"texturePreset":"grid","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"grid"}},
+  },
+  "the 'diagonal' texture": {
+    input: {"plan_alpha":{"texturePreset":"diagonal","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"diagonal"}},
+  },
+  "the 'cross' texture": {
+    input: {"plan_alpha":{"texturePreset":"cross","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"cross"}},
+  },
+  "the 'waves' texture": {
+    input: {"plan_alpha":{"texturePreset":"waves","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"waves"}},
+  },
+  "the 'carbon' texture": {
+    input: {"plan_alpha":{"texturePreset":"carbon","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"carbon"}},
+  },
+  "the 'triangles' texture": {
+    input: {"plan_alpha":{"texturePreset":"triangles","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"triangles"}},
+  },
+  "the 'noise' texture": {
+    input: {"plan_alpha":{"texturePreset":"noise","textureUrl":null}},
+    accepted: true,
+    delivered: {"plan_alpha":{"texturePreset":"noise"}},
+  },
+  "the 'inherit' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"inherit","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)"}},
+  },
+  "the 'auto' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"auto","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"auto","color":null}}},
+  },
+  "the 'light' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"light","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"light","color":null}}},
+  },
+  "the 'dark' text mode": {
+    input: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"dark","color":null}}},
+    accepted: true,
+    delivered: {"plan_alpha":{"gradient":"linear-gradient(90deg,#111,#222)","text":{"mode":"dark","color":null}}},
+  },
 };

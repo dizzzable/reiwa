@@ -33,6 +33,20 @@
  * edit to a constant whose failure message asked for the other repository by
  * name — and that the 49 cases which used to skip in CI now run.
  *
+ * ── TWO KINDS OF SURFACE ────────────────────────────────────────────────────
+ * The first three surfaces are two DIFFERENT lists that must agree (the
+ * panel's DTO and the cabinet's guard, say), so reiwa keeps a committed copy
+ * of the panel's half in `panel-parity-manifest.ts` and compares its own code
+ * against that copy, naming the value that differs.
+ *
+ * Later surfaces include COPIES — code or CSS that exists byte-for-byte in
+ * both trees because a sync script put it there (`sync-card-effects.mjs`,
+ * `sync-landing-kit.mjs`, `sync-originkit.mjs`, the icon-effect CSS block).
+ * For those there is nothing to mirror: each side hashes ITS OWN files
+ * (`lfSha256`, line endings normalised exactly as the sync scripts do) and
+ * both must land on the same literal. A hand edit or a forgotten sync on
+ * either side moves that side's digest, and its own CI goes red.
+ *
  * ── NORMALISATION: MEANING, NOT BYTES ───────────────────────────────────────
  * `canonicalise` sorts object keys and keeps array order. That split is the
  * whole design and it is deliberate in both directions:
@@ -73,6 +87,17 @@ export function canonicalise(value: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * SHA-256, hex, of a source file's text in its canonical LF form — the hash
+ * every sync script in the pair writes into its manifest. Both repositories
+ * are checked out with `core.autocrlf=true`, so the same committed bytes are
+ * LF in git and CRLF on disk; hashing raw bytes would make a copy surface
+ * depend on the checkout instead of on the content.
+ */
+export function lfSha256(text: string): string {
+  return createHash("sha256").update(text.replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
 /** SHA-256, hex, of the canonical form of `value`. */
@@ -124,6 +149,12 @@ export interface ParitySurface {
   /** `CONSTANT` in `path` — the panel's copy. */
   readonly rezeisConstant: string;
   readonly rezeisFile: string;
+  /**
+   * What step 3 of the message tells the other side to do besides writing the
+   * literal. Absent: mirror the content change by hand. For a synced copy it
+   * names the sync script, because hand-mirroring a copy is how copies drift.
+   */
+  readonly remedy?: string;
 }
 
 /**
@@ -161,7 +192,7 @@ export function digestDriftMessage(
     `     in ${ownFile};`,
     `  3. set ${other} to the SAME value`,
     `     in ${otherRepo}'s ${otherFile},`,
-    `     and mirror the content change itself there.`,
+    `     and ${surface.remedy ?? "mirror the content change itself there"}.`,
     ``,
     `Step 3 is not optional and nothing else enforces it: neither repository's`,
     `CI can read the other. Skip it and the two halves of this policy drift`,
@@ -206,4 +237,122 @@ export const BRANDING_VOCABULARY_SURFACE: ParitySurface = {
   reiwaFile: "reiwa/test/web/branding-vocabulary-panel-parity.test.ts",
   rezeisConstant: "BRANDING_VOCABULARY_DIGEST",
   rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+};
+
+export const BRANDING_DELIVERY_SURFACE: ParitySurface = {
+  title: "The branding delivery notice vocabulary",
+  panelSources: [
+    "rezeis-admin/web/src/features/branding/branding-delivery-fields.ts — BRANDING_DELIVERY_FIELD_LABELS, BRANDING_DELIVERY_REASONS, OUT_OF_RANGE, TOO_MANY",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_BRANDING_DELIVERY",
+  ],
+  reiwaConstant: "BRANDING_DELIVERY_DIGEST",
+  reiwaFile: "reiwa/test/web/branding-delivery-panel-parity.test.ts",
+  rezeisConstant: "BRANDING_DELIVERY_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+};
+
+export const ICON_EFFECT_CSS_SURFACE: ParitySurface = {
+  title: "The icon effect CSS shared with the panel preview",
+  panelSources: [
+    "reiwa/web/src/index.css — the block between /* icon-effects:begin and /* icon-effects:end */, and its reduced-motion .icon-effect-* rules",
+    "rezeis-admin/web/src/features/branding/icon-effects-preview.css — the panel's copy of both",
+  ],
+  reiwaConstant: "ICON_EFFECT_CSS_DIGEST",
+  reiwaFile: "reiwa/test/web/icon-effect-css-parity.test.ts",
+  rezeisConstant: "ICON_EFFECT_CSS_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "copy the marked block from reiwa's web/src/index.css into the panel's icon-effects-preview.css unchanged (reduced-motion rules keep the panel's :root:not([data-force-icon-motion]) scope)",
+};
+
+export const CARD_EFFECT_COMPONENTS_SURFACE: ParitySurface = {
+  title: "The frozen card-effect components",
+  panelSources: [
+    "rezeis-admin/web/src/components/reactbits/*.tsx — the source of the copies (sync-card-effects.mjs)",
+    "reiwa/web/src/components/reactbits/*.tsx and card-effects.manifest.json — the copies",
+  ],
+  reiwaConstant: "CARD_EFFECT_COMPONENTS_DIGEST",
+  reiwaFile: "reiwa/web/test/card-effect-components-freeze.test.ts",
+  rezeisConstant: "CARD_EFFECT_COMPONENTS_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "re-run rezeis-admin/web/scripts/sync-card-effects.mjs so both trees hold the same components and manifest — never edit a copy by hand",
+};
+
+export const QR_KIT_SURFACE: ParitySurface = {
+  title: "The QR renderer the panel previews with",
+  panelSources: [
+    "reiwa/web/src/lib/qr-style.ts, qr-options.ts, qr-logo.ts, qr-logo-source.ts — the source",
+    "rezeis-admin/web/src/lib/qr/kit/ — the panel's copy (sync-landing-kit.mjs)",
+  ],
+  reiwaConstant: "QR_KIT_DIGEST",
+  reiwaFile: "reiwa/test/web/qr-style-round-trip.test.ts",
+  rezeisConstant: "QR_KIT_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "run rezeis-admin/web/scripts/sync-landing-kit.mjs so the panel's kit/ is this renderer again — never edit the kit by hand",
+};
+
+export const QR_STYLE_CONTRACT_SURFACE: ParitySurface = {
+  title: "The QR style contract between the panel's backend and the cabinet's renderer",
+  panelSources: [
+    "reiwa/web/src/lib/qr-style.ts — MODULE_SHAPES, EYE_SHAPES, LOGO_SIZES, LOGO_PLATES, HEX, LOGO_SRC, LOGO_SRC_MAX_LENGTH, MAX_DARK_LUMINANCE, QR_STYLE_PLAIN, isUsableDark, isQrLogoSrc",
+    "reiwa/web/src/lib/qr-logo-source.ts — LOGO_SVG_MAX_BYTES",
+    "rezeis-admin/src/modules/settings/interfaces/branding-settings.interface.ts — QR_MODULE_SHAPES, QR_EYE_SHAPES, QR_LOGO_SIZES, QR_LOGO_PLATES, QR_STYLE_PLAIN",
+    "rezeis-admin/src/modules/settings/utils/branding-qr-style.util.ts — the colour floor, the logo address rule, QR_LOGO_SVG_MAX_BYTES",
+    "either spec's probe lists (QR_DARK_PROBES, QR_LOGO_SRC_PROBES), which must stay identical",
+  ],
+  reiwaConstant: "QR_STYLE_CONTRACT_DIGEST",
+  reiwaFile: "reiwa/test/web/qr-style-round-trip.test.ts",
+  rezeisConstant: "QR_STYLE_CONTRACT_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "make the backend's constants and rules say what the renderer says (or the reverse) — the DTO and the reader take them from there",
+};
+
+export const SERVERS_GLOBE_SURFACE: ParitySurface = {
+  title: "The servers globe catalog and the files that draw it",
+  panelSources: [
+    "reiwa/web/src/components/reactbits/originkit/globe-preferences.ts — GLOBE_CATALOG, GLOBE_VARIANTS, DEFAULT_GLOBE_VARIANT, GLOBE_COMPONENT_FILE, GLOBE_SUPPORT_FILES",
+    "reiwa/web/src/components/reactbits/originkit/ — Globe.tsx, GlobeMesh.tsx, DitherGlobe.tsx, globe-land-110m.ts",
+    "rezeis-admin/web/src/components/reactbits/originkit/ — the panel's copy (sync-originkit.mjs)",
+  ],
+  reiwaConstant: "SERVERS_GLOBE_DIGEST",
+  reiwaFile: "reiwa/test/web/servers-globe-round-trip.test.ts",
+  rezeisConstant: "SERVERS_GLOBE_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "run rezeis-admin/web/scripts/sync-originkit.mjs so the panel's originkit/ is this one again — never edit the copy by hand",
+};
+
+export const ICON_DECOR_SAVES_SURFACE: ParitySurface = {
+  title: "What the panel's API makes of a dashboard-icon decoration",
+  panelSources: [
+    "rezeis-admin/src/modules/settings/dto/update-branding-settings.dto.ts — IsIconDecorMap",
+    "rezeis-admin/src/modules/settings/utils/branding-settings.util.ts — readIconDecorMap, mergeBrandingSettings, toCabinetBranding",
+    "rezeis-admin/test/helpers/reiwa-parity-saves.ts — iconDecorProbes()",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_ICON_DECOR_SAVES",
+  ],
+  reiwaConstant: "ICON_DECOR_SAVES_DIGEST",
+  reiwaFile: "reiwa/test/web/icon-decor-round-trip.test.ts",
+  rezeisConstant: "ICON_DECOR_SAVES_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "regenerate PANEL_ICON_DECOR_SAVES from rezeis-admin's iconDecorSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
+};
+
+export const PLAN_CARD_STYLE_SAVES_SURFACE: ParitySurface = {
+  title: "What the panel's API makes of a per-plan tariff-card style",
+  panelSources: [
+    "rezeis-admin/src/modules/settings/dto/update-branding-settings.dto.ts — the planCardStyles validators",
+    "rezeis-admin/src/modules/settings/utils/branding-settings.util.ts — readPlanCardStyles, mergeBrandingSettings, toCabinetBranding",
+    "rezeis-admin/test/helpers/reiwa-parity-saves.ts — planCardStyleProbes()",
+    "reiwa/test/support/panel-parity-manifest.ts — PANEL_PLAN_CARD_STYLE_SAVES",
+  ],
+  reiwaConstant: "PLAN_CARD_STYLE_SAVES_DIGEST",
+  reiwaFile: "reiwa/test/web/plan-card-styles-round-trip.test.ts",
+  rezeisConstant: "PLAN_CARD_STYLE_SAVES_DIGEST",
+  rezeisFile: "rezeis-admin/test/reiwa-parity-digest.spec.ts",
+  remedy:
+    "regenerate PANEL_PLAN_CARD_STYLE_SAVES from rezeis-admin's planCardStyleSaves() (test/helpers/reiwa-parity-saves.ts) rather than editing it by hand",
 };

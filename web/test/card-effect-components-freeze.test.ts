@@ -5,6 +5,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { CARD_EFFECT_COMPONENTS } from "@/components/reactbits/card-effect-manifest";
+import {
+  CARD_EFFECT_COMPONENTS_SURFACE,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  lfSha256,
+} from "../../test/support/panel-parity-digest.js";
 
 /**
  * The cabinet half of the card-effect byte-freeze.
@@ -64,6 +73,23 @@ interface Manifest {
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8")) as Manifest;
 const frozen = Object.keys(manifest.files).sort();
 
+/**
+ * SHA-256 of the canonical form of the frozen copies: every component the
+ * manifest lists, hashed from the file ON DISK (not from the manifest), plus
+ * the excluded names.
+ *
+ * The cross-repo half of this freeze used to be the lockstep case at the
+ * bottom, which skips in CI because the panel checkout is absent — so a
+ * component re-synced on one side only, or a manifest copied without its
+ * components, went green on both pipelines. Now
+ * `rezeis-admin/test/reiwa-parity-digest.spec.ts` hashes the panel's own
+ * copies the same way and states THIS literal as
+ * `CARD_EFFECT_COMPONENTS_DIGEST`: a sync that touched one tree moves one
+ * side's digest and that side's CI goes red.
+ */
+const CARD_EFFECT_COMPONENTS_DIGEST =
+  "d2ea6b8d59f24301844f5f3a9e143d2a03d0e44e557cc4cbfba743907f88602a";
+
 describe("frozen card-effect components", () => {
   it("carries a manifest that names its source", () => {
     // Anchors every case below: an emptied manifest would make them all iterate
@@ -109,8 +135,34 @@ describe("frozen card-effect components", () => {
     ]);
   });
 
-  // Cross-repo half: only meaningful where both checkouts sit side by side.
+  it("hashes to the digest the panel's copies hash to", () => {
+    // THE ANSWER, restated — so silencing a failure by editing the constant
+    // above has to be done twice, in two places that read differently.
+    expect(CARD_EFFECT_COMPONENTS_DIGEST).toBe(
+      "d2ea6b8d59f24301844f5f3a9e143d2a03d0e44e557cc4cbfba743907f88602a",
+    );
+    for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+      expect(CARD_EFFECT_COMPONENTS_DIGEST).not.toBe(vacuous);
+    }
+
+    const files: Record<string, string> = {};
+    for (const name of frozen) files[name] = lfSha256(readFileSync(`${COMPONENT_DIR}${name}`, "utf8"));
+    const computed = digestOf({ files, excluded: Object.keys(manifest.excluded).sort() });
+    expect(
+      computed,
+      digestDriftMessage(CARD_EFFECT_COMPONENTS_SURFACE, computed, "reiwa"),
+    ).toBe(CARD_EFFECT_COMPONENTS_DIGEST);
+  });
+
+  // Cross-repo half, the local extra: it names the file that drifted, which
+  // the digest above cannot. Skips where the panel checkout is absent (CI);
+  // the digest is what runs there.
   const hasSibling = existsSync(PANEL_COMPONENT_DIR);
+  console.info(
+    hasSibling
+      ? `card-effect freeze: also comparing file by file with ${PANEL_COMPONENT_DIR}`
+      : `card-effect freeze: no panel checkout at ${PANEL_COMPONENT_DIR} — the file-by-file lockstep skips; CARD_EFFECT_COMPONENTS_DIGEST still guards it`,
+  );
   it.skipIf(!hasSibling)("is in lockstep with the sibling panel checkout", () => {
     const drifted = frozen.filter(
       (name) =>

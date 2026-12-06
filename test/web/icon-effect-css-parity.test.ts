@@ -3,6 +3,19 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  CANONICAL_FIXTURE,
+  CANONICAL_FIXTURE_DIGEST,
+  CANONICAL_FIXTURE_FORM,
+  canonicalise,
+  digestDriftMessage,
+  digestOf,
+  EMPTY_ARRAY_DIGEST,
+  EMPTY_INPUT_DIGEST,
+  EMPTY_OBJECT_DIGEST,
+  ICON_EFFECT_CSS_SURFACE,
+} from "../support/panel-parity-digest.js";
+
 /**
  * The panel previews an icon effect with the cabinet's own CSS, not with a
  * lookalike.
@@ -79,8 +92,52 @@ function reducedMotionIconRules(source: string): readonly string[] {
 
 const hasPanelCopy = existsSync(PANEL_CSS);
 
+/**
+ * SHA-256 of the canonical form of the shared icon-effect CSS: the marked
+ * block, and the reduced-motion `.icon-effect-*` rules sorted.
+ *
+ * The CSS is a COPY, so there is no manifest: this side hashes its own
+ * `index.css` and `rezeis-admin/test/reiwa-parity-digest.spec.ts` hashes the
+ * panel's `icon-effects-preview.css` (with its motion scope taken off), and
+ * both state THIS literal as `ICON_EFFECT_CSS_DIGEST`. Before it, the two
+ * equality cases below were the only check and they skip in CI, where the
+ * panel checkout is absent — so an edit to either copy alone shipped green.
+ */
+const ICON_EFFECT_CSS_DIGEST =
+  "00aa2d9f4d1e86466edc1ca3877784aaff808b5fa3c74d5896bdeacc124d060a";
+
+/** The canonical form both repositories hash. Rules are a set, so they are sorted. */
+const canonicalIconEffectCss = (source: string): Record<string, unknown> => ({
+  rules: markedBlock(source),
+  reducedMotion: [...reducedMotionIconRules(source)].sort(),
+});
+
 describe("icon effect CSS parity with the panel preview", () => {
   const cabinet = readFileSync(CABINET_CSS, "utf8");
+
+  it("hashes to the digest the panel's copy hashes to", () => {
+    // THE ANSWER, restated — so editing the constant above to silence a
+    // failure has to be done twice, in two places that read differently.
+    expect(ICON_EFFECT_CSS_DIGEST).toBe(
+      "00aa2d9f4d1e86466edc1ca3877784aaff808b5fa3c74d5896bdeacc124d060a",
+    );
+    expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
+    expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);
+
+    // NON-VACUITY: with the markers gone both halves read empty and the
+    // digest would settle on the hash of nothing.
+    const form = canonicalIconEffectCss(cabinet);
+    expect((form.rules as string).length).toBeGreaterThan(500);
+    expect((form.reducedMotion as string[]).length).toBeGreaterThan(0);
+    for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
+      expect(ICON_EFFECT_CSS_DIGEST).not.toBe(vacuous);
+    }
+
+    const computed = digestOf(form);
+    expect(computed, digestDriftMessage(ICON_EFFECT_CSS_SURFACE, computed, "reiwa")).toBe(
+      ICON_EFFECT_CSS_DIGEST,
+    );
+  });
 
   it("marks the block it shares", () => {
     // Anchors everything below: without the markers the extraction returns an
@@ -151,14 +208,15 @@ describe("icon effect CSS parity with the panel preview", () => {
   });
 
   it("says out loud when the sibling checkout is absent", () => {
-    // CI for this repository has no panel working tree, so the two cases above
-    // skip there. That is fine — they run where both trees exist, which is
-    // where the copy is actually made — but a silent skip is how a guard stops
-    // guarding without anyone noticing.
+    // CI for this repository has no panel working tree, so the two text
+    // comparisons above skip there. The digest case does not: it is the CI
+    // floor, and the panel's own CI recomputes the same literal from its copy.
+    // The text comparisons add the diff a hash cannot show, which is worth
+    // having where both trees exist — where the copy is actually made.
     console.info(
       hasPanelCopy
         ? `icon-effect CSS parity: comparing against ${PANEL_CSS}`
-        : `icon-effect CSS parity: no panel copy at ${PANEL_CSS} — the comparison skips`,
+        : `icon-effect CSS parity: no panel copy at ${PANEL_CSS} — the text comparison skips; ICON_EFFECT_CSS_DIGEST still guards it`,
     );
     expect(typeof hasPanelCopy).toBe("boolean");
   });
