@@ -63,6 +63,13 @@ describe('lazy images reserve their layout box', () => {
     expect(faq).toContain('aspect-video max-h-80 w-full bg-black object-contain');
   });
 
+  it('reserves the same aspect-video slot for the picture of a broadcast in the feed', () => {
+    // An operator's upload again: its shape arrives with the bytes.
+    expect(read('features/settings/components/notification-modal.tsx')).toContain(
+      'aspect-video max-h-80 w-full rounded-xl object-contain',
+    );
+  });
+
   it('reserves a fixed-height strip for a support attachment, on the container', () => {
     // The reservation cannot live on the image here: it is `w-auto`, so only
     // the button can hold a height the thread can count on. Both support
@@ -94,6 +101,7 @@ describe('lazy images reserve their layout box', () => {
     expect(sites.slice().sort()).toEqual([
       'components/ui/country-flag.tsx',
       'components/ui/emoji-text.tsx',
+      'features/settings/components/notification-modal.tsx',
       'features/settings/faq-media-element.tsx',
       'features/support/guest-support-page.tsx',
       'features/support/support-page.tsx',

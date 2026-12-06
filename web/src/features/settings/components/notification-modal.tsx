@@ -114,7 +114,7 @@ export function NotificationMediaView({ media }: { readonly media: NotificationM
       alt={t("notifications.mediaImage")}
       loading="lazy"
       decoding="async"
-      className="w-full rounded-xl object-contain"
+      className="aspect-video max-h-80 w-full rounded-xl object-contain"
     />
   );
 }
