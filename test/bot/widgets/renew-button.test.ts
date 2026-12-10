@@ -63,4 +63,39 @@ describe('resolveRenewButton', () => {
     });
     expect({ text: spec?.text, icon: spec?.iconCustomEmojiId }).toEqual({ text: 'Продлить', icon: FIRE });
   });
+
+  /**
+   * ── Editable like every other button (owner's rule, 10.12.2026) ───────────
+   *
+   * The map's card for a system button edits caption, icon, colour and «show it
+   * at all»; this resolves the icon and the colour. The caption is already
+   * covered above (it is the label the translator returns), the switch is
+   * gated in `start.ts`, and WHAT the button opens stays the bot's — a renewal
+   * door that led somewhere else would not be one.
+   */
+  it('takes the operator’s icon slot over the caption’s own emoji', () => {
+    const SLOT = '5368324170671202286';
+    const CAPTION = '5203996991054432397';
+    const spec = resolveRenewButton({
+      ...baseInputs,
+      botEmojis: { TRIAL: { unicode: '🆓', tgEmojiId: CAPTION } },
+      systemButtonIcons: { renew: SLOT },
+      translator: { t: () => '🆓 Продлить', resolveButtonLabel: (_id, fallback) => fallback },
+    });
+    // The explicit slot wins, exactly as it does for back/invite/help.
+    expect(spec?.iconCustomEmojiId).toBe(SLOT);
+  })
+
+  it('carries the operator’s colour, and no colour at all when they picked none', () => {
+    for (const [style, expected] of [
+      ['SUCCESS', 'SUCCESS'],
+      ['DANGER', 'DANGER'],
+      ['DEFAULT', 'DEFAULT'],
+    ] as const) {
+      expect(resolveRenewButton({ ...baseInputs, style })?.style).toBe(expected);
+    }
+    // Absent — the state of every install that never opened the map.
+    expect(resolveRenewButton(baseInputs)).not.toHaveProperty('style');
+    expect(resolveRenewButton({ ...baseInputs, style: null })).not.toHaveProperty('style');
+  })
 });

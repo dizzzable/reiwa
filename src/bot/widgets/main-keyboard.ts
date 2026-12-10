@@ -271,8 +271,12 @@ export interface TrialButtonSpec {
 
 /**
  * The «Продлить» button a customer with a subscription sees at the top of the
- * main menu: same shape as the trial one, `primary` instead of `success`
- * (`resolveRenewButton`, completeness `cabinet-bot` D3).
+ * main menu: same shape as the trial one (`resolveRenewButton`).
+ *
+ * `style` is the operator's colour from «Карта бота» (`bot.sysbtn_style.renew`),
+ * spelled as the panel spells it. Absent (or `DEFAULT`) means the bot's own
+ * `primary`, so an install that never opened the map keeps the button exactly
+ * as it shipped.
  */
 export interface RenewButtonSpec {
   readonly text: string;
@@ -281,6 +285,8 @@ export interface RenewButtonSpec {
   readonly url?: string | null;
   /** Mini App `/renew` URL — preferred target when Telegram-safe. */
   readonly miniAppUrl?: string | null;
+  /** Operator-chosen colour; `primary` when the operator set none. */
+  readonly style?: 'DEFAULT' | 'PRIMARY' | 'SUCCESS' | 'DANGER' | null;
 }
 
 const NUMERIC_HANDLE = /^-?\d+$/;
@@ -512,9 +518,23 @@ export function buildMainKeyboard(options: MainKeyboardOptions): InlineKeyboard 
   }
 
   // «Продлить» — the customer with a subscription had no door to renewal from
-  // the bot screen itself (completeness `cabinet-bot` D3). Own row, `primary`.
+  // the bot screen itself (completeness `cabinet-bot` D3). Own row; the colour
+  // is the operator's when they set one, `primary` otherwise.
   if (renewButton !== null && renewButton !== undefined) {
-    const renewExtras: { icon_custom_emoji_id?: string; style: 'primary' } = { style: 'primary' };
+    // `mapButtonStyle` is the panel-enum → Telegram mapping every operator
+    // button already goes through, and it answers `undefined` for «no colour»
+    // — which is what an inline button must send for `DEFAULT`. The panel
+    // spells the enum in capitals (`SUCCESS`); the map takes it in lowercase,
+    // as `BotMenuButton.style` does everywhere else.
+    //
+    // The key is only added when there IS a colour: spreading
+    // `{ style: undefined }` would put the field on the object, and the Bot API
+    // refuses `"style": "default"` — the whole keyboard would fail to send.
+    const renewExtras: { icon_custom_emoji_id?: string; style?: 'danger' | 'success' | 'primary' } = {};
+    const renewStyle = mapButtonStyle(
+      (renewButton.style ?? 'PRIMARY').toLowerCase() as BotMenuButton['style'],
+    );
+    if (renewStyle !== undefined) renewExtras.style = renewStyle;
     if (
       renewButton.iconCustomEmojiId !== null &&
       renewButton.iconCustomEmojiId !== undefined &&

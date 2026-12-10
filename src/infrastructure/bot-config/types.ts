@@ -199,6 +199,12 @@ export interface BotConfig {
    * `icon_custom_emoji_id`. Optional/additive — absent on older payloads.
    */
   systemButtonIcons?: Record<string, string>
+  /**
+   * Operator-assigned colours for the same buttons (`bot.sysbtn_style.<key>`),
+   * keyed by the same stable id. Absent from a panel older than the field, and
+   * then each button keeps the colour reiwa writes into it.
+   */
+  systemButtonStyles?: Record<string, string>
 }
 
 /**

@@ -737,6 +737,35 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
       await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
       expect(renewRows(ctx)).toContain('ru:menu.btn_renew');
     });
+
+    it('carries the operator’s colour and icon from «Карта бота»', async () => {
+      // The panel's side of the same contract: `bot.sysbtn_style.renew` and
+      // `bot.sysbtn_icon.renew` become `features`-independent config fields,
+      // and the keyboard button must show them.
+      const bot = startWith([], {
+        adminClient: buildAdmin({ subscription: SUBCRIPTION }),
+        miniAppUrl: 'https://reiwa.example',
+        config: {
+          ...DEFAULT_BOT_CONFIG,
+          systemButtonStyles: { renew: 'SUCCESS' },
+          systemButtonIcons: { renew: '5368324170671202286' },
+        },
+      });
+      const ctx = buildStartCtx();
+      await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
+      const opts = ctx.reply.mock.calls.at(-1)?.[1] as {
+        reply_markup: {
+          inline_keyboard: Array<Array<{ text: string; style?: string; icon_custom_emoji_id?: string }>>;
+        };
+      };
+      const renew = opts.reply_markup.inline_keyboard
+        .flat()
+        .find((button) => button.text === 'ru:menu.btn_renew');
+      expect(renew).toMatchObject({
+        style: 'success',
+        icon_custom_emoji_id: '5368324170671202286',
+      });
+    });
   });
 
   it('«В меню» under RESTRICTED: the refusal alert', async () => {

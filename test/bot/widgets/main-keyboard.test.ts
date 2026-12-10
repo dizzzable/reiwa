@@ -147,6 +147,29 @@ describe('buildMainKeyboard — the renew button', () => {
       url: 'https://cabinet.example/renew?signin=abc',
     });
   });
+
+  /**
+   * The colour is the operator's, from «Карта бота». `DEFAULT` is not a colour
+   * Telegram knows for an inline button — it is the panel's «no override», and
+   * must reach the wire as NO `style` field at all, not as the string
+   * `default`, which the Bot API refuses.
+   */
+  it('takes the operator’s colour, and sends none when they picked «Обычная»', () => {
+    const withStyle = (style: 'DEFAULT' | 'PRIMARY' | 'SUCCESS' | 'DANGER') =>
+      buildMainKeyboard({
+        buttons: [],
+        miniAppUrl: 'https://cabinet.example/app',
+        publicWebUrl: 'https://cabinet.example',
+        lang: 'ru',
+        translator: passthroughTranslator,
+        renewButton: { ...renewButton, style },
+      }).inline_keyboard[0][0];
+
+    expect(withStyle('SUCCESS')).toMatchObject({ style: 'success' });
+    expect(withStyle('DANGER')).toMatchObject({ style: 'danger' });
+    expect(withStyle('PRIMARY')).toMatchObject({ style: 'primary' });
+    expect(withStyle('DEFAULT')).not.toHaveProperty('style');
+  });
 });
 
 describe('buildMainKeyboard', () => {

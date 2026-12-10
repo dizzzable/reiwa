@@ -13,15 +13,31 @@
  * expired subscription is exactly the one to renew), and only when a target is
  * usable: the Mini App's `/renew` page, else the cabinet's own `/renew` with the
  * magic-link token. No network / grammy coupling — easy to unit-test.
+ *
+ * ── Editable like every other button (owner's rule, 10.12.2026) ─────────────
+ *
+ * Caption, premium icon, colour and «show it at all» are the operator's, not
+ * this file's: the caption is `menu.btn_renew` («Тексты бота»), the icon is the
+ * `bot.sysbtn_icon.renew` slot (`renderSystemButton`), the colour is
+ * `bot.sysbtn_style.renew` and the switch is `bot.feature.renew_button`. Only
+ * WHAT the button does stays here — the bot owns the destination, because a
+ * renewal door that opened something else would not be a renewal door.
  */
 import type { BotConfig, BotEmojiMap } from '../../infrastructure/bot-config/types.js';
-import { renderButtonLabel } from '../../infrastructure/bot-config/emoji-utils.js';
+import { renderSystemButton } from '../../infrastructure/bot-config/emoji-utils.js';
 import type { TranslatorPort } from '../../application/ports/translator.port.js';
 import type { SupportedLocale } from '../../core/enums/locale.enum.js';
 import type { RenewButtonSpec } from './main-keyboard.js';
 
 /** The Mini App / cabinet page the button opens: multi-subscription renewal. */
 export const RENEW_PAGE_PATH = '/renew';
+
+/**
+ * The system-button id the operator's per-button settings are stored under:
+ * `bot.sysbtn_icon.renew`, `bot.sysbtn_style.renew`. The same key the map's
+ * card writes (`system-screens.ts` → `menu-renew`), so the two cannot drift.
+ */
+export const RENEW_BUTTON_KEY = 'renew';
 
 export interface ResolveRenewButtonInputs {
   /** At least one subscription on the account — the reason the door exists. */
@@ -34,6 +50,20 @@ export interface ResolveRenewButtonInputs {
   /** The operator's pack emoji, for `:slug:` tokens in the label. */
   readonly customEmojis?: BotConfig['customEmojis'] | null;
   readonly ownerHasPremium?: boolean;
+  /**
+   * The operator's per-button icon (`bot.sysbtn_icon.renew`) — wins over an
+   * icon the caption's own leading emoji would promote, exactly as it does for
+   * the back/invite/help buttons.
+   */
+  readonly systemButtonIcons?: BotConfig['systemButtonIcons'] | null;
+  /**
+   * The operator's colour (`bot.sysbtn_style.renew`), as the panel spells it:
+   * `DEFAULT | PRIMARY | SUCCESS | DANGER`. `null`/absent means «the bot's own»
+   * — `primary` — so an install that never opened the map is unchanged, and
+   * `DEFAULT` means the same thing: Telegram has no «default colour» for an
+   * inline button, so the field is simply not sent.
+   */
+  readonly style?: 'DEFAULT' | 'PRIMARY' | 'SUCCESS' | 'DANGER' | null;
   readonly translator: TranslatorPort;
   readonly lang: SupportedLocale;
 }
@@ -49,11 +79,18 @@ export function resolveRenewButton(inputs: ResolveRenewButtonInputs): RenewButto
   const hasUrl = typeof inputs.cabinetUrl === 'string' && inputs.cabinetUrl.length > 0;
   if (!hasMiniApp && !hasUrl) return null;
 
-  const label = renderButtonLabel(
+  // `renderSystemButton`, not `renderButtonLabel`: it layers the operator's
+  // `bot.sysbtn_icon.<key>` slot over whatever the caption promotes, which is
+  // how every other system button gets its icon.
+  const label = renderSystemButton(
     inputs.translator.t('menu.btn_renew', inputs.lang),
-    inputs.botEmojis,
-    inputs.customEmojis,
-    inputs.ownerHasPremium ?? true,
+    RENEW_BUTTON_KEY,
+    {
+      botEmojis: inputs.botEmojis,
+      customEmojis: inputs.customEmojis,
+      systemButtonIcons: inputs.systemButtonIcons ?? null,
+      botEmojiOwnerHasPremium: inputs.ownerHasPremium ?? true,
+    },
   );
 
   return {
@@ -61,5 +98,8 @@ export function resolveRenewButton(inputs: ResolveRenewButtonInputs): RenewButto
     iconCustomEmojiId: label.iconCustomEmojiId,
     miniAppUrl,
     url: inputs.cabinetUrl,
+    // Absent → the bot's own colour, so an operator who never opened the map
+    // keeps the button looking the way it shipped.
+    ...(inputs.style === undefined || inputs.style === null ? {} : { style: inputs.style }),
   };
 }

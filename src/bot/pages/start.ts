@@ -50,7 +50,7 @@ import { QUEST_ID_RE, replyWithQuestChannelPrompt, type ChannelTarget } from './
 import { buildMainKeyboard, resolveSupportDeepLink, isTelegramSafeButtonUrl, attachSigninTokenToUrl, supportPrefill } from '../widgets/main-keyboard.js';
 import { pickScreenText, buildScreenKeyboard } from './screen-renderer.js';
 import { resolveTrialButton, type TrialEligibilityShape } from '../widgets/trial-button.js';
-import { resolveRenewButton } from '../widgets/renew-button.js';
+import { RENEW_BUTTON_KEY, resolveRenewButton } from '../widgets/renew-button.js';
 import type { BotConfig, Subscription, TgCustomEmojiEntity } from '../../infrastructure/bot-config/types.js';
 import { isUneditableMessageError } from './edit-message.js';
 import { TtlMap } from '../../infrastructure/channel-gate/ttl-map.js';
@@ -115,6 +115,28 @@ export async function accessModeRefusal(
 /** A subscription counts as "active" when ACTIVE or LIMITED (not expired/deleted). */
 function hasActiveSubscription(subscriptions: readonly Subscription[]): boolean {
   return subscriptions.some((s) => s.status === 'ACTIVE' || s.status === 'LIMITED');
+}
+
+/** The four colours a button may carry — the panel's own enum, in its spelling. */
+const BUTTON_STYLES = ['DEFAULT', 'PRIMARY', 'SUCCESS', 'DANGER'] as const;
+type ButtonStyle = (typeof BUTTON_STYLES)[number];
+
+/**
+ * The operator's colour for one system button, or `null` for «the bot's own».
+ *
+ * The panel already refuses a value outside the four (`readSystemButtonStyles`),
+ * so this only has to survive a hand-edited config or a newer panel: anything
+ * unrecognised is `null`, and the button keeps the colour it shipped with
+ * instead of reaching Telegram as a style it would reject.
+ */
+function readSystemButtonStyle(
+  styles: Readonly<Record<string, string>> | undefined,
+  key: string,
+): ButtonStyle | null {
+  const raw = styles?.[key];
+  if (typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase();
+  return (BUTTON_STYLES as readonly string[]).includes(upper) ? (upper as ButtonStyle) : null;
 }
 
 interface CatalogPlanShape {
@@ -336,6 +358,10 @@ async function buildWelcomeView(
         cabinetUrl: cabinetUrlFor('/renew'),
         botEmojis: botCfg.botEmojis,
         customEmojis: botCfg.customEmojis,
+        // The operator's own icon and colour for this button, from «Карта бота»
+        // (`bot.sysbtn_icon.renew`, `bot.sysbtn_style.renew`).
+        systemButtonIcons: botCfg.systemButtonIcons ?? null,
+        style: readSystemButtonStyle(botCfg.systemButtonStyles, RENEW_BUTTON_KEY),
         ownerHasPremium: botCfg.botEmojiOwnerHasPremium,
         translator: deps.translator,
         lang,
