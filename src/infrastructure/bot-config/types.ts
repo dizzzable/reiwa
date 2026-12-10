@@ -72,8 +72,9 @@ export interface BotFeatures {
    *
    * Added 10.12.2026 because it was the one button the bot built with no way
    * to turn it off: the map could rename it and nothing more. OPTIONAL on the
-   * wire — a panel older than the flag sends no such field, and an absent flag
-   * must keep the button, not silently hide it.
+   * wire — a panel older than the flag sends no such field, and absent means
+   * OFF: that is the state before the button existed, and an upgrade must not
+   * put it on anybody's screen. The operator turns it on in «Карта бота».
    */
   renewButtonEnabled?: boolean
 }

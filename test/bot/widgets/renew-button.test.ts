@@ -40,7 +40,10 @@ describe('resolveRenewButton', () => {
   it('opens the Mini App’s renewal page on the Mini App address', () => {
     const spec = resolveRenewButton(baseInputs);
     expect(spec).toEqual({
-      text: 'menu.btn_renew',
+      // The pack caption carries no emoji of its own any more — the glyph is
+      // added here, from the `RENEW` slot, so a premium id can replace it
+      // without leaving the unicode one in front of it.
+      text: '🔁 menu.btn_renew',
       iconCustomEmojiId: undefined,
       miniAppUrl: 'https://example.com/app/renew',
       url: baseInputs.cabinetUrl,
@@ -97,5 +100,62 @@ describe('resolveRenewButton', () => {
     // Absent — the state of every install that never opened the map.
     expect(resolveRenewButton(baseInputs)).not.toHaveProperty('style');
     expect(resolveRenewButton({ ...baseInputs, style: null })).not.toHaveProperty('style');
+  })
+
+  /**
+   * The premium emoji, which is what an operator actually sees on the button.
+   *
+   * The glyph comes from the panel's `RENEW` slot — «Эмодзи-паки» → «Слоты
+   * эмодзи» — the same way the trial button takes `TRIAL`. A per-button pick on
+   * «Карта бота» wins over it, and a non-Premium owner must keep the unicode
+   * glyph rather than losing the emoji entirely.
+   */
+  it('draws the premium emoji from the RENEW slot, without doubling the glyph', () => {
+    const PREMIUM = '5276422526350681413'
+    const spec = resolveRenewButton({
+      ...baseInputs,
+      botEmojis: { RENEW: { unicode: '🔁', tgEmojiId: PREMIUM } },
+    })
+    expect(spec?.iconCustomEmojiId).toBe(PREMIUM)
+    // One glyph, not two: the unicode prefix is not added when the premium id
+    // is drawn.
+    expect(spec?.text).toBe('menu.btn_renew')
+  })
+
+  it('keeps the unicode glyph for an owner without Premium, and for an unbound slot', () => {
+    const PREMIUM = '5276422526350681413'
+    // A non-Premium owner cannot render `icon_custom_emoji_id`: setting it
+    // anyway would drop the glyph that stands in for it and leave the button
+    // with no emoji at all — the bug the trial button shipped once.
+    const noPremium = resolveRenewButton({
+      ...baseInputs,
+      botEmojis: { RENEW: { unicode: '🔁', tgEmojiId: PREMIUM } },
+      ownerHasPremium: false,
+    })
+    expect(noPremium?.iconCustomEmojiId).toBeUndefined()
+    expect(noPremium?.text).toBe('🔁 menu.btn_renew')
+
+    // Slot present but unbound: `tgEmojiId` is optional in the wire type, so
+    // «no premium id» arrives as an absent field — same unicode, no icon.
+    const unbound = resolveRenewButton({
+      ...baseInputs,
+      botEmojis: { RENEW: { unicode: '🔁' } },
+    })
+    expect(unbound?.iconCustomEmojiId).toBeUndefined()
+    expect(unbound?.text).toBe('🔁 menu.btn_renew')
+  })
+
+  it('prefers a per-button icon from «Карта бота» over the RENEW slot', () => {
+    // Two places can carry the emoji; the one the operator picked on the button
+    // itself is the more specific, so it wins.
+    const SLOT = '5276422526350681413'
+    const PER_BUTTON = '5368324170671202286'
+    const spec = resolveRenewButton({
+      ...baseInputs,
+      botEmojis: { RENEW: { unicode: '🔁', tgEmojiId: SLOT } },
+      systemButtonIcons: { renew: PER_BUTTON },
+    })
+    expect(spec?.iconCustomEmojiId).toBe(PER_BUTTON)
+    expect(spec?.text).toBe('menu.btn_renew')
   })
 });

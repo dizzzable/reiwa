@@ -29,7 +29,7 @@ export const EN_PACK: Readonly<Record<string, string>> = {
   'menu.btn_trial_free': 'Try for free',
   'menu.btn_trial_paid': 'Try for {{price}}',
   // The «Продлить» button above the menu for a customer with a subscription (D3).
-  'menu.btn_renew': '🔁 Renew subscription',
+  'menu.btn_renew': 'Renew subscription',
   'menu.btn_webapp': 'Open the app',
   'menu.btn_cabinet': 'My cabinet',
   'menu.btn_invite': 'Invite a friend',

@@ -18,6 +18,10 @@ export const DEFAULT_UNICODE: Record<string, string> = {
   PROFILE:         '👤',
   PUZZLE:          '👤',
   TRIAL:           '🆓',
+  // The «Продлить» button's own glyph. No premium id is baked into the panel
+  // seed for it: the operator binds one in «Слоты эмодзи», or picks a
+  // per-button icon on «Карта бота» (which wins).
+  RENEW:           '🔁',
   SERVERS:         '🌐',
   CONNECT:         '🌐',
   STATUS_ACTIVE:   '🟢',

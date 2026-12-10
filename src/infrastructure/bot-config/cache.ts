@@ -745,7 +745,10 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
   features: {
     referralsEnabled: true,
     miniAppEnabled: true,
-    renewButtonEnabled: true,
+    // OFF: the button did not exist before 0.9.7.67, so an install that never
+    // opens «Карту бота» must not start showing it after an upgrade. The
+    // cabinet's own «Кабинет» button already leads to the same /renew page.
+    renewButtonEnabled: false,
   },
   botEmojis: {},
 };

@@ -698,17 +698,33 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
       );
     };
 
-    it('is on the main screen for a customer with a subscription', async () => {
-      const bot = startWith([], {
+    it('is on the main screen only when the operator turned it on', async () => {
+      // OFF by default (owner's decision, 10.12.2026): no customer saw this
+      // button before it existed, so an upgrade alone must not add it.
+      const off = startWith([], {
         adminClient: buildAdmin({ subscription: SUBCRIPTION }),
         miniAppUrl: 'https://reiwa.example',
       });
-      const ctx = buildStartCtx();
-      await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
-      expect(renewRows(ctx)).toContain('ru:menu.btn_renew');
+      const offCtx = buildStartCtx();
+      await off.commandHandlers.get('start')!(offCtx as unknown as BotContext);
+      // The caption carries the slot's glyph in front of the text (`🔁 …`), so
+      // the assertion is on the KEY inside it, not on the whole string.
+      expect(renewRows(offCtx).some((t) => t.includes('ru:menu.btn_renew'))).toBe(false);
+
+      const on = startWith([], {
+        adminClient: buildAdmin({ subscription: SUBCRIPTION }),
+        miniAppUrl: 'https://reiwa.example',
+        config: {
+          ...DEFAULT_BOT_CONFIG,
+          features: { ...DEFAULT_BOT_CONFIG.features, renewButtonEnabled: true },
+        },
+      });
+      const onCtx = buildStartCtx();
+      await on.commandHandlers.get('start')!(onCtx as unknown as BotContext);
+      expect(renewRows(onCtx).some((t) => t.includes('ru:menu.btn_renew'))).toBe(true);
     });
 
-    it('is gone when the operator switched it off in «Карта бота»', async () => {
+    it('is gone when the operator switched it off again', async () => {
       const bot = startWith([], {
         adminClient: buildAdmin({ subscription: SUBCRIPTION }),
         miniAppUrl: 'https://reiwa.example',
@@ -719,13 +735,13 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
       });
       const ctx = buildStartCtx();
       await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
-      expect(renewRows(ctx)).not.toContain('ru:menu.btn_renew');
+      expect(renewRows(ctx).some((t) => t.includes('ru:menu.btn_renew'))).toBe(false);
     });
 
-    it('stays when the panel is older than the flag — an absent switch is not «off»', async () => {
-      // The panel did not send this field before 10.12.2026. Reading a missing
-      // flag as `false` would take the button away from every install on the
-      // upgrade, with no operator having asked for it.
+    it('stays off when the panel is older than the flag — the state before the button existed', async () => {
+      // A panel that does not send this field is a panel from before the
+      // button: reading the absence as ON would put the button on every
+      // install on the upgrade, with no operator having asked for it.
       const features = { ...DEFAULT_BOT_CONFIG.features };
       delete (features as { renewButtonEnabled?: boolean }).renewButtonEnabled;
       const bot = startWith([], {
@@ -735,18 +751,20 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
       });
       const ctx = buildStartCtx();
       await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
-      expect(renewRows(ctx)).toContain('ru:menu.btn_renew');
+      expect(renewRows(ctx).some((t) => t.includes('ru:menu.btn_renew'))).toBe(false);
     });
 
     it('carries the operator’s colour and icon from «Карта бота»', async () => {
       // The panel's side of the same contract: `bot.sysbtn_style.renew` and
-      // `bot.sysbtn_icon.renew` become `features`-independent config fields,
-      // and the keyboard button must show them.
+      // `bot.sysbtn_icon.renew` become config fields, and the keyboard button
+      // must show them — a picked premium emoji that never reaches Telegram is
+      // the defect this test exists to catch.
       const bot = startWith([], {
         adminClient: buildAdmin({ subscription: SUBCRIPTION }),
         miniAppUrl: 'https://reiwa.example',
         config: {
           ...DEFAULT_BOT_CONFIG,
+          features: { ...DEFAULT_BOT_CONFIG.features, renewButtonEnabled: true },
           systemButtonStyles: { renew: 'SUCCESS' },
           systemButtonIcons: { renew: '5368324170671202286' },
         },
@@ -760,7 +778,7 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
       };
       const renew = opts.reply_markup.inline_keyboard
         .flat()
-        .find((button) => button.text === 'ru:menu.btn_renew');
+        .find((button) => button.text.includes('ru:menu.btn_renew'));
       expect(renew).toMatchObject({
         style: 'success',
         icon_custom_emoji_id: '5368324170671202286',

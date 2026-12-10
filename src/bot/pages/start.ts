@@ -346,11 +346,18 @@ async function buildWelcomeView(
     // renewal door instead. An expired one is exactly the customer to renew, and
     // not one a trial is offered to.
     //
-    // The operator can take the button away: `bot.feature.renew_button` in
-    // «Карта бота» (panel `features.renewButtonEnabled`). Absent from a panel
-    // older than the flag, and then the button shows — a switch the panel never
-    // sent must not read as «off».
-    const renewAllowed = botCfg.features.renewButtonEnabled !== false;
+    // The operator can take the button away — and it starts away: OFF is the
+    // default (`bot.feature.renew_button` in «Карта бота», panel
+    // `features.renewButtonEnabled`). Before the button existed no customer saw
+    // it, and the cabinet's own «Кабинет» button already leads to /renew, so an
+    // upgrade must not put a new button on anybody's screen. An operator turns
+    // it on deliberately.
+    //
+    // `=== true`, not `!== false`: an ABSENT field means a panel older than the
+    // flag — the state where the button never existed — and it must read as
+    // OFF. Reading it as ON would bring the button back on every install the
+    // moment the panel was upgraded, which is what this default avoids.
+    const renewAllowed = botCfg.features.renewButtonEnabled === true;
     if (trialButton === null && renewAllowed && subscriptions.length > 0) {
       renewButton = resolveRenewButton({
         hasSubscription: true,

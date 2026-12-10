@@ -24,7 +24,7 @@
  * renewal door that opened something else would not be a renewal door.
  */
 import type { BotConfig, BotEmojiMap } from '../../infrastructure/bot-config/types.js';
-import { renderSystemButton } from '../../infrastructure/bot-config/emoji-utils.js';
+import { renderSystemButton, resolvePremiumId, resolveUnicode } from '../../infrastructure/bot-config/emoji-utils.js';
 import type { TranslatorPort } from '../../application/ports/translator.port.js';
 import type { SupportedLocale } from '../../core/enums/locale.enum.js';
 import type { RenewButtonSpec } from './main-keyboard.js';
@@ -93,9 +93,32 @@ export function resolveRenewButton(inputs: ResolveRenewButtonInputs): RenewButto
     },
   );
 
+  // The caption carries no emoji of its own (the pack's `menu.btn_renew` is
+  // plain text), so a premium id is added here — the same way the trial button
+  // does it. THE PANEL'S `RENEW` SLOT, not a hardcoded glyph: «Слоты эмодзи»
+  // is where an operator binds one, and the per-button icon above wins over it.
+  //
+  // Premium-gated: Telegram draws `icon_custom_emoji_id` only for an owner with
+  // Premium, and setting it anyway would DROP the unicode glyph that stands in
+  // for it — the trial button shipped that bug once and showed no emoji at all
+  // for a non-Premium owner.
+  const hasPremium = inputs.ownerHasPremium ?? true;
+  const premiumFromSlot = hasPremium ? resolvePremiumId('RENEW', inputs.botEmojis) : null;
+  // The per-button pick on «Карта бота», or an emoji the operator typed into
+  // the caption, both arrive as `label.iconCustomEmojiId` and win outright.
+  const icon = label.iconCustomEmojiId ?? premiumFromSlot ?? undefined;
+
+  let text = label.text;
+  if (icon === undefined) {
+    // No premium id drawn → the unicode glyph stands in. Not doubled when the
+    // operator's own caption already opens with it.
+    const glyph = resolveUnicode('RENEW', inputs.botEmojis);
+    if (!text.trimStart().startsWith(glyph)) text = `${glyph} ${text}`;
+  }
+
   return {
-    text: label.text,
-    iconCustomEmojiId: label.iconCustomEmojiId,
+    text,
+    iconCustomEmojiId: icon,
     miniAppUrl,
     url: inputs.cabinetUrl,
     // Absent → the bot's own colour, so an operator who never opened the map
