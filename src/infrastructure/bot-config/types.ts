@@ -55,7 +55,7 @@ export interface BotVisualConfig {
 /**
  * Feature switches from the panel.
  *
- * Both are read here and are operator-controlled. Four more were sent as
+ * Every one is read here and is operator-controlled. Four were sent as
  * constants for years and read nowhere; they were removed from the payload and
  * the panel's type on 06.12.2026 (completeness `cabinet-bot` C2). Before
  * building anything on a switch, grep first — a switch with no reader is worse
@@ -66,6 +66,16 @@ export interface BotFeatures {
   referralsEnabled: boolean
   /** Read by `/start` and the menu. */
   miniAppEnabled: boolean
+  /**
+   * The «Продлить» button on the main menu for a customer who already has a
+   * subscription (`start.ts` → `resolveRenewButton`).
+   *
+   * Added 10.12.2026 because it was the one button the bot built with no way
+   * to turn it off: the map could rename it and nothing more. OPTIONAL on the
+   * wire — a panel older than the flag sends no such field, and an absent flag
+   * must keep the button, not silently hide it.
+   */
+  renewButtonEnabled?: boolean
 }
 
 /**

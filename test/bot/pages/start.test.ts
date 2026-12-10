@@ -666,6 +666,79 @@ describe('/start and «В меню» answer with the operator text, emoji tokens
     });
   });
 
+  /**
+   * «Продлить» on the main screen, and the switch that takes it away.
+   *
+   * The button was the one thing the bot built with no flag: it appeared for
+   * every customer with a subscription and «Карта бота» could only rename it
+   * (owner's rule, 10.12.2026 — every button is editable from the map). The
+   * row is `bot.feature.renew_button`, read as `features.renewButtonEnabled`.
+   */
+  describe('the «Продлить» button', () => {
+    const SUBCRIPTION = {
+      id: 'sub-1',
+      status: 'ACTIVE',
+      isTrial: false,
+      trafficLimit: 100,
+      deviceLimit: 3,
+      expireAt: null,
+      remnawaveId: null,
+      configUrl: null,
+      plan: { id: 'plan-1', name: 'Base', type: 'BOTH' },
+    };
+
+    const renewRows = (ctx: FakeStartCtx): string[] => {
+      const opts = ctx.reply.mock.calls.at(-1)?.[1] as {
+        reply_markup: { inline_keyboard: Array<Array<{ text: string }>> };
+      };
+      // Flattened: the keyboard puts two buttons on a row where it can, so a
+      // first-of-each-row read would miss the operator's second one.
+      return opts.reply_markup.inline_keyboard.flatMap((row) =>
+        (row ?? []).map((button) => button.text),
+      );
+    };
+
+    it('is on the main screen for a customer with a subscription', async () => {
+      const bot = startWith([], {
+        adminClient: buildAdmin({ subscription: SUBCRIPTION }),
+        miniAppUrl: 'https://reiwa.example',
+      });
+      const ctx = buildStartCtx();
+      await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
+      expect(renewRows(ctx)).toContain('ru:menu.btn_renew');
+    });
+
+    it('is gone when the operator switched it off in «Карта бота»', async () => {
+      const bot = startWith([], {
+        adminClient: buildAdmin({ subscription: SUBCRIPTION }),
+        miniAppUrl: 'https://reiwa.example',
+        config: {
+          ...DEFAULT_BOT_CONFIG,
+          features: { ...DEFAULT_BOT_CONFIG.features, renewButtonEnabled: false },
+        },
+      });
+      const ctx = buildStartCtx();
+      await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
+      expect(renewRows(ctx)).not.toContain('ru:menu.btn_renew');
+    });
+
+    it('stays when the panel is older than the flag — an absent switch is not «off»', async () => {
+      // The panel did not send this field before 10.12.2026. Reading a missing
+      // flag as `false` would take the button away from every install on the
+      // upgrade, with no operator having asked for it.
+      const features = { ...DEFAULT_BOT_CONFIG.features };
+      delete (features as { renewButtonEnabled?: boolean }).renewButtonEnabled;
+      const bot = startWith([], {
+        adminClient: buildAdmin({ subscription: SUBCRIPTION }),
+        miniAppUrl: 'https://reiwa.example',
+        config: { ...DEFAULT_BOT_CONFIG, features },
+      });
+      const ctx = buildStartCtx();
+      await bot.commandHandlers.get('start')!(ctx as unknown as BotContext);
+      expect(renewRows(ctx)).toContain('ru:menu.btn_renew');
+    });
+  });
+
   it('«В меню» under RESTRICTED: the refusal alert', async () => {
     const bot = startWith(['access_mode.restricted'], {
       adminClient: buildAdmin({ policy: { accessMode: 'RESTRICTED' } }),

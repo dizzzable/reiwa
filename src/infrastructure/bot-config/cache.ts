@@ -739,12 +739,13 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
     subscriptionInfoFormat: 'full',
     bannerUrl: null,
   },
-  // Exactly the two switches the panel ships (`InternalBotConfigFeaturesInterface`).
+  // Exactly the switches the panel ships (`InternalBotConfigFeaturesInterface`).
   // The four that stood here were read by nobody and sent by no panel, so they
   // were a promise the contract never made — removed rather than typed.
   features: {
     referralsEnabled: true,
     miniAppEnabled: true,
+    renewButtonEnabled: true,
   },
   botEmojis: {},
 };

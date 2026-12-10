@@ -323,7 +323,13 @@ async function buildWelcomeView(
     // A customer who already has a subscription — active or expired — gets the
     // renewal door instead. An expired one is exactly the customer to renew, and
     // not one a trial is offered to.
-    if (trialButton === null && subscriptions.length > 0) {
+    //
+    // The operator can take the button away: `bot.feature.renew_button` in
+    // «Карта бота» (panel `features.renewButtonEnabled`). Absent from a panel
+    // older than the flag, and then the button shows — a switch the panel never
+    // sent must not read as «off».
+    const renewAllowed = botCfg.features.renewButtonEnabled !== false;
+    if (trialButton === null && renewAllowed && subscriptions.length > 0) {
       renewButton = resolveRenewButton({
         hasSubscription: true,
         miniAppUrl,

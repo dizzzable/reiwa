@@ -756,13 +756,16 @@ export interface PublicConfig {
     channelUsername: string;
     subscriptionInfoFormat: "full" | "compact" | "minimal";
   };
+  /**
+   * Exactly the switches the panel ships (`InternalBotConfigFeaturesInterface`).
+   * The four dead constants that stood here were removed from the payload on
+   * 06.12.2026 (completeness `cabinet-bot` C2) — and `renewButtonEnabled` was
+   * added on 10.12.2026, when «Продлить» got the switch «Карта бота» needed.
+   */
   features: {
     referralsEnabled: boolean;
-    promoCodesEnabled: boolean;
-    trialEnabled: boolean;
     miniAppEnabled: boolean;
-    activityFeedEnabled: boolean;
-    partnersEnabled: boolean;
+    renewButtonEnabled: boolean;
   };
   botEmojis: Record<string, { unicode: string; tgEmojiId: string }>;
 }
