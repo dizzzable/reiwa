@@ -49,7 +49,11 @@ vi.mock("motion/react", () => ({
   AnimatePresence: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
   motion: {
     div: ({ children }: { readonly children?: ReactNode }) => <div>{children}</div>,
+    // The renewal term picker's sliding thumb (`duration-term-button.tsx`).
+    span: ({ children }: { readonly children?: ReactNode }) => <span>{children}</span>,
   },
+  // No spring in jsdom: the picker asks for this and renders without motion.
+  useReducedMotion: () => true,
 }));
 vi.mock("@/lib/use-access-mode", () => ({
   useAccessMode: () => ({ purchasesBlocked: false, restricted: false, isLoading: false }),

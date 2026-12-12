@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
 
 /**
- * A renewal term button that says what the term costs.
+ * The renewal's term picker: terms in one bar, the chosen term's price printed
+ * once beneath it.
  *
- * The renewal list carries only `{ id, days }` per term, so both term pickers on
- * that page printed the day count and nothing else — while the purchase step has
- * always priced its terms. This is where a subscriber chooses between a month and
- * a year, which is the one decision a price per term exists to inform.
- *
- * Three things are pinned: the price and the points are shown, the rate follows
- * the «Цены в кабинете» switch, and a term the catalogue cannot price is EXACTLY
- * the old button (a day count, no invented price).
+ * What is pinned, and why each one matters:
+ *  1. Every term is offered and repor/ts its press — the choice still works.
+ *  2. The price is printed ONCE. The old pills printed it twice («₽199.00 в
+ *     месяц ₽199.00 за 1 месяц»); that duplication is the defect this component
+ *     was rewritten for, so a regression to it must fail here.
+ *  3. The monthly rate follows «Цены в кабинете», and the period total stays
+ *     beside it unless the operator removed it.
+ *  4. A term the catalogue cannot price says only its day count — no invented
+ *     price.
+ *  5. A single term draws NO bar: one segment is a choice that is not a choice.
+ *  6. The discount badge is the PANEL's number, never a recomputation.
+ *  7. The bar and the price sit on operator tokens, not on `rounded-full` — the
+ *     bug the owner asked about on 12.12.2026.
  */
 
 import { act } from 'react';
@@ -26,11 +32,29 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-import { DurationTermButton } from '../src/features/renewal/duration-term-button';
+vi.mock('motion/react', () => ({
+  // The spring is not what these tests are about; render plain elements so the
+  // tree can be inspected without a layout engine.
+  motion: {
+    span: ({ children }: { children?: unknown }) => (
+      <span data-motion="thumb">{children as never}</span>
+    ),
+  },
+  useReducedMotion: () => true,
+}));
+
+import { DurationTermPicker, type DurationTerm } from '../src/features/renewal/duration-term-button';
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
+const TERMS: DurationTerm[] = [
+  { id: 'd30', days: 30 },
+  { id: 'd90', days: 90 },
+  { id: 'd365', days: 365 },
+];
+
+/** 96 a year, and 8 a month when the rate is asked for. */
 const HINT: DurationPriceHint = {
   currency: 'USD',
   amount: 96,
@@ -40,16 +64,18 @@ const HINT: DurationPriceHint = {
   cashbackPoints: 96,
 };
 
-function render(props: Partial<React.ComponentProps<typeof DurationTermButton>> = {}): void {
+function render(
+  props: Partial<React.ComponentProps<typeof DurationTermPicker>> = {},
+): void {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   act(() => {
     root?.render(
-      <DurationTermButton
-        days={365}
-        active={false}
-        hint={HINT}
+      <DurationTermPicker
+        terms={TERMS}
+        selectedDays={365}
+        hintFor={() => HINT}
         priceDisplay={{ emr: false, showPeriodTotal: true }}
         onSelect={() => undefined}
         {...props}
@@ -59,6 +85,9 @@ function render(props: Partial<React.ComponentProps<typeof DurationTermButton>> 
 }
 
 const text = (): string => container?.textContent ?? '';
+const buttons = (): HTMLButtonElement[] => [
+  ...(container?.querySelectorAll('button') ?? []),
+];
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -72,49 +101,100 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('DurationTermButton', () => {
-  it('prints what the term costs and what it earns', () => {
+describe('DurationTermPicker', () => {
+  it('offers every term and reports which one is chosen', () => {
     render();
 
-    expect(text()).toContain('purchase.duration.days');
-    expect(text()).toContain('96.00');
-    expect(text()).toContain('purchase.duration.cashback');
+    const all = buttons();
+    expect(all).toHaveLength(3);
+    expect(all.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   });
 
-  it('prints the monthly rate when «Цены в кабинете» asks for it', () => {
+  it('prints the chosen term price exactly once', () => {
     render({ priceDisplay: { emr: true, showPeriodTotal: true } });
 
-    // 96 a year is 8 a month, and the total stays beside it.
+    // 96 a year is 8 a month; the total is beside it, and neither is repeated.
     expect(text()).toContain('8.00');
+    const eights = text().match(/8\.00/g) ?? [];
+    expect(eights, 'the headline figure is printed more than once').toHaveLength(1);
     expect(text()).toContain('plans.perMonth');
-    expect(text()).toContain('96.00');
   });
 
-  it('is exactly the old button for a term the catalogue cannot price', () => {
-    render({ hint: null });
+  it('keeps the period total beside the rate, and drops it when the operator says so', () => {
+    render({ priceDisplay: { emr: true, showPeriodTotal: true } });
+    expect(text()).toContain('96.00');
 
-    expect(text()).toContain('purchase.duration.days');
+    render({ priceDisplay: { emr: true, showPeriodTotal: false } });
+    expect(text()).not.toContain('96.00');
+  });
+
+  it('prints the period price, not a rate, when EMR is off', () => {
+    render({ priceDisplay: { emr: false, showPeriodTotal: true } });
+
+    expect(text()).toContain('96.00');
+    expect(text()).not.toContain('plans.perMonth');
+  });
+
+  it('says only the day count for a term the catalogue cannot price', () => {
+    render({ hintFor: () => null });
+
+    // The mock renders `key:{"count":N}`, so the fallback is the day count alone.
+    expect(text()).toContain('purchase.duration.days:{"count":365}');
     expect(text()).not.toContain('96.00');
     expect(text()).not.toContain('purchase.duration.cashback');
-    expect(text()).not.toContain('price-rate');
   });
 
-  it('prints no pill when the panel says nothing about points', () => {
-    render({ hint: { ...HINT, cashbackPoints: 0 } });
+  it('draws no bar when the plan offers a single term', () => {
+    render({ terms: [TERMS[0]!], selectedDays: 30 });
 
+    expect(buttons()).toHaveLength(0);
+    expect(container?.querySelector('[role="group"]')).toBeNull();
+    // The price is still there — the block is not empty, it just has no choice.
     expect(text()).toContain('96.00');
+  });
+
+  it('prints the panel discount, and nothing when the panel says there is none', () => {
+    render();
+    expect(text()).toContain('−20%');
+
+    render({ hintFor: () => ({ ...HINT, discountPercent: 0, discountSource: 'NONE' }) });
+    expect(text()).not.toContain('−20%');
+  });
+
+  it('shows the points the panel sent', () => {
+    render();
+    expect(text()).toContain('purchase.duration.cashback');
+
+    render({ hintFor: () => ({ ...HINT, cashbackPoints: 0 }) });
     expect(text()).not.toContain('purchase.duration.cashback');
   });
 
-  it('reports the press, and which term is the chosen one', () => {
-    const pressed: string[] = [];
-    render({ active: true, onSelect: () => pressed.push('selected') });
+  it('takes its corners from the operator pill token, not from rounded-full', () => {
+    render();
 
-    const button = container?.querySelector('button');
-    expect(button?.getAttribute('aria-pressed')).toBe('true');
+    const bar = container?.querySelector('[role="group"]');
+    expect(bar?.className).toContain('rounded-[var(--radius-pill)]');
+    const markup = container?.innerHTML ?? '';
+    expect(markup, 'a hard-coded pill radius would ignore the operator theme').not.toContain(
+      'rounded-full',
+    );
+  });
+
+  it('reports the press so the parent can store the term', () => {
+    const pressed: number[] = [];
+    render({ onSelect: (days) => pressed.push(days) });
+
     act(() => {
-      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      buttons()[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(pressed).toEqual(['selected']);
+    expect(pressed).toEqual([90]);
+  });
+
+  it('falls back to the first term when nothing was chosen yet', () => {
+    render({ selectedDays: null });
+
+    expect(buttons()[0]?.getAttribute('aria-pressed')).toBe('true');
+    // 30 days at 96 is 96 for the period.
+    expect(text()).toContain('96.00');
   });
 });

@@ -68,7 +68,7 @@ import { useBranding } from "@/lib/branding-provider";
 import { PriceRate } from "@/components/ui/price-rate";
 import { DEFAULT_PRICE_DISPLAY, showsMonthlyRate } from "@/lib/price-display";
 import { findDurationPriceHint, planDurationPoints } from "@/features/plans/duration-price-hint";
-import { DurationTermButton } from "./duration-term-button";
+import { DurationTermPicker } from "./duration-term-button";
 
 const GATEWAY_ICONS: Record<string, string> = {
   YOOKASSA: "💳",
@@ -636,30 +636,18 @@ function SelectSubscriptions() {
               {showDurationPicker && (
                 <div className="px-1">
                   <p className="mb-1.5 text-xs text-[color:var(--brand-muted-foreground)]">{t("renewal.durationLabel")}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {option.availableDurations.map((d) => {
-                      const active = currentDays === d.days;
-                      // What this term costs today, and the points it earns.
-                      // `null` when the catalogue cannot price it — then the
-                      // button keeps saying only the day count, as before.
-                      const hint = findDurationPriceHint(
-                        catalog,
-                        option.planId,
-                        d.days,
-                        option.currency ?? defaultCurrency,
-                      );
-                      return (
-                        <DurationTermButton
-                          key={d.id}
-                          days={d.days}
-                          active={active}
-                          hint={hint}
-                          priceDisplay={priceDisplay}
-                          onSelect={() => setSelectedDuration(sub.id, d.days)}
-                        />
-                      );
-                    })}
-                  </div>
+                  <DurationTermPicker
+                    terms={option.availableDurations}
+                    selectedDays={currentDays}
+                    // What this term costs today, and the points it earns. `null`
+                    // when the catalogue cannot price it — then the price line
+                    // falls back to the day count, as the old button did.
+                    hintFor={(days) =>
+                      findDurationPriceHint(catalog, option.planId, days, option.currency ?? defaultCurrency)
+                    }
+                    priceDisplay={priceDisplay}
+                    onSelect={(days) => setSelectedDuration(sub.id, days)}
+                  />
                 </div>
               )}
             </div>
@@ -816,25 +804,16 @@ function SelectPlan() {
             {chosenPlan && chosenPlan.durations.length > 1 && (
               <div className="pt-1">
                 <p className="mb-1.5 text-xs text-[color:var(--brand-muted-foreground)]">{t("renewal.durationLabel")}</p>
-                <div className="flex flex-wrap gap-2">
-                  {chosenPlan.durations.map((d) => {
-                    const active = (selectedDurations[subId] ?? chosenPlan.durations[0]?.days) === d.days;
-                    // The chosen tariff's own price per term, from the catalogue
-                    // this step already holds — the same numbers the purchase
-                    // step shows beside its terms.
-                    const hint = findDurationPriceHint(plans, chosenPlan.id, d.days, defaultCurrency);
-                    return (
-                      <DurationTermButton
-                        key={d.id}
-                        days={d.days}
-                        active={active}
-                        hint={hint}
-                        priceDisplay={priceDisplay}
-                        onSelect={() => setSelectedDuration(subId, d.days)}
-                      />
-                    );
-                  })}
-                </div>
+                <DurationTermPicker
+                  terms={chosenPlan.durations}
+                  selectedDays={selectedDurations[subId] ?? chosenPlan.durations[0]?.days ?? null}
+                  // The chosen tariff's own price per term, from the catalogue
+                  // this step already holds — the same numbers the purchase step
+                  // shows beside its terms.
+                  hintFor={(days) => findDurationPriceHint(plans, chosenPlan.id, days, defaultCurrency)}
+                  priceDisplay={priceDisplay}
+                  onSelect={(days) => setSelectedDuration(subId, days)}
+                />
               </div>
             )}
           </div>
