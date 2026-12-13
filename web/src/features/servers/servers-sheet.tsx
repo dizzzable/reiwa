@@ -171,7 +171,7 @@ export function ServersSheet({
             Every other top-of-screen surface in this cabinet uses it. */}
         <motion.header
           className="flex items-start justify-between gap-3 px-5 pb-2"
-          style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}
+          style={{ paddingTop: 'max(1.5rem, var(--app-safe-top))' }}
           initial={reducedMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={

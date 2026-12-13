@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { useAdAttribution } from "@/hooks/use-ad-attribution";
 import { useDeviceSignals } from "@/hooks/use-device-signals";
 import { useTelegramWebApp } from "@/hooks/use-telegram-webapp";
+import { useTelegramSafeArea } from "@/hooks/use-telegram-safe-area";
 
 /**@/features/auth/tma-bootstrap-page
  * Reiwa SPA — root router.
@@ -167,7 +168,8 @@ function PageLoader() {
 
 export default function App() {
   // Covers every Mini App entry path, including a direct /dashboard launch.
-  useTelegramWebApp();
+  const telegramBridge = useTelegramWebApp();
+  useTelegramSafeArea(telegramBridge?.telegram);
   useAdAttribution();
   useDeviceSignals();
   return (

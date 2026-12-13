@@ -152,7 +152,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="@container min-h-full px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-6">
+    <div className="@container min-h-full px-5 pt-[calc(1.5rem+var(--page-safe-top))] pb-6">
       {/* ── Profile Header ── */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}

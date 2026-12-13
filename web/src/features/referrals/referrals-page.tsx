@@ -72,7 +72,7 @@ export default function ReferralsPage() {
   return (
     <div className="min-h-full pb-6">
       {/* Header */}
-      <div className="px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-4">
+      <div className="px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
         <h1 className="text-lg font-semibold">{t("referrals.title")}</h1>
         <p className="text-xs text-muted-foreground">{t("referrals.subtitle")}</p>
       </div>

@@ -389,7 +389,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-full pb-8">
       {/* Header — brand + welcome on the left, quick-action icons on the right */}
-      <div className="flex items-center justify-between px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-4">
+      <div className="flex items-center justify-between px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
         <div className="flex min-w-0 items-center gap-2.5">
           {branding.logoUrl ? (
             <img

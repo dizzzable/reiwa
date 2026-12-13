@@ -42,7 +42,7 @@ export function SkipToContentLink() {
       href={`#${MAIN_CONTENT_ID}`}
       onClick={onClick}
       data-skip-link=""
-      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-[max(0.75rem,env(safe-area-inset-top))] focus:z-[100] focus:rounded-full focus:bg-(--brand-bg-primary) focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-(--brand-ink) focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-(--brand-ink)"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-[max(0.75rem,var(--app-safe-top))] focus:z-[100] focus:rounded-full focus:bg-(--brand-bg-primary) focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-(--brand-ink) focus:text-(--brand-ink)"
     >
       {t("common.skipToContent")}
     </a>

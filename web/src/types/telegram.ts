@@ -41,6 +41,10 @@ export interface TelegramUser {
 }
 
 export interface TelegramWebApp {
+  /** Mini Apps 8.0: system chrome and Telegram controls are separate insets. */
+  readonly isFullscreen?: boolean
+  readonly safeAreaInset?: { readonly top: number }
+  readonly contentSafeAreaInset?: { readonly top: number }
   /** Absent until the bridge is initialised, and empty outside a Mini App. */
   initData?: string
   initDataUnsafe?: { user?: TelegramUser; start_param?: string }

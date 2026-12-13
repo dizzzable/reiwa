@@ -342,7 +342,7 @@ export function MediaViewer({
         >
           <DialogPrimitive.Title className="sr-only">{item.label}</DialogPrimitive.Title>
 
-          <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 p-3 pt-[max(0.75rem,var(--app-safe-top))]">
             <span className="min-w-0 flex-1 truncate text-xs text-white/70">{item.label}</span>
             {items.length > 1 && (
               <span className="shrink-0 text-xs tabular-nums text-white/70">

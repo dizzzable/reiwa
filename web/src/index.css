@@ -178,6 +178,32 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* The OS inset may be reported by both WebKit and Telegram. Count it once,
+   then reserve Telegram's own control row outside the scrollable content. */
+:root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --page-safe-top: var(--app-safe-top);
+}
+
+:root[data-tg-fullscreen="true"] {
+  --app-safe-top: calc(max(env(safe-area-inset-top, 0px), var(--app-tg-system-top)) + var(--app-tg-controls-top));
+}
+
+:root[data-tg-fullscreen="true"] .cabinet-viewport {
+  padding-top: var(--app-safe-top);
+  --page-safe-top: 0px;
+}
+
+:root[data-tg-fullscreen="true"] .cabinet-viewport > .app-shell {
+  height: 100%;
+}
+
+/* Standalone entry screens don't mount the signed-in shell. */
+:root[data-tg-fullscreen="true"] #root > .scroll-area.h-dvh {
+  margin-top: var(--app-safe-top);
+  height: calc(100dvh - var(--app-safe-top));
+}
+
 #root {
   display: flex;
   flex-direction: column;

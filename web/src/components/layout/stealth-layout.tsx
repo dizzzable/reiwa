@@ -429,7 +429,7 @@ export default function StealthLayout() {
     return (
       <OperatorTimeZoneProvider>
       <OnboardingTourProvider>
-        <div className="relative flex h-dvh w-full overflow-hidden bg-(--brand-bg-primary) text-foreground">
+        <div className="cabinet-viewport relative flex h-dvh w-full overflow-hidden bg-(--brand-bg-primary) text-foreground">
           {/* First in the tab order, ahead of the sidebar it lets a keyboard
               user skip (`skip-to-content-link.tsx`). */}
           <SkipToContentLink />
@@ -481,7 +481,7 @@ export default function StealthLayout() {
     <OnboardingTourProvider>
       {/* Full-viewport branded backdrop; the cabinet itself lives in a
           phone-width column centered on desktop (see .app-shell). */}
-      <div className="relative flex h-dvh w-full justify-center overflow-hidden bg-(--brand-bg-primary) text-foreground">
+      <div className="cabinet-viewport relative flex h-dvh w-full justify-center overflow-hidden bg-(--brand-bg-primary) text-foreground">
         {/* First in the tab order, ahead of everything the shell draws
             (`skip-to-content-link.tsx`). */}
         <SkipToContentLink />
