@@ -101,22 +101,18 @@ describe('advertised slash commands', () => {
   });
 });
 
-/**
- * The README and `main.ts`'s own header promised commands the bot had no
- * handler for — «меню, подписки, покупка, промокод, рефералы» — while the bot
- * answered five commands and sent everything else to the Mini App (completeness
- * `cabinet-bot` A1). The list the bot really has is `BOT_COMMANDS`; a README
- * that lists another one is a place where the next person looks first.
- */
+// Mini App destinations are menu entries, not bot commands.
 describe('what the bot’s own documentation advertises', () => {
-  const README = new URL('../../../README.md', import.meta.url);
   const MAIN = new URL('../../../src/bot/main.ts', import.meta.url);
 
-  it('lists exactly the commands the bot answers', () => {
-    const readme = readFileSync(README, 'utf8');
-    const line = readme.split('\n').find((row) => row.startsWith('- Команды:'));
-    expect(line, 'the README lost its «Команды:» line').toBeDefined();
-    const listed = [...(line as string).matchAll(/`\/([a-z]+)`/g)].map((match) => match[1]);
+  it.each([
+    ['reference.md', '- Команды:'],
+    ['reference.en.md', '- Commands:'],
+  ])('%s lists exactly the commands the bot answers', (file, prefix) => {
+    const reference = readFileSync(new URL(`../../../docs/${file}`, import.meta.url), 'utf8');
+    const line = reference.split('\n').find((row) => row.startsWith(prefix));
+    expect(line).toBeDefined();
+    const listed = [...(line ?? '').matchAll(/`\/([a-z]+)`/g)].map((match) => match[1]);
     expect(listed).toStrictEqual([...BOT_COMMANDS]);
   });
 
