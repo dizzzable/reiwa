@@ -1452,6 +1452,11 @@ export function createAuthRouter(deps: {
         return;
       }
 
+      // Only a signed Mini App launch can refresh the Telegram fallback.
+      // A temporarily unavailable or older panel must not hold up sign-in.
+      void adminClient.user.syncTelegramPhoto?.({ telegramId }, tgUser.photo_url ?? null)
+        .catch(() => getRequestLogger(req).debug("Telegram profile photo sync unavailable"));
+
       // 3. Mint the WebSession (sets the `reiwa_web_session` cookie).
       try {
         await req.createWebSession(consumed.userId);

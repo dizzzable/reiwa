@@ -35,7 +35,8 @@ import { useBranding } from "@/lib/branding-provider";
 import { useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useSignOut } from "@/features/auth/use-sign-out";
-import { ProfileAvatar, profileName } from "@/components/layout/profile-avatar";
+import { profileName } from "@/components/layout/profile-avatar";
+import { AvatarEditor } from "./avatar-editor";
 import { SignOutConfirmDialog } from "@/components/layout/sign-out-confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FlagIcon } from "@/components/ui/flag-icon";
@@ -159,7 +160,7 @@ export default function SettingsPage() {
         animate={{ opacity: 1, y: 0 }}
         className="mb-6 flex flex-col items-center text-center text-(--brand-muted-foreground) [overflow-wrap:anywhere]"
       >
-        <ProfileAvatar name={displayName} className="size-20 text-2xl" />
+        <AvatarEditor key={session.id ?? session.telegramId} session={session} name={displayName} />
         <h1 className="mt-3 max-w-full text-xl font-semibold tracking-tight text-(--brand-foreground)">
           {displayName || t("settings.user")}
         </h1>

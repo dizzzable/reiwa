@@ -748,6 +748,10 @@ export interface Branding {
    */
   navGap?: number;
   navMode?: "classic" | "dynamic";
+  avatarPhotos?: boolean;
+  avatarTelegram?: boolean;
+  avatarUpload?: boolean;
+  avatarUseLogo?: boolean;
   navCollapseOnScroll?: boolean;
 }
 

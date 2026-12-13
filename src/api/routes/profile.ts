@@ -71,6 +71,31 @@ export function createProfileRouter(deps: {
     }
   });
 
+  router.get("/session/avatar", requireSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    if (!adminClient) return res.sendStatus(503);
+    try {
+      const avatar = await adminClient.user.getAvatar(resolveUserIdentity(req), req.query.full === "1");
+      return res.json(avatar);
+    } catch (error) {
+      return sendSafeError(req, res, error, 502, "Photo unavailable", "session/avatar");
+    }
+  });
+
+  router.patch("/session/avatar", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    if (!adminClient) return res.sendStatus(503);
+    const image: unknown = req.body?.image;
+    if (image !== null && (typeof image !== "string" || !image || image.length > 900_000)) {
+      return res.sendStatus(400);
+    }
+    try {
+      return res.json(await adminClient.user.saveAvatar(resolveUserIdentity(req), image));
+    } catch (error) {
+      return sendSafeError(req, res, error, 502, "Photo update failed", "session/avatar");
+    }
+  });
+
   // PATCH /api/v1/session/rules-acceptance
   router.patch(
     "/session/rules-acceptance",

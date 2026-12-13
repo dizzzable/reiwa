@@ -142,6 +142,18 @@ export class UserNamespace {
     );
   }
 
+  getAvatar(identity: UserIdentity, full: boolean): Promise<unknown> {
+    return this.transport.request('GET', `/api/internal/user/session/avatar${full ? '/full' : ''}?${identityQuery(identity)}`);
+  }
+
+  saveAvatar(identity: UserIdentity, image: string | null): Promise<unknown> {
+    return this.transport.request('PATCH', `/api/internal/user/session/avatar?${identityQuery(identity)}`, { image });
+  }
+
+  syncTelegramPhoto(identity: { telegramId: string }, photo: string | null): Promise<unknown> {
+    return this.transport.request('PATCH', `/api/internal/user/session/avatar/telegram?${identityQuery(identity)}`, { photo });
+  }
+
   setOnboarding(identity: UserIdentity, completed: boolean): Promise<unknown> {
     return this.transport.request(
       'PATCH',
