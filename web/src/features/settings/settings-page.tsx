@@ -1,22 +1,4 @@
-/**
- * SettingsPage
- * ────────────
- * Main settings hub — Telegram-style layout:
- *   1. Profile header (avatar + username + status).
- *   2. Menu items (each navigates to a sub-page or opens a sheet).
- *   3. Logout button at the bottom.
- *
- * Menu items:
- *   - 🔒 Конфиденциальность → /settings/privacy
- *   - 🔔 Уведомления → /settings/notifications
- *   - 📋 Транзакции → /settings/transactions
- *   - 🌐 Язык → inline sheet
- *   - 💬 Поддержка → /support
- *   - ❓ Помощь (FAQ) → /settings/faq
- *   - 🚪 Выйти
- */
-
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
@@ -53,6 +35,7 @@ import { useBranding } from "@/lib/branding-provider";
 import { useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useSignOut } from "@/features/auth/use-sign-out";
+import { ProfileAvatar, profileName } from "@/components/layout/profile-avatar";
 import { SignOutConfirmDialog } from "@/components/layout/sign-out-confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FlagIcon } from "@/components/ui/flag-icon";
@@ -141,21 +124,8 @@ export default function SettingsPage() {
 
   if (!session) return null;
 
-  // Display label precedence: real name → Telegram @username → web login →
-  // generic. Web-first users have no name/username, so without the login
-  // fallback the header showed "User" / "??".
-  const displayName =
-    session.name || session.username || session.webAccount?.login || "User";
-
-  const initials = displayName && displayName !== "User"
-    ? displayName
-        .split(/[\s@._-]+/)
-        .filter(Boolean)
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "??";
+  const displayName = profileName(session);
+  const handle = session.username ? `@${session.username}` : session.webAccount?.login;
 
   // The panel's OWN answer, not a placeholder. This line used to read
   // `t("settings.statusActive")` unconditionally, so a blocked account was told
@@ -186,46 +156,27 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-full pb-6">
+    <div className="@container min-h-full px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-6">
       {/* ── Profile Header ── */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col items-center px-5 pt-[calc(3rem+env(safe-area-inset-top))] pb-6"
+        className="mb-6 flex flex-col items-center text-center text-(--brand-muted-foreground) [overflow-wrap:anywhere]"
       >
-        {/* Avatar */}
-        <div
-          className="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold text-(--brand-primary-fg) shadow-lg"
-          style={{
-            background: `linear-gradient(135deg, ${branding.primary} 0%, #8b5cf6 100%)`,
-            boxShadow: `0 0 32px color-mix(in oklab, ${branding.primary} 40%, transparent)`,
-          }}
-        >
-          {initials}
-        </div>
-        {/* The name comes from Telegram (or the login) and is read-only here:
-            the owner decided the subscriber's name stays Telegram-set. */}
-        <p className="mt-3 text-lg font-semibold text-[color:var(--brand-foreground)]">
-          {displayName}
+        <ProfileAvatar name={displayName} className="size-20 text-2xl" />
+        <h1 className="mt-3 max-w-full text-xl font-semibold tracking-tight text-(--brand-foreground)">
+          {displayName || t("settings.user")}
+        </h1>
+        {handle && handle !== displayName && <p className="max-w-full text-sm">{handle}</p>}
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs">
+          <span aria-hidden className={`size-2 rounded-full ${statusDot}`} />
+          {statusText}
         </p>
-        {session.username && (
-          <p className="text-sm text-muted-foreground">@{session.username}</p>
-        )}
-        {!session.username && session.webAccount?.login && (
-          <p className="text-sm text-muted-foreground">{session.webAccount.login}</p>
-        )}
-        {/* Status — the panel's flag and the two dates it already sends. */}
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <div className={`h-2 w-2 rounded-full ${statusDot}`} />
-          <span className="text-xs text-[color:var(--brand-muted-foreground)]">{statusText}</span>
-        </div>
-        {memberSince !== null && (
-          <p className="theme-subtle mt-1 text-[11px]">
-            {t("settings.memberSince", { date: memberSince })}
-          </p>
-        )}
-        {lastActive !== null && (
-          <p className="theme-subtle text-[11px]">{t("settings.lastActive", { date: lastActive })}</p>
+        {(memberSince || lastActive) && (
+          <div className="mt-2 space-y-0.5 text-xs">
+            {memberSince && <p>{t("settings.memberSince", { date: memberSince })}</p>}
+            {lastActive && <p>{t("settings.lastActive", { date: lastActive })}</p>}
+          </div>
         )}
       </motion.div>
 
@@ -234,167 +185,175 @@ export default function SettingsPage() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.06 }}
-        className="mx-5 space-y-1.5"
+        className="grid items-start gap-5 @2xl:grid-cols-2"
       >
-        <MenuItem
-          icon={<Shield className="h-5 w-5" />}
-          iconBg="bg-emerald-500/10 text-emerald-400"
-          tint={iconTint("privacy")}
-          label={t("settings.privacy")}
-          sublabel={t("settings.privacySub")}
-          onClick={() => navigate("/settings/privacy")}
-        />
-        <MenuItem
-          icon={<Bell className="h-5 w-5" />}
-          iconBg="bg-blue-500/10 text-blue-400"
-          tint={iconTint("notifications")}
-          label={t("settings.notifications")}
-          sublabel={t("settings.notificationsSub")}
-          onClick={() => navigate("/settings/notifications")}
-        />
-        <MenuItem
-          icon={<CreditCard className="h-5 w-5" />}
-          iconBg="bg-amber-500/10 text-amber-400"
-          tint={iconTint("transactions")}
-          label={t("settings.transactions")}
-          sublabel={t("settings.transactionsSub")}
-          onClick={() => navigate("/settings/transactions")}
-        />
-        {hasPaymentMethods && (
-          <MenuItem
-            icon={<WalletCards className="h-5 w-5" />}
-            iconBg="bg-violet-500/10 text-violet-400"
-            tint={iconTint("paymentMethods")}
-            label={t("settings.paymentMethods")}
-            sublabel={t("settings.paymentMethodsSub")}
-            onClick={() => navigate("/settings/payment-methods")}
-          />
-        )}
-        <MenuItem
-          icon={<PackagePlus className="h-5 w-5" />}
-          iconBg="bg-emerald-500/10 text-emerald-400"
-          tint={iconTint("addons")}
-          label={t("settings.addons")}
-          sublabel={t("settings.addonsSub")}
-          onClick={() => navigate("/settings/add-ons")}
-        />
-        <MenuItem
-          icon={<Tag className="h-5 w-5" />}
-          iconBg="bg-violet-500/10 text-violet-400"
-          tint={iconTint("promocodes")}
-          label={t("settings.promocodes")}
-          sublabel={t("settings.promocodesSub")}
-          onClick={() => navigate("/settings/promocodes")}
-        />
-        <MenuItem
-          icon={<Globe className="h-5 w-5" />}
-          iconBg="bg-violet-500/10 text-violet-400"
-          tint={iconTint("language")}
-          label={t("settings.language")}
-          sublabel={i18n.language === "ru" ? t("common.languageRu") : t("common.languageEn")}
-          onClick={() => setShowLangDialog(true)}
-        />
-        {canChooseThemeMode && (
-          <MenuItem
-            icon={themeMode === "light" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
-            tint={iconTint("themeMode")}
-            label={t("settings.themeMode")}
-            sublabel={
-              themeMode === "light"
-                ? t("settings.themeModeLight")
-                : t("settings.themeModeDark")
-            }
-            onClick={() => setShowThemeModeDialog(true)}
-          />
-        )}
-        <MenuItem
-          icon={<MessageSquare className="h-5 w-5" />}
-          iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
-          tint={iconTint("support")}
-          label={t("settings.support")}
-          sublabel={t("settings.supportSub")}
-          badge={supportUnread}
-          onClick={() => navigate("/support")}
-        />
-        <MenuItem
-          icon={<CircleHelp className="h-5 w-5" />}
-          iconBg="theme-surface-high text-[var(--brand-muted-foreground)]"
-          tint={iconTint("faq")}
-          label={t("settings.faq")}
-          sublabel={t("settings.faqSub")}
-          onClick={() => navigate("/settings/faq")}
-        />
-        {install.canInstall || install.isIos || install.isTelegramWebview ? (
-          <MenuItem
-            icon={<Download className="h-5 w-5" />}
-            iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
-            tint={iconTint("install")}
-            label={t("settings.installApp")}
-            sublabel={
-              // Inside Telegram the row must not promise the home screen: that
-              // webview has no native prompt to fire and no Share sheet to add
-              // from. `canInstall` still wins over it, because a captured event
-              // is a browser's own verdict and outranks our inference — see
-              // `useInstallPrompt`.
-              install.isTelegramWebview && !install.canInstall
-                ? t("settings.installAppSubTelegram")
-                : t("settings.installAppSub")
-            }
-            onClick={() => {
-              if (install.canInstall) {
-                void install.promptInstall();
-              } else {
-                setShowInstallHelp(true);
-              }
-            }}
-          />
-        ) : null}
-        <MenuItem
-          icon={<GraduationCap className="h-5 w-5" />}
-          iconBg="bg-sky-500/10 text-sky-400"
-          tint={iconTint("tutorial")}
-          label={t("settings.replayTutorial")}
-          sublabel={t("settings.replayTutorialSub")}
-          onClick={() => {
-            navigate("/dashboard");
-            // Let the dashboard mount before spotlighting its elements.
-            setTimeout(() => replayTour(), 400);
-          }}
-        />
-        {/* The four-step «Знакомство» page (`/onboarding`) lost its automatic
+        <div className="min-w-0 space-y-5">
+          <ProfileGroup title={t("settings.groups.account")}>
+            <MenuItem
+              icon={<Shield className="h-5 w-5" />}
+              iconBg="bg-emerald-500/10 text-emerald-400"
+              tint={iconTint("privacy")}
+              label={t("settings.privacy")}
+              sublabel={t("settings.privacySub")}
+              onClick={() => navigate("/settings/privacy")}
+            />
+            <MenuItem
+              icon={<Bell className="h-5 w-5" />}
+              iconBg="bg-blue-500/10 text-blue-400"
+              tint={iconTint("notifications")}
+              label={t("settings.notifications")}
+              sublabel={t("settings.notificationsSub")}
+              onClick={() => navigate("/settings/notifications")}
+            />
+          </ProfileGroup>
+          <ProfileGroup title={t("settings.groups.finance")}>
+            <MenuItem
+              icon={<CreditCard className="h-5 w-5" />}
+              iconBg="bg-amber-500/10 text-amber-400"
+              tint={iconTint("transactions")}
+              label={t("settings.transactions")}
+              sublabel={t("settings.transactionsSub")}
+              onClick={() => navigate("/settings/transactions")}
+            />
+            {hasPaymentMethods && (
+              <MenuItem
+                icon={<WalletCards className="h-5 w-5" />}
+                iconBg="bg-violet-500/10 text-violet-400"
+                tint={iconTint("paymentMethods")}
+                label={t("settings.paymentMethods")}
+                sublabel={t("settings.paymentMethodsSub")}
+                onClick={() => navigate("/settings/payment-methods")}
+              />
+            )}
+            <MenuItem
+              icon={<PackagePlus className="h-5 w-5" />}
+              iconBg="bg-emerald-500/10 text-emerald-400"
+              tint={iconTint("addons")}
+              label={t("settings.addons")}
+              sublabel={t("settings.addonsSub")}
+              onClick={() => navigate("/settings/add-ons")}
+            />
+            <MenuItem
+              icon={<Tag className="h-5 w-5" />}
+              iconBg="bg-violet-500/10 text-violet-400"
+              tint={iconTint("promocodes")}
+              label={t("settings.promocodes")}
+              sublabel={t("settings.promocodesSub")}
+              onClick={() => navigate("/settings/promocodes")}
+            />
+          </ProfileGroup>
+        </div>
+        <div className="min-w-0 space-y-5">
+          <ProfileGroup title={t("settings.groups.app")}>
+            <MenuItem
+              icon={<Globe className="h-5 w-5" />}
+              iconBg="bg-violet-500/10 text-violet-400"
+              tint={iconTint("language")}
+              label={t("settings.language")}
+              sublabel={i18n.language === "ru" ? t("common.languageRu") : t("common.languageEn")}
+              onClick={() => setShowLangDialog(true)}
+            />
+            {canChooseThemeMode && (
+              <MenuItem
+                icon={themeMode === "light" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+                iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
+                tint={iconTint("themeMode")}
+                label={t("settings.themeMode")}
+                sublabel={themeMode === "light" ? t("settings.themeModeLight") : t("settings.themeModeDark")}
+                onClick={() => setShowThemeModeDialog(true)}
+              />
+            )}
+            {install.canInstall || install.isIos || install.isTelegramWebview ? (
+              <MenuItem
+                icon={<Download className="h-5 w-5" />}
+                iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
+                tint={iconTint("install")}
+                label={t("settings.installApp")}
+                sublabel={
+                  // Inside Telegram the row must not promise the home screen: that
+                  // webview has no native prompt to fire and no Share sheet to add
+                  // from. `canInstall` still wins over it, because a captured event
+                  // is a browser's own verdict and outranks our inference — see
+                  // `useInstallPrompt`.
+                  install.isTelegramWebview && !install.canInstall
+                    ? t("settings.installAppSubTelegram")
+                    : t("settings.installAppSub")
+                }
+                onClick={() => {
+                  if (install.canInstall) {
+                    void install.promptInstall();
+                  } else {
+                    setShowInstallHelp(true);
+                  }
+                }}
+              />
+            ) : null}
+          </ProfileGroup>
+          <ProfileGroup title={t("settings.groups.help")}>
+            <MenuItem
+              icon={<MessageSquare className="h-5 w-5" />}
+              iconBg="bg-(--brand-ink)/10 text-(--brand-ink-text)"
+              tint={iconTint("support")}
+              label={t("settings.support")}
+              sublabel={t("settings.supportSub")}
+              badge={supportUnread}
+              onClick={() => navigate("/support")}
+            />
+            <MenuItem
+              icon={<CircleHelp className="h-5 w-5" />}
+              iconBg="theme-surface-high text-[var(--brand-muted-foreground)]"
+              tint={iconTint("faq")}
+              label={t("settings.faq")}
+              sublabel={t("settings.faqSub")}
+              onClick={() => navigate("/settings/faq")}
+            />
+            <MenuItem
+              icon={<GraduationCap className="h-5 w-5" />}
+              iconBg="bg-sky-500/10 text-sky-400"
+              tint={iconTint("tutorial")}
+              label={t("settings.replayTutorial")}
+              sublabel={t("settings.replayTutorialSub")}
+              onClick={() => {
+                navigate("/dashboard");
+                // Let the dashboard mount before spotlighting its elements.
+                setTimeout(() => replayTour(), 400);
+              }}
+            />
+            {/* The four-step «Знакомство» page (`/onboarding`) lost its automatic
             redirect: it stood in the way of exactly the customer the tour
             above is for, and marked that tour seen on the way out. It stays
             reachable, by hand only, right next to the replay — and this row is
             what makes it reachable at all. It deliberately does NOT touch the
             onboarding flag (and does not call `replayTour`): reading the page
             must leave the dashboard tour due. */}
-        <MenuItem
-          icon={<BookOpen className="h-5 w-5" />}
-          iconBg="bg-indigo-500/10 text-indigo-400"
-          tint={iconTint("onboardingPage")}
-          label={t("settings.onboardingPage")}
-          sublabel={t("settings.onboardingPageSub")}
-          onClick={() => navigate("/onboarding")}
-        />
+            <MenuItem
+              icon={<BookOpen className="h-5 w-5" />}
+              iconBg="bg-indigo-500/10 text-indigo-400"
+              tint={iconTint("onboardingPage")}
+              label={t("settings.onboardingPage")}
+              sublabel={t("settings.onboardingPageSub")}
+              onClick={() => navigate("/onboarding")}
+            />
+          </ProfileGroup>
+        </div>
       </motion.div>
 
       {/* ── Logout (mobile / Mini App only — desktop has it in the sidebar) ── */}
       {!isDesktop && (
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.12 }}
-        className="mx-5 mt-6"
-      >
-        <button
-          onClick={() => setShowLogoutDialog(true)}
-          className="flex w-full items-center gap-3 rounded-2xl border border-red-500/10 bg-red-500/5 p-4 text-red-400 transition-all hover:bg-red-500/10 active:scale-[0.98]"
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.12 }}
+          className="mt-6"
         >
-          <LogOut className="h-5 w-5" />
-          <span className="text-sm font-medium">{t("settings.signOut")}</span>
-        </button>
-      </motion.div>
+          <button
+            onClick={() => setShowLogoutDialog(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-card)] bg-(--color-destructive)/5 p-4 text-(--color-destructive) transition-colors hover:bg-(--color-destructive)/10"
+          >
+            <LogOut className="h-5 w-5" />
+            <span className="text-sm font-medium">{t("settings.signOut")}</span>
+          </button>
+        </motion.div>
       )}
 
       {/* ── Language Dialog (centered) ── */}
@@ -459,9 +418,7 @@ export default function SettingsPage() {
           {install.canInstall ? (
             <>
               <DialogHeader>
-                <DialogTitle>
-                  {t("settings.installPromptTitle", { brand: branding.brandName })}
-                </DialogTitle>
+                <DialogTitle>{t("settings.installPromptTitle", { brand: branding.brandName })}</DialogTitle>
                 <DialogDescription>{t("settings.installPromptIntro")}</DialogDescription>
               </DialogHeader>
               <Button
@@ -478,9 +435,7 @@ export default function SettingsPage() {
           ) : install.isTelegramWebview ? (
             <>
               <DialogHeader>
-                <DialogTitle>
-                  {t("settings.installTelegramTitle", { brand: branding.brandName })}
-                </DialogTitle>
+                <DialogTitle>{t("settings.installTelegramTitle", { brand: branding.brandName })}</DialogTitle>
                 <DialogDescription>{t("settings.installTelegramIntro")}</DialogDescription>
               </DialogHeader>
               <ol className="space-y-3 py-1 text-sm text-[color:var(--brand-muted-foreground)]">
@@ -511,9 +466,7 @@ export default function SettingsPage() {
           ) : install.isIos ? (
             <>
               <DialogHeader>
-                <DialogTitle>
-                  {t("settings.installIosTitle", { brand: branding.brandName })}
-                </DialogTitle>
+                <DialogTitle>{t("settings.installIosTitle", { brand: branding.brandName })}</DialogTitle>
                 <DialogDescription>{t("settings.installIosIntro")}</DialogDescription>
               </DialogHeader>
               <ol className="space-y-3 py-1 text-sm text-[color:var(--brand-muted-foreground)]">
@@ -561,7 +514,17 @@ export default function SettingsPage() {
   );
 }
 
-// ── MenuItem ────────────────────────────────────────────────────────────────
+function ProfileGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 px-1 text-[15px] font-semibold text-(--brand-foreground)">{title}</h2>
+      <div className="divide-y divide-(--color-border-soft) overflow-hidden rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface)">
+        {children}
+      </div>
+    </section>
+  );
+}
 
 function MenuItem({
   icon,
@@ -596,7 +559,7 @@ function MenuItem({
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-2xl border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] p-4 transition-all hover:bg-[color:var(--color-surface-high)] active:scale-[0.98]"
+      className="flex w-full items-center gap-3 px-4 py-3 transition-colors hover:bg-(--color-surface-high) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--brand-ink-text) active:bg-(--color-surface-high)"
     >
       <div
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tinted.className}`}
@@ -607,7 +570,7 @@ function MenuItem({
       <div className="flex-1 text-left min-w-0">
         <p className="text-sm font-medium text-[color:var(--brand-foreground)]">{label}</p>
         {sublabel && (
-          <p className="truncate text-xs text-[color:var(--brand-muted-foreground)]">{sublabel}</p>
+          <p className="text-xs text-[color:var(--brand-muted-foreground)]">{sublabel}</p>
         )}
       </div>
       {badge !== undefined && badge > 0 && (

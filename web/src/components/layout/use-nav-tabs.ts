@@ -1,7 +1,6 @@
 import { useMemo, type ComponentType, type SVGProps } from "react";
 import {
   Activity,
-  Bolt,
   CircleHelp,
   Handshake,
   LifeBuoy,
@@ -15,6 +14,7 @@ import { useTranslation } from "react-i18next";
 
 import { usePartnerStatus } from "@/hooks/use-partner-status";
 import { useSupportUnread } from "@/hooks/use-support-unread";
+import { ProfileNavIcon } from "@/components/layout/profile-avatar";
 import { useBranding } from "@/lib/branding-provider";
 import { type NavDestinationId } from "@/types/branding";
 import {
@@ -151,7 +151,7 @@ export function useNavTabs(): readonly NavTab[] {
       },
       settings: {
         to: "/settings",
-        icon: Bolt,
+        icon: ProfileNavIcon,
         label: t("bottomNav.settings"),
         testId: "tab-settings",
         matchPrefix: settingsPrefix,
