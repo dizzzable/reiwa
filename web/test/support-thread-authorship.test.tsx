@@ -24,6 +24,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  search: "ticket=t-1",
+  getNotifications: vi.fn(),
   getTickets: vi.fn(),
   getTicket: vi.fn(),
   createTicket: vi.fn(),
@@ -35,7 +37,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("react-router", () => ({
-  useSearchParams: () => [new URLSearchParams("ticket=t-1"), vi.fn()],
+  useSearchParams: () => [new URLSearchParams(api.search), vi.fn()],
   useNavigate: () => vi.fn(),
 }));
 vi.mock("motion/react", () => ({
@@ -45,6 +47,7 @@ vi.mock("motion/react", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/api-client", () => api);
+vi.mock("@/features/support/attach-guest-conversation", () => ({ AttachGuestConversation: () => null }));
 vi.mock("@/lib/branding-provider", () => ({
   useBranding: () => ({ supportUsername: null }),
 }));
@@ -86,6 +89,8 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  api.search = "ticket=t-1";
+  api.getNotifications.mockResolvedValue({ notifications: [] });
   api.getTickets.mockResolvedValue([]);
 });
 
@@ -107,7 +112,7 @@ async function render(): Promise<void> {
   // React Query resolves on a microtask and the deep-link effect flips the
   // view on the next commit; a single flush lands mid-way through.
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    if ((container.textContent ?? "").length > 0 && api.getTicket.mock.calls.length > 0) break;
+    if (container.querySelector("[data-ticket-unread]") || ((container.textContent ?? "").length > 0 && api.getTicket.mock.calls.length > 0)) break;
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
@@ -116,6 +121,21 @@ async function render(): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   });
 }
+
+it("distinguishes closed tickets with unread replies even beyond the visible feed", async () => {
+  api.search = "";
+  api.getTickets.mockResolvedValue([
+    { ...ticket([]), id: "seen", subject: "Read", status: "closed" },
+    { ...ticket([]), id: "new", subject: "New", status: "closed" },
+  ]);
+  api.getNotifications.mockResolvedValue({ notifications: [], unreadSupportByTicket: { new: 2 } });
+  await render();
+  const badges = container.querySelectorAll("[data-ticket-unread]");
+  expect(badges).toHaveLength(1);
+  expect(badges[0]?.getAttribute("data-ticket-unread")).toBe("new");
+  expect(badges[0]?.closest("button")?.textContent).toContain("support.statusClosed");
+  expect(api.getTicket).not.toHaveBeenCalled();
+});
 
 describe("a support thread names who is speaking", () => {
   it("labels an operator bubble", async () => {

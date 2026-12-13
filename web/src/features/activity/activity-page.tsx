@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { Bell, CreditCard, CheckCheck } from 'lucide-react'
 import { getTransactions, getNotifications, markAllNotificationsRead, markNotificationRead } from '@/lib/api-client'
 import { presentNotification } from '@/lib/notification-presenter'
+import { supportTicketPath } from '@/lib/notification-target'
 import { EmojiText } from '@/components/ui/emoji-text'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { formatDateTime } from '@/lib/utils'
@@ -21,6 +23,7 @@ const TX_STATUS: Record<string, { labelKey: string; color: string }> = {
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', RUB: '₽', USDT: '$' }
 
 export default function ActivityPage() {
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const [tab, setTab] = useState<'notifications' | 'transactions'>('notifications')
   const queryClient = useQueryClient()
@@ -109,14 +112,19 @@ export default function ActivityPage() {
               </div>
             ) : (
               notifItems.map((n, i) => (
-                <motion.div
+                <motion.button
+                  type="button"
                   key={n.id}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.04 }}
-                  onClick={() => { if (!n.isRead) markOneMutation.mutate(n.id) }}
+                  onClick={() => {
+                    const path = supportTicketPath(n.type, notifData?.notifications[i]?.payload)
+                    if (path) navigate(path)
+                    else if (!n.isRead) markOneMutation.mutate(n.id)
+                  }}
                   className={cn(
-                    'glass-card p-4 cursor-pointer transition-all',
+                    'glass-card w-full p-4 text-left cursor-pointer transition-all',
                     !n.isRead && 'border-(--brand-ink)/20 bg-(--brand-ink)/3',
                   )}
                 >
@@ -132,7 +140,7 @@ export default function ActivityPage() {
                     </div>
                     <p className="theme-subtle shrink-0 text-xs">{formatDateTime(n.createdAt)}</p>
                   </div>
-                </motion.div>
+                </motion.button>
               ))
             )}
           </div>

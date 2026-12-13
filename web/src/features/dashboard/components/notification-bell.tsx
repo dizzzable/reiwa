@@ -20,6 +20,7 @@ import {
   markAllNotificationsRead,
 } from "@/lib/api-client";
 import { presentNotification } from "@/lib/notification-presenter";
+import { supportTicketPath } from "@/lib/notification-target";
 import { useSupportInNav } from "@/components/layout/use-nav-tabs";
 import { useSupportUnread } from "@/hooks/use-support-unread";
 import {
@@ -105,6 +106,7 @@ export function NotificationBell() {
           ? current
           : {
               ...current,
+              ...(current.unreadSupportByTicket ? { unreadSupportByTicket: {} } : {}),
               notifications: current.notifications.map((notification) => ({
                 ...notification,
                 readAt: notification.readAt ?? readAt,
@@ -211,7 +213,8 @@ export function NotificationBell() {
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    navigate(`/settings/notifications/feed?n=${encodeURIComponent(n.id)}`);
+                    const path = supportTicketPath(n.type, feed?.notifications.find(row => row.id === n.id)?.payload);
+                    navigate(path ?? `/settings/notifications/feed?n=${encodeURIComponent(n.id)}`);
                   }}
                   className={cn(
                     "w-full rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] p-3 text-left transition-colors hover:bg-[color:var(--color-surface-high)]",

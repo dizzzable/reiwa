@@ -23,6 +23,13 @@ const CONNECT_HELP_TYPES: ReadonlySet<string> = new Set(['connect_help', 'connec
 /** «Трафик исчерпан», under both of its names (the panel's `notification-toggle.util.ts`). */
 const LIMITED_TYPES: ReadonlySet<string> = new Set(['limited', 'subscription_limited']);
 
+export function supportTicketPath(type: string, payload?: Record<string, unknown> | null): string | null {
+  const id = payload?.['ticketId'];
+  return type === 'support_reply' && typeof id === 'string' && /^[\w-]+$/.test(id)
+    ? `/support?ticket=${id}`
+    : null;
+}
+
 export function resolveNotificationTarget(
   type: string,
   /**
@@ -82,7 +89,7 @@ export function resolveNotificationTarget(
   // Support replies → the Support section so the user can open the ticket
   // and read / continue the conversation.
   if (t.includes('support')) {
-    return { kind: 'route', path: '/support' };
+    return { kind: 'route', path: supportTicketPath(t, payload) ?? '/support' };
   }
 
   // Every contest notice — the announcement, a result, a held prize, a

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getNotifications } from '@/lib/api-client'
+import { supportUnreadTotal } from '@/lib/support-unread'
 import { useSession } from './use-session'
 
 /**
@@ -21,7 +22,5 @@ export function useSupportUnread(): number {
     refetchInterval: 60_000,
   })
 
-  return (data?.notifications ?? []).filter(
-    (n) => n.type === 'support_reply' && !n.readAt,
-  ).length
+  return supportUnreadTotal(data)
 }

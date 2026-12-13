@@ -531,6 +531,7 @@ export interface UserNotification {
 }
 
 export interface NotificationsResponse {
+  unreadSupportByTicket?: Record<string, number>;
   notifications: UserNotification[];
   total?: number;
 }

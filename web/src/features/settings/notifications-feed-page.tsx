@@ -22,7 +22,7 @@ import {
 } from "@/lib/api-client";
 import { presentNotification } from "@/lib/notification-presenter";
 import { nextNotificationsPage } from "@/lib/notifications-paging";
-import { resolveNotificationTarget } from "@/lib/notification-target";
+import { resolveNotificationTarget, supportTicketPath } from "@/lib/notification-target";
 import { StadiumButton } from "@/components/ui/stadium-button";
 import { BackButton } from "@/components/ui/back-button";
 import { EmojiText } from "@/components/ui/emoji-text";
@@ -87,12 +87,12 @@ export default function NotificationsFeedPage() {
     openId !== null ? (items.find((n) => n.id === openId) ?? null) : null;
 
   function openNotification(n: PresentedNotification): void {
-    if (!n.isRead) markOne.mutate(n.id);
-    // The raw row's payload travels with the type: a connect-help notice names
-    // its subscription there, and the presented copy carries only the words.
-    // Every other type is decided by its type alone, exactly as before.
+    // A ticket read is acknowledged by the panel when its thread loads.
     const payload = rows.find((row) => row.id === n.id)?.payload ?? null;
     const target = resolveNotificationTarget(n.type, payload);
+    if (!n.isRead && !supportTicketPath(n.type, payload)) {
+      markOne.mutate(n.id);
+    }
     if (target.kind === "route") {
       navigate(target.path);
       return;
@@ -108,6 +108,11 @@ export default function NotificationsFeedPage() {
     if (!deepLinkId || items.length === 0) return;
     const hit = items.find((n) => n.id === deepLinkId);
     if (!hit) return;
+    const path = supportTicketPath(hit.type, rows.find(row => row.id === hit.id)?.payload);
+    if (path) {
+      navigate(path, { replace: true });
+      return;
+    }
     setOpenId(hit.id);
     if (!hit.isRead) markOne.mutate(hit.id);
     const next = new URLSearchParams(searchParams);

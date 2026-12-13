@@ -161,8 +161,14 @@ describe("tapping «Не получилось подключиться?» in the
   });
 });
 
+it("opens the exact ticket from a support notification, not the generic list", async () => {
+  await render();
+  await tap("n-support");
+  expect(navigate.mock.calls).toEqual([["/support?ticket=t1"]]);
+});
+
 describe("every other row goes where its type alone sent it before", () => {
-  const OTHERS = ROWS.filter((row) => !row.type.startsWith("connect_help"));
+  const OTHERS = ROWS.filter((row) => !row.type.startsWith("connect_help") && row.type !== "support_reply");
 
   for (const row of OTHERS) {
     it(`${row.type}`, async () => {

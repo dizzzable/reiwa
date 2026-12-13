@@ -33,7 +33,6 @@ const PAYLOADS: ReadonlyArray<Record<string, unknown> | null | undefined> = [
 
 /** Every non-connect-help type the feed shows, and where a tap went before. */
 const BEFORE: ReadonlyArray<readonly [string, NotificationTarget]> = [
-  ["support_reply", ROUTE("/support")],
   ["SUPPORT_TICKET_CLOSED", ROUTE("/support")],
   ["referral.reward_issued", ROUTE("/referrals")],
   ["referral_joined", ROUTE("/referrals")],
@@ -59,6 +58,14 @@ const BEFORE: ReadonlyArray<readonly [string, NotificationTarget]> = [
   ["connect_helper", MODAL],
   ["", MODAL],
 ];
+
+it("only deep-links replies with a valid ticket identifier", () => {
+  for (const payload of PAYLOADS) {
+    expect(resolveNotificationTarget("support_reply", payload)).toEqual(
+      ROUTE(payload?.ticketId === "t1" ? "/support?ticket=t1" : "/support"),
+    );
+  }
+});
 
 describe("every other type, with any payload, goes exactly where it went before", () => {
   for (const [type, before] of BEFORE) {

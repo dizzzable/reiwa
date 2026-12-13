@@ -27,6 +27,7 @@ import {
 import { useSession } from "@/hooks/use-session";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { updateLanguage, getNotifications, getPaymentMethods } from "@/lib/api-client";
+import { supportUnreadTotal } from "@/lib/support-unread";
 import { hasManageablePaymentMethods } from "@/lib/api-client/payment-methods";
 import { setLocale, languageOptionsFor } from "@/i18n/i18n";
 import { profileStatusOf } from "@/lib/profile-status";
@@ -100,9 +101,7 @@ export default function SettingsPage() {
   });
   // A card to manage, or automatic charging the provider runs (Platega).
   const hasPaymentMethods = hasManageablePaymentMethods(paymentMethodsData);
-  const supportUnread = (notifData?.notifications ?? []).filter(
-    (n) => n.type === "support_reply" && !n.readAt,
-  ).length;
+  const supportUnread = supportUnreadTotal(notifData);
 
   // Signing out lives in `useSignOut` because the sidebar offers it too on
   // desktop, and the two must mean exactly the same thing — including on the

@@ -2592,6 +2592,7 @@ export const en: RuDict = {
     send: 'Send',
     closedHint: 'This conversation is closed: support considers the question answered, and a reply cannot be sent.',
     closedNewTicket: 'Create a new conversation',
+    olderTicket: 'Ticket #{{id}}',
     attachGuestTitle: 'You have an anonymous conversation',
     attachGuestHint:
       'It was left in this browser before you signed in. Attach it to the account and it will appear in the list of conversations on every device.',

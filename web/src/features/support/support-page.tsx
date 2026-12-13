@@ -6,6 +6,7 @@ import { motion } from 'motion/react'
 import { ArrowLeft, Send, Plus, MessageSquare, Loader2, Paperclip, FileX } from 'lucide-react'
 import {
   getTickets,
+  getNotifications,
   getTicket,
   createTicket,
   replyToTicket,
@@ -17,6 +18,8 @@ import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
 import { collectViewableAttachments, indexOfAttachment } from '@/features/media-viewer/support-attachments'
 import type { SupportTicket, SupportAttachmentMeta } from '@/lib/api-client'
 import { BackButton } from '@/components/ui/back-button'
+import { supportUnreadByTicket } from '@/lib/support-unread'
+import type { NotificationsResponse } from '@/types/api'
 import { LinkifiedText } from '@/components/linkified-text'
 import { useBranding } from '@/lib/branding-provider'
 import { cn, getActiveLocale } from '@/lib/utils'
@@ -126,6 +129,18 @@ function SupportAttachmentView({
 function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[]; onSelect: (id: string) => void; onCreate: () => void }) {
   const { t } = useTranslation()
   const { supportUsername } = useBranding()
+  const { data: feed } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
+    refetchInterval: 10_000,
+    refetchOnMount: 'always',
+  })
+  const unread = supportUnreadByTicket(feed)
+  const ordered = [...tickets].sort((a, b) => Number(unread.has(b.id)) - Number(unread.has(a.id)))
+  // The history endpoint returns the most recent 50 tickets. Keep older
+  // unread threads reachable without opening (and marking read) every chat.
+  const listed = new Set(tickets.map(ticket => ticket.id))
+  const older = [...unread].filter(([id]) => !listed.has(id) && /^[\w-]+$/.test(id))
 
   function openTelegramSupport() {
     if (!supportUsername) return
@@ -173,7 +188,15 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
           ticket list until it is claimed. */}
       <AttachGuestConversation />
 
-      {tickets.length === 0 ? (
+      {older.map(([id, count]) => (
+        <div key={id} className="mb-2 px-5">
+          <button type="button" onClick={() => onSelect(id)}
+            className="glass-card w-full p-4 text-left text-sm font-semibold text-(--brand-ink-text)">
+            {t('support.olderTicket', { id: id.slice(-8) })} · {t('dashboard.unread', { count })}
+          </button>
+        </div>
+      ))}
+      {tickets.length === 0 && older.length === 0 ? (
         <div className="flex flex-col items-center gap-4 px-5 py-16 text-center">
           <div className="theme-skeleton flex h-16 w-16 items-center justify-center rounded-2xl">
             <MessageSquare className="h-8 w-8 text-[color:var(--brand-muted-foreground)]" />
@@ -185,14 +208,14 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
         </div>
       ) : (
         <div className="px-5 space-y-2">
-          {tickets.map((ticket) => (
+          {ordered.map((ticket) => (
             <button
               key={ticket.id}
               onClick={() => onSelect(ticket.id)}
               className="w-full glass-card p-4 text-left active:scale-[0.98] transition-transform"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="font-medium text-sm truncate flex-1">{ticket.subject}</p>
+                <p className={cn('text-sm truncate flex-1', unread.has(ticket.id) ? 'font-bold' : 'font-medium')}>{ticket.subject}</p>
                 <span className={cn(
                   'shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
                   ticket.status === 'open' ? 'bg-emerald-500/20 text-emerald-400' :
@@ -208,7 +231,14 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
               {ticket.messages?.[0] && (
                 <p className="mt-1.5 truncate text-xs text-[color:var(--brand-muted-foreground)]">{ticket.messages[0].content}</p>
               )}
-              <p className="mt-1 text-[10px] text-[color:var(--brand-muted-foreground)]">{formatTime(ticket.updatedAt)}</p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] text-[color:var(--brand-muted-foreground)]">{formatTime(ticket.updatedAt)}</span>
+                {unread.has(ticket.id) && (
+                  <span data-ticket-unread={ticket.id} className="rounded-[var(--radius-pill)] bg-(--brand-primary) px-2 py-1 text-[11px] font-semibold text-(--brand-primary-fg)">
+                    {t('dashboard.unread', { count: unread.get(ticket.id) })}
+                  </span>
+                )}
+              </div>
             </button>
           ))}
         </div>
@@ -233,9 +263,10 @@ function TicketChat({
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const { data: ticket, isLoading } = useQuery({
+  const { data: ticket, isLoading, dataUpdatedAt, isFetchedAfterMount, isSuccess } = useQuery({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicket(ticketId),
+    refetchOnMount: 'always',
     refetchInterval: 5000,
   })
 
@@ -291,15 +322,17 @@ function TicketChat({
     }
   }, [ticket?.messages])
 
-  // Opening a ticket marks its `support_reply` notification read server-side
-  // (rezeis getOne). Once the ticket payload is back, refresh the bell /
-  // settings badge so the unread indicator clears immediately instead of
-  // waiting for the 60s poll. Keyed on ticket.id → runs once per opened ticket.
+  // A cached chat isn't an acknowledgement. Rezeis marks only this ticket
+  // read on GET, including replies that arrive while the chat stays open.
+  const acknowledged = useRef<string | null>(null)
   useEffect(() => {
-    if (!ticket?.id) return
-    queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
-    queryClient.invalidateQueries({ queryKey: ['notifications'] })
-  }, [ticket?.id, queryClient])
+    if (!ticket?.id || !isFetchedAfterMount || !isSuccess) return
+    const feed = queryClient.getQueryData<NotificationsResponse>(['notifications'])
+    if (acknowledged.current === ticket.id && !supportUnreadByTicket(feed).has(ticket.id)) return
+    acknowledged.current = ticket.id
+    void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    void queryClient.invalidateQueries({ queryKey: ['tickets'] })
+  }, [ticket?.id, dataUpdatedAt, isFetchedAfterMount, isSuccess, queryClient])
 
   // Thread-wide, so paging reaches a screenshot that arrived in a later reply.
   //
