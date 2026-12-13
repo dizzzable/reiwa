@@ -1,34 +1,48 @@
 <p align="center">
-  <img src="Reiwa-logo.svg" width="160" alt="Reiwa Logo" />
+  <a href="README.en.md">English</a> · <strong>Русский</strong>
 </p>
 
-<h1 align="center">Reiwa</h1>
+<h1 align="center"><img src="docs/readme/cover.webp" width="100%" alt="Reiwa" /></h1>
 
 <p align="center">
-  <strong>User-facing edge сервис Rezeis: Telegram-бот, Mini App и web-кабинет в одном образе</strong>
-</p>
-
-<p align="center">
-  <a href="https://github.com/dizzzable/reiwa/releases/latest"><img src="https://img.shields.io/badge/version-0.9.7.68-blue" alt="Version" /></a>
-  <a href="https://github.com/dizzzable/reiwa/pkgs/container/reiwa"><img src="https://img.shields.io/badge/ghcr.io-reiwa-2496ED?logo=docker&logoColor=white" alt="GHCR" /></a>
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="License" />
-  <img src="https://img.shields.io/badge/Node.js-26-339933?logo=nodedotjs&logoColor=white" alt="Node.js" />
-  <img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express" />
-  <img src="https://img.shields.io/badge/grammY-1.42-009688" alt="grammY" />
-  <img src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white" alt="React" />
-  <img src="https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white" alt="Vite" />
+  <strong>Кабинет подписчика и Telegram-бот для Rezeis.</strong><br>
+  Выберите тариф, продлите подписку и подключите устройство в браузере или Telegram.
 </p>
 
 <p align="center">
-  <a href="https://github.com/dizzzable/reiwa/releases/latest">Релизы</a> •
-  <a href="#-quick-start">Быстрый старт</a> •
-  <a href="docs/environment.md">Настройка окружения</a> •
-  <a href="#-возможности">Возможности</a> •
-  <a href="#-архитектура">Архитектура</a>
+  <a href="https://github.com/dizzzable/reiwa">☆ Поставить звезду</a> ·
+  <a href="https://github.com/dizzzable/reiwa/releases/latest">Релизы</a> ·
+  <a href="#-готовые-docker-образы">Docker</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
+
+<p align="center">
+  <strong><a href="#-quick-start">Быстрый старт →</a></strong><br><br>
+  <a href="docs/environment.md">Настройка</a> ·
+  <a href="#-возможности">Справочник</a> ·
+  <a href="https://github.com/dizzzable/rezeis">Панель Rezeis</a>
 </p>
 
 ---
+
+## Кабинет на компьютере и телефоне
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/ru-dark.webp">
+  <img src="docs/readme/ru-light.webp" width="100%" alt="Стандартная тема Reiwa: подписка на 100 ГБ, два подключённых устройства и одно свободное место" />
+</picture>
+
+**На примере:** у подписчика заняты два места из трёх. Для планшета можно выбрать «Подключить» на карточке «Стандарт» — удалять телефон или покупать новую подписку не нужно.
+
+**На главный экран.** Откройте HTTPS-адрес кабинета в браузере, не внутри Telegram. В Chrome на Android выберите установку приложения, в Safari на iPhone — «Поделиться» → «На экран „Домой“» → «Добавить». Это отдельное приложение от панели оператора.
+
+## С чего начать
+
+1. **Установите [Rezeis](https://github.com/dizzzable/rezeis#-quick-start)** и создайте API-токен для Reiwa. Панель хранит тарифы, подписки и платежи. У кабинета нет второй базы с этими данными.
+2. **Выберите размещение.** На одном VPS используйте [общий прокси](https://github.com/dizzzable/rezeis/tree/main/rezeis-admin/deploy/proxies), на [двух VPS](docs/split-vps-deployment.md) — публичный домен панели и [отдельный прокси кабинета](deploy/proxies/README.md).
+3. **Запустите [кабинет и бота](#-quick-start).** Откройте кабинет в браузере, затем из меню бота под тем же привязанным аккаунтом. Сравните тариф, срок и устройства.
+
+**Уже установили?** [Оформление и фото](#-контракт-брендинга-web-reiwa) · [Связь с панелью](#-связь-с-rezeis) · [Изменения](RELEASE_NOTES.md)
 
 ## 🎯 О проекте
 
@@ -110,6 +124,8 @@ docker compose up -d
 совпадений с rezeis — см. **[docs/environment.md](docs/environment.md)**.
 
 **Обновление:**
+
+> Перед переходом на [Reiwa v0.9.7.68](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.68) обновите [Rezeis и worker до v0.9.7.86](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.86). Проверьте, что миграция `20261213010000_user_avatars` применена и панель доступна.
 
 ```bash
 cd /opt/reiwa && docker compose pull && docker compose up -d
@@ -264,7 +280,7 @@ cd web && npm install && npm run dev   # фронт (отдельный терм
 
 ### 💳 Платежи
 
-Reiwa не хранит платежи — он проксирует к `rezeis-admin`, который владеет 15 шлюзами. На стороне reiwa:
+Платежи обрабатывает Rezeis. В каталоге панели 18 шлюзов; в кабинете видны только доступные для этой покупки. На стороне Reiwa:
 
 - Единый выбор платёжной системы с **настоящими SVG-иконками** провайдеров и валют
 - **Source-aware** return URL: Mini App → `t.me/<bot>?start=payment_return`, web → `/payment-return`
@@ -289,7 +305,8 @@ Reiwa не хранит платежи — он проксирует к `rezeis-
 
 Внешний вид задаёт оператор в **Rezeis → WEB Reiwa**; Reiwa получает уже разрешённые токены брендинга через публичный bootstrap-конфиг и не зависит от каталога админ-панели во время отрисовки. При кратковременной ошибке обновления браузер сохраняет последнюю валидную конфигурацию, поэтому кабинет не должен мигать стандартной темой.
 
-- **Пресеты:** восемь исторических тем и каталог из **104 концептуальных пресетов**. Концепт передаёт палитру, фон приложения, типографику, поверхности, радиусы, градиент/паттерн и параметры карточки.
+- **Пресеты:** 9 стандартных тем и 104 концепта. Новый кабинет без сохранённого оформления получает тему Reiwa и динамическую навигацию. На телефоне название показано у выбранной вкладки.
+- **Фото:** откройте «Профиль», нажмите на аватар, выберите JPG, PNG или WebP до 10 МБ, настройте масштаб и положение, сохраните. Если загрузка недоступна, оператор проверяет «WEB Reiwa → Навигация → Аватары профиля». Своё фото заменяет фото Telegram. После удаления снова видно доступное фото Telegram, иначе логотип или инициалы.
 - **Светлый/тёмный режим:** оператор выбирает сам концепт и режим по умолчанию. При политике `user-selectable` пользователь может сменить только светлую/тёмную вариацию этого же концепта — выбрать другой операторский пресет он не может.
 - **Карточки подписок:** глобальные параметры являются базой для всех карточек. Для позиций можно создать до 20 слотов: новый слот наследует глобальный эффект, а отдельный режим `override` осознанно меняет эффект и его параметры только для этой позиции. Статический градиент слота независим от режима эффекта.
 - **Читаемость и композиция:** режим текста (`auto`, светлый, тёмный или свой цвет) и стеклянный слой настраиваются отдельно от эффекта. Изменение контраста не должно подменять градиент или палитру, выбранные оператором.
