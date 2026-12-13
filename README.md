@@ -17,9 +17,10 @@
 </p>
 
 <p align="center">
-  <strong><a href="#-quick-start">Быстрый старт →</a></strong><br><br>
-  <a href="docs/environment.md">Настройка</a> ·
-  <a href="#-возможности">Справочник</a> ·
+  <strong><a href="https://rezeiwa.rest/docs/getting-started/installation/">Быстрый старт →</a></strong><br><br>
+  <a href="https://rezeiwa.rest/docs/cabinet/">Кабинет</a> ·
+  <a href="https://rezeiwa.rest/docs/bot/">Бот</a> ·
+  <a href="https://rezeiwa.rest/docs/modules/">Справочник модулей</a> ·
   <a href="https://github.com/dizzzable/rezeis">Панель Rezeis</a>
 </p>
 
@@ -37,6 +38,8 @@
 **На главный экран.** Откройте HTTPS-адрес кабинета в браузере, не внутри Telegram. В Chrome на Android выберите установку приложения, в Safari на iPhone — «Поделиться» → «На экран „Домой“» → «Добавить». Это отдельное приложение от панели оператора.
 
 ## С чего начать
+
+[Настройка окружения](docs/environment.md) · [Команды для VPS](#-quick-start) · [Возможности](#-возможности)
 
 1. **Установите [Rezeis](https://github.com/dizzzable/rezeis#-quick-start)** и создайте API-токен для Reiwa. Панель хранит тарифы, подписки и платежи. У кабинета нет второй базы с этими данными.
 2. **Выберите размещение.** На одном VPS используйте [общий прокси](https://github.com/dizzzable/rezeis/tree/main/rezeis-admin/deploy/proxies), на [двух VPS](docs/split-vps-deployment.md) — публичный домен панели и [отдельный прокси кабинета](deploy/proxies/README.md).

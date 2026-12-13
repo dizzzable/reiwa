@@ -17,9 +17,10 @@
 </p>
 
 <p align="center">
-  <strong><a href="#quick-start">Quick start →</a></strong><br><br>
-  <a href="#subscriber-guide">Subscriber guide</a> ·
-  <a href="#updating">Updating</a> ·
+  <strong><a href="https://rezeiwa.rest/en/docs/getting-started/installation/">Quick start →</a></strong><br><br>
+  <a href="https://rezeiwa.rest/en/docs/cabinet/">Cabinet</a> ·
+  <a href="https://rezeiwa.rest/en/docs/bot/">Bot</a> ·
+  <a href="https://rezeiwa.rest/en/docs/modules/">Module directory</a> ·
   <a href="https://github.com/dizzzable/rezeis">Rezeis operator panel</a>
 </p>
 
@@ -37,6 +38,8 @@
 **Add to your home screen.** Open the cabinet’s HTTPS address in a browser outside Telegram. Choose **Install app** in Chrome on Android, or **Share → Add to Home Screen → Add** in Safari on iPhone. The cabinet and the operator panel are separate apps.
 
 ## Quick start
+
+[Subscriber guide](#subscriber-guide) · [Updating](#updating)
 
 Already a subscriber? Use your service’s cabinet or bot and skip to the [subscriber guide](#subscriber-guide). The following steps are for operators.
 
