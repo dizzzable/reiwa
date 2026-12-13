@@ -14,7 +14,7 @@
  *
  * A free slot is offered as a row of its own under the devices (the owner,
  * 30.10.2026): «Можно подключить ещё N устройств», quiet on purpose — a dashed
- * circle and muted words, the list's last line, not a call to action. Tapping
+ * device tile and muted words, the list's last line, not a call to action. Tapping
  * it shows THIS subscription's link as a QR code, so a second phone, a TV box
  * or a laptop adds it from its VPN app's camera scanner instead of somebody
  * mailing themselves the link. Only for a subscription that runs and has a
@@ -312,7 +312,7 @@ export function DevicesList({
           className="group mt-2 flex w-full items-center gap-3 rounded-[var(--radius-item)] p-3 text-left transition-colors hover:bg-[color:var(--color-surface)]"
           data-testid="devices-add-more"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-dashed border-[color:var(--color-border-strong)] text-[color:var(--brand-muted-foreground)] transition-colors group-hover:border-(--brand-ink)/60 group-hover:text-(--brand-ink)">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-item)] border border-dashed border-[color:var(--color-border-strong)] text-[color:var(--brand-muted-foreground)] transition-colors group-hover:border-(--brand-ink)/60 group-hover:text-(--brand-ink)">
             <Plus className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1 text-xs text-[color:var(--brand-muted-foreground)] transition-colors group-hover:text-[color:var(--brand-foreground)]">
