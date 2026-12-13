@@ -943,8 +943,6 @@ export const ru = {
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
     statusBlocked: 'Заблокирован',
-    memberSince: 'С нами с {{date}}',
-    lastActive: 'Последняя активность: {{date}}',
     privacy: 'Конфиденциальность',
     privacySub: 'Пароль, привязка Telegram и Email',
     transactions: 'Транзакции',

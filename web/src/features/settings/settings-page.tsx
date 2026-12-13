@@ -29,7 +29,6 @@ import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { updateLanguage, getNotifications, getPaymentMethods } from "@/lib/api-client";
 import { hasManageablePaymentMethods } from "@/lib/api-client/payment-methods";
 import { setLocale, languageOptionsFor } from "@/i18n/i18n";
-import { formatDate } from "@/lib/utils";
 import { profileStatusOf } from "@/lib/profile-status";
 import { useBranding } from "@/lib/branding-provider";
 import { useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
@@ -135,8 +134,6 @@ export default function SettingsPage() {
   const status = profileStatusOf(session);
   const statusText = status.blocked ? t("settings.statusBlocked") : t("settings.statusActive");
   const statusDot = status.blocked ? "bg-red-400" : "bg-emerald-400";
-  const memberSince = status.registeredAt === null ? null : formatDate(status.registeredAt);
-  const lastActive = status.lastSeenAt === null ? null : formatDate(status.lastSeenAt);
 
   // The address the install instructions inside Telegram point at. `origin`, not
   // `href`: the user is going to retype or copy this into another browser, and
@@ -172,12 +169,6 @@ export default function SettingsPage() {
           <span aria-hidden className={`size-2 rounded-full ${statusDot}`} />
           {statusText}
         </p>
-        {(memberSince || lastActive) && (
-          <div className="mt-2 space-y-0.5 text-xs">
-            {memberSince && <p>{t("settings.memberSince", { date: memberSince })}</p>}
-            {lastActive && <p>{t("settings.lastActive", { date: lastActive })}</p>}
-          </div>
-        )}
       </motion.div>
 
       {/* ── Menu Items ── */}

@@ -913,8 +913,6 @@ export const en: RuDict = {
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
     statusBlocked: 'Blocked',
-    memberSince: 'With us since {{date}}',
-    lastActive: 'Last active: {{date}}',
     privacy: 'Privacy',
     privacySub: 'Password, Telegram & Email linking',
     transactions: 'Transactions',
