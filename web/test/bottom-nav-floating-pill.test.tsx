@@ -106,10 +106,13 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => true,
   domMax: {},
   LazyMotion: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
   m: {
-    span: ({ layoutId: _layoutId, transition: _transition, ...props }: Record<string, unknown>) => (
+    div: ({ layout: _layout, transition: _transition, ...props }: Record<string, unknown>) => <div {...props} />,
+    li: ({ layout: _layout, transition: _transition, ...props }: Record<string, unknown>) => <li {...props} />,
+    span: ({ layoutId: _layoutId, transition: _transition, initial: _initial, animate: _animate, ...props }: Record<string, unknown>) => (
       <span {...props} />
     ),
   },
@@ -172,11 +175,11 @@ function shippedRule(selector: string): string {
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-function mountCabinet(): void {
+function mountCabinet(overrides: Partial<Branding> = {}): void {
   document.head.innerHTML = `<style>${shippedRule(".bottom-nav-floating")}${shippedRule(
     ".bottom-nav-floating .bottom-nav-pill",
   )}</style>`;
-  brandingState.branding = { ...DEFAULT_BRANDING };
+  brandingState.branding = { ...DEFAULT_BRANDING, ...overrides };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -184,6 +187,23 @@ function mountCabinet(): void {
     root?.render(<StealthLayout />);
   });
 }
+
+it.each([true, false])("keeps dynamic destinations named while scrolling (collapse: %s)", (collapse) => {
+  mountCabinet({ navMode: "dynamic", navCollapseOnScroll: collapse });
+  const main = document.querySelector("main")!;
+  Object.defineProperty(main, "scrollHeight", { value: 2000 });
+  const scroll = (top: number) => act(() => {
+    main.scrollTop = top;
+    main.dispatchEvent(new Event("scroll"));
+  });
+  expect(primaryNav().textContent).toBe("Подписки");
+  scroll(120);
+  expect(primaryNav().textContent).toBe(collapse ? "" : "Подписки");
+  expect([...primaryNav().querySelectorAll("a")].map(link => link.getAttribute("aria-label")))
+    .toEqual(tabs.map(tab => tab.label));
+  scroll(60);
+  expect(primaryNav().textContent).toBe("Подписки");
+});
 
 /** A length in px, or 0 for every keyword / absent value jsdom can answer with. */
 function readPx(el: Element, property: string): number {

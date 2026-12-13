@@ -27,7 +27,8 @@
  *   are pulled in; we already had `motion` from the previous SPA work.
  */
 
-import { domMax, LazyMotion, m } from "motion/react";
+import { domMax, LazyMotion, m, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 import { cn } from "@/lib/utils";
@@ -39,7 +40,28 @@ import {
   BOTTOM_NAV_ITEM_HEIGHT_PX,
 } from "@/components/layout/bottom-nav-metrics";
 import { resolveActiveTabTo, useNavTabs } from "@/components/layout/use-nav-tabs";
+import { MAIN_CONTENT_ID } from "@/components/layout/skip-to-content-link";
 import i18n from "i18next"
+
+function useCollapsedLabel(enabled: boolean, path: string) {
+  const [collapsedPath, setCollapsedPath] = useState<string | null>(null);
+  if (collapsedPath && (collapsedPath !== path || !enabled)) setCollapsedPath(null);
+  useEffect(() => {
+    const main = document.getElementById(MAIN_CONTENT_ID);
+    if (!enabled || !main) return;
+    let anchor = main.scrollTop;
+    const onScroll = () => {
+      // Ignore tiny direction changes and iOS bounce at either end.
+      const top = Math.max(0, Math.min(main.scrollTop, main.scrollHeight - main.clientHeight));
+      if (top > 4 && Math.abs(top - anchor) < 16) return;
+      setCollapsedPath(top > 4 && top > anchor ? path : null);
+      anchor = top;
+    };
+    main.addEventListener("scroll", onScroll, { passive: true });
+    return () => main.removeEventListener("scroll", onScroll);
+  }, [enabled, path]);
+  return enabled && collapsedPath === path;
+}
 
 export function BottomNav() {
   const location = useLocation();
@@ -47,6 +69,8 @@ export function BottomNav() {
   const activeTo = resolveActiveTabTo(tabs, location.pathname);
   const { branding } = useBranding();
   const navGap = branding.navGap ?? 2;
+  const dynamic = branding.navMode === "dynamic";
+  const collapsed = useCollapsedLabel(dynamic && branding.navCollapseOnScroll !== false, location.pathname);
 
   return (
     <LazyMotion features={domMax} strict>
@@ -69,6 +93,9 @@ export function BottomNav() {
           the paint is left to utilities — the border WIDTH is not among
           them: Tailwind reads `border-[var(--color-border-soft)]` as a
           colour, so the hairline exists only because of the width below. */}
+      {dynamic ? (
+        <DynamicPill tabs={tabs} activeTo={activeTo} gap={navGap} collapsed={collapsed} />
+      ) : (
       <div
         data-tour="bottom-nav"
         className="bottom-nav-pill mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-3xl border-[var(--color-border-soft)] bg-[var(--color-surface-high)] px-1 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
@@ -134,7 +161,87 @@ export function BottomNav() {
           })}
         </ul>
       </div>
+      )}
     </nav>
     </LazyMotion>
+  );
+}
+
+function DynamicPill({ tabs, activeTo, gap, collapsed }: {
+  tabs: ReturnType<typeof useNavTabs>;
+  activeTo: ReturnType<typeof resolveActiveTabTo>;
+  gap: number;
+  collapsed: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const glide = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 410, damping: 36 };
+  // Leave room for four 44px targets, the longest translated label and
+  // the outer gutters before giving the operator's gap any remaining width.
+  const gapBudget = 44 * (tabs.length - 1) + 158;
+  return (
+    <m.div
+      layout
+      transition={glide}
+      data-tour="bottom-nav"
+      data-nav-mode="dynamic"
+      data-collapsed={collapsed}
+      className="bottom-nav-pill mx-auto w-fit max-w-[calc(100%-1rem)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] p-1 shadow-lg"
+      style={{
+        borderRadius: "var(--radius-pill)",
+        marginBottom: BOTTOM_NAV_CAPSULE_OFFSET_PX,
+        backdropFilter: "blur(var(--glass-blur, 0px))",
+      }}
+    >
+      <ul className="relative flex" style={{ gap: `clamp(0px, (100vw - ${gapBudget}px) / ${Math.max(1, tabs.length - 1)}, ${gap}px)` }}>
+        {tabs.map((tab) => {
+          const active = tab.to === activeTo;
+          const expanded = active && !collapsed;
+          const Icon = tab.icon;
+          const badge = tab.badge ?? 0;
+          return (
+            <m.li key={tab.to} layout="position" transition={glide} className="relative min-w-0">
+              <NavLink
+                to={tab.to}
+                data-testid={tab.testId}
+                aria-label={badge ? `${tab.label}, ${i18n.t("dashboard.unread", { count: badge })}` : tab.label}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative isolate flex h-11 min-w-11 items-center justify-center rounded-[var(--radius-pill)] font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--brand-ink)",
+                  expanded ? "gap-1.5 px-3 max-[350px]:gap-1 max-[350px]:px-2" : "w-11",
+                  active ? "text-(--brand-primary-fg)" : "text-[color:var(--brand-muted-foreground)] hover:text-[color:var(--brand-foreground)]",
+                )}
+              >
+                {active && (
+                  <m.span
+                    layoutId="bottom-nav-active-pill"
+                    transition={glide}
+                    aria-hidden
+                    className="absolute inset-0 -z-10 bg-(--brand-ink)"
+                    style={{ borderRadius: "var(--radius-pill)" }}
+                  />
+                )}
+                <span className="relative inline-flex shrink-0" aria-hidden>
+                  <Icon className="size-5" strokeWidth={active ? 2.2 : 1.75} />
+                  {badge > 0 && (
+                    <span className={cn(
+                      "absolute -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--color-surface-high)]",
+                      expanded ? "-left-2" : "-right-2",
+                    )}>
+                      {badge > 99 ? "99+" : badge}
+                    </span>
+                  )}
+                </span>
+                {expanded && (
+                  <m.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? 0 : 0.16 }}
+                    className="whitespace-nowrap text-[clamp(11px,3vw,13px)] leading-tight tracking-tight">
+                    {tab.label}
+                  </m.span>
+                )}
+              </NavLink>
+            </m.li>
+          );
+        })}
+      </ul>
+    </m.div>
   );
 }

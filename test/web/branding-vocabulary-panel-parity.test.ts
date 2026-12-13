@@ -142,7 +142,7 @@ const skipCrossRepo = !hasPanelSources;
  * two-repository change; the failure message says how.
  */
 const BRANDING_VOCABULARY_DIGEST =
-  "4dcb943aa3aa0af9f2739826c5de13befe16240556051278890c2baa1699fdaf";
+  "1d8c8795ebf32b242a620b359275cbfa1505265b2b18a488852b6604cc273e5e";
 
 /* ────────────────────────────── source reading ───────────────────────────── */
 
@@ -512,7 +512,7 @@ describe("branding vocabulary parity with the rezeis-admin panel", () => {
     // THE ANSWER, restated — so silencing a failure by editing the constant
     // above has to be done twice, in two places that read differently.
     expect(BRANDING_VOCABULARY_DIGEST).toBe(
-      "4dcb943aa3aa0af9f2739826c5de13befe16240556051278890c2baa1699fdaf",
+      "1d8c8795ebf32b242a620b359275cbfa1505265b2b18a488852b6604cc273e5e",
     );
 
     // The canonicaliser itself: keys SORTED (so neither side has to write its
@@ -1416,6 +1416,10 @@ describe("branding vocabulary parity with the rezeis-admin panel", () => {
         "the panel's theme-mode policy vocabulary moved; this comparison no longer reads it",
       ).toContain("fixed,user-selectable");
       expect(inline).toContain("dark,light");
+      expect(inline).toContain("classic,dynamic");
+      expect(acceptedByCabinet(["classic", "dynamic"], (navMode) =>
+        withBranding({ navMode }),
+      )).toEqual(["classic", "dynamic"]);
 
       if (!skipCrossRepo) {
         // … and the live DTO still declares exactly those, when it is here.
@@ -1493,6 +1497,8 @@ describe("branding vocabulary parity with the rezeis-admin panel", () => {
       ["cardGradientSource", () => withBranding({ cardGradientSource: "preset" })],
       ["themeModePolicy", () => withBranding({ themeModePolicy: "operator-only" })],
       ["themeDefaultMode", () => withBranding({ themeDefaultMode: "sepia" })],
+      ["navMode", () => withBranding({ navMode: "unknown" })],
+      ["navCollapseOnScroll", () => withBranding({ navCollapseOnScroll: "false" })],
     ])("still refuses an unknown %s", (_label, build) => {
       expect(isPublicConfigSnapshot(build())).toBe(false);
     });

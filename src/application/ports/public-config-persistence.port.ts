@@ -554,6 +554,9 @@ function publicConfigChecks(value: Record<string, unknown>): readonly PublicConf
     inBranding("planCardStyles", "not-a-valid-plan-card-style-map", () => hasOptionalPlanCardStyles(branding, "planCardStyles")),
     { fields: ["branding.navItems"], run: () => describeNavItems(branding) },
     inBranding("navGap", "out-of-range[0..24]", () => hasOptionalNumberInRange(branding, "navGap", 0, 24)),
+    inBranding("navMode", "not-an-allowed-value", () =>
+      branding["navMode"] === undefined || branding["navMode"] === "classic" || branding["navMode"] === "dynamic"),
+    inBranding("navCollapseOnScroll", "not-a-boolean", () => hasOptionalBoolean(branding, "navCollapseOnScroll")),
   ];
 }
 

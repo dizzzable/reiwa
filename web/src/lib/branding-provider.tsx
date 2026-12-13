@@ -122,7 +122,7 @@ interface ThemeModePreference {
 
 function themeModeStorageKey(branding: Branding): string | null {
   const presetId = branding.themePresetId?.trim();
-  if (!presetId || !presetId.startsWith("concept-")) return null;
+  if (!presetId || (presetId !== "reiwa" && !presetId.startsWith("concept-"))) return null;
   return `${THEME_MODE_STORAGE_PREFIX}:${presetId}:${branding.themePresetVersion ?? 1}`;
 }
 

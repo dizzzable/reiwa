@@ -145,6 +145,8 @@ export interface BrandingPayload {
     readonly visible: boolean;
   }>;
   readonly navGap?: number;
+  readonly navMode?: "classic" | "dynamic";
+  readonly navCollapseOnScroll?: boolean;
 }
 
 interface BrandingThemeVariantPayload {

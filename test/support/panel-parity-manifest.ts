@@ -1103,6 +1103,7 @@ export const PANEL_BRANDING_VOCABULARY: PanelBrandingVocabulary = {
   navMaxVisible: 5,
   dtoBorderRadius: { declarations: 2, validators: 2 },
   dtoIsInVocabularies: [
+    ["classic", "dynamic"],
     ["dark", "light"],
     ["fixed", "user-selectable"],
   ],
@@ -1159,8 +1160,10 @@ export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
     "branding.iconColors",
     "branding.iconDecor",
     "branding.logoUrl",
+    "branding.navCollapseOnScroll",
     "branding.navGap",
     "branding.navItems",
+    "branding.navMode",
     "branding.planCardStyles",
     "branding.primary",
     "branding.primaryFg",

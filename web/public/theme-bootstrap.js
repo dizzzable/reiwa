@@ -91,7 +91,7 @@
       typeof branding.themePresetId === "string"
         ? branding.themePresetId.trim()
         : "";
-    if (!presetId || presetId.indexOf("concept-") !== 0) return null;
+    if (!presetId || (presetId !== "reiwa" && presetId.indexOf("concept-") !== 0)) return null;
     var version = branding.themePresetVersion;
     return (
       THEME_MODE_STORAGE_PREFIX +

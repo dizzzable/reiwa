@@ -747,6 +747,8 @@ export interface Branding {
    * Absent → the cabinet's default (2).
    */
   navGap?: number;
+  navMode?: "classic" | "dynamic";
+  navCollapseOnScroll?: boolean;
 }
 
 export interface PublicConfig {
