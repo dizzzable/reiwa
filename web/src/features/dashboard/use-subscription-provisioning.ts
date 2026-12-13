@@ -246,7 +246,8 @@ export function useSubscriptionProvisioning(): SubscriptionProvisioningState {
         !profilePendingRefreshes.current.has(receipt.paymentId)
       ) {
         profilePendingRefreshes.current.add(receipt.paymentId);
-        void queryClient.fetchQuery({
+        // Best-effort refresh: a failed list read must not end provisioning.
+        void queryClient.prefetchQuery({
           queryKey: subscriptionQueryKeys.all,
           queryFn: getAllSubscriptions,
           staleTime: 0,

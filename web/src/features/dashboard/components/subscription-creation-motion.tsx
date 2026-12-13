@@ -14,7 +14,6 @@ import {
 } from "./subscription-card";
 import { SubscriptionCardFrame } from "./subscription-card-frame";
 import {
-  SUBSCRIPTION_CREATION_TIMING,
   resolveNextSubscriptionCreationWake,
   resolveSubscriptionCreationState,
   type SubscriptionCreationStage,
@@ -35,6 +34,7 @@ export type {
 } from "./subscription-card-motion-policy";
 
 export interface SubscriptionCreationLabels {
+  readonly badge?: string;
   readonly creating: string;
   readonly calibrating: string;
   readonly waiting: string;
@@ -234,7 +234,7 @@ export function SubscriptionCreationMotion({
           <div className="subscription-card-motion__module-line mt-2 h-px w-14 rounded-full opacity-70" />
         </div>
         <span className="max-w-[58%] truncate rounded-full border border-[rgb(var(--card-foreground-rgb)/0.15)] bg-[rgb(var(--card-veil-rgb)/0.30)] px-2.5 py-1 text-[9px] font-semibold tracking-[0.08em] text-[color:var(--card-foreground)] uppercase opacity-80 backdrop-blur-md">
-          {statusLabel}
+          {labels.badge ?? statusLabel}
         </span>
       </motion.div>
 
@@ -250,7 +250,9 @@ export function SubscriptionCreationMotion({
         <p className="font-mono text-[11px] tracking-[0.16em] text-[color:var(--card-foreground)] uppercase opacity-[0.72]">
           {failed ? labels.failedHint : statusLabel}
         </p>
-        <div className="subscription-card-motion__module-line h-1 w-[72%] rounded-full" />
+        <div className={`subscription-card-motion__module-line h-1 w-[72%] rounded-full ${
+          labels.badge && state.stage === "waiting" && !reducedMotion ? "motion-safe:animate-pulse" : ""
+        }`} />
       </motion.div>
 
       <motion.div

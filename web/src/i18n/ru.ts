@@ -2002,6 +2002,14 @@ export const ru = {
     creating: 'Создаём платёж…',
     checkoutError: 'Не удалось создать платёж. Попробуйте позже.',
   },
+  subscriptionLoading: {
+    loading: 'Загружаем подписки…',
+    sync: 'Синхронизируем данные…',
+    slow: 'Сервер отвечает дольше обычного',
+    timeout: 'Не удалось получить данные',
+    unavailable: 'Нет ответа',
+    ready: 'Данные получены',
+  },
   subscriptionProvisioning: {
     creating: 'Создаём подписку',
     calibrating: 'Настраиваем профиль',

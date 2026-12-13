@@ -32,6 +32,7 @@ import { trialToConvert } from "@/lib/trial-conversion";
 import { cn } from "@/lib/utils";
 import { ReiwaLogo } from "@/components/ui/reiwa-logo";
 import { SubscriptionCarousel } from "./components/subscription-carousel";
+import { SubscriptionListLoading } from "./components/subscription-list-loading";
 import { SubscriptionActions } from "./components/subscription-actions";
 import { ConnectHelpBanner } from "./components/connect-help-banner";
 import {
@@ -61,6 +62,11 @@ import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { readSubscriptionParts } from "@/lib/subscription-parts";
 import type { Subscription } from "@/types/api";
 
+// The onboarding provider can fill the list before the dashboard mounts.
+// Remember the first visit separately, in the same cache cleared on sign-out.
+const dashboardVisited = ["dashboard", "visited"] as const;
+const noSubscriptions: readonly Subscription[] = [];
+
 export default function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -89,7 +95,7 @@ export default function DashboardPage() {
   const door = useConnectDoor();
 
   // Fetch all subscriptions for the carousel
-  const { data: allSubsData, isLoading: subsLoading } = useQuery({
+  const { data: allSubsData, refetch: refetchSubscriptions } = useQuery({
     queryKey: subscriptionQueryKeys.all,
     queryFn: getAllSubscriptions,
     staleTime: 30_000,
@@ -102,12 +108,35 @@ export default function DashboardPage() {
     staleTime: 30_000,
   });
 
-  const subscriptions = allSubsData?.subscriptions ?? [];
+  const subscriptions = allSubsData?.subscriptions ?? noSubscriptions;
   const {
     runtimes: provisioningRuntimes,
     completeHandoff,
     startTrialProvisioning,
   } = useSubscriptionProvisioning();
+  const [introPending, setIntroPending] = useState(
+    () => !reduceMotion && !queryClient.getQueryData(dashboardVisited),
+  );
+  const [attempt, setAttempt] = useState(0);
+  const hasProvisioning = provisioningRuntimes.length > 0;
+  useEffect(() => {
+    // The marker has no observer. Keep it even on visits longer than the
+    // default five-minute GC window, but not across queryClient.clear().
+    queryClient.setQueryDefaults(dashboardVisited, { gcTime: Infinity });
+    queryClient.setQueryData(dashboardVisited, true);
+  }, [queryClient]);
+  // A purchase/trial takes over the card. Don't start a second sequence
+  // when its real provisioning receipt is cleared.
+  if (introPending && (hasProvisioning || reduceMotion)) setIntroPending(false);
+  const finishIntro = useCallback(() => setIntroPending(false), []);
+  const refreshSubscriptions = useCallback(() => {
+    void refetchSubscriptions({ cancelRefetch: false });
+  }, [refetchSubscriptions]);
+  const retrySubscriptions = async () => {
+    await queryClient.cancelQueries({ queryKey: subscriptionQueryKeys.all, exact: true });
+    setAttempt((previous) => previous + 1);
+    refreshSubscriptions();
+  };
   const focusedProvisioningPaymentIds = useRef(
     new Set(provisioningRuntimes.map((runtime) => runtime.receipt.paymentId)),
   );
@@ -176,6 +205,7 @@ export default function DashboardPage() {
     staleTime: 30_000,
   });
   const hasCarouselItems = carouselItems.length > 0;
+  const subsLoading = !deleteGuardActive && !hasProvisioning && (introPending || !allSubsData);
   const deleteGuardWasActive = useRef(false);
 
   useEffect(() => {
@@ -247,7 +277,7 @@ export default function DashboardPage() {
     // It needs both answers: which cards exist, and what the operator's switch
     // says. Deciding before the switch is read would either bypass it or
     // point at a button that was about to do something else.
-    if (subsLoading || door.kind === null) return;
+    if (subsLoading || !allSubsData || door.kind === null) return;
     setConnectRequest(null);
     const target = pickConnectHelpSubscription(
       subscriptions,
@@ -262,7 +292,7 @@ export default function DashboardPage() {
     if (door.openWithoutGesture(target) === "highlight" && target.url) {
       setConnectHighlight(target.id);
     }
-  }, [activeSubscriptionId, connectRequest, door, subscriptions, subsLoading]);
+  }, [activeSubscriptionId, allSubsData, connectRequest, door, subscriptions, subsLoading]);
 
   const connectHighlighted =
     connectHighlight !== null && connectHighlight === activeSubscriptionId;
@@ -438,13 +468,15 @@ export default function DashboardPage() {
         <AccessModeBanner modes={["PURCHASE_BLOCKED", "REG_BLOCKED", "INVITED", "RESTRICTED"]} />
       </div>
 
-      {subsLoading && !hasCarouselItems ? (
-        <div className="flex h-48 items-center justify-center">
-          <div
-            className="h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
-            style={{ borderColor: "var(--brand-ink)", borderTopColor: "transparent" }}
-          />
-        </div>
+      {subsLoading ? (
+        <SubscriptionListLoading
+          key={attempt}
+          first={allSubsData ? canonicalActiveSubscription : undefined}
+          firstDevice={activeSubscriptionId ? firstDeviceById[activeSubscriptionId] : null}
+          onComplete={finishIntro}
+          onRefresh={refreshSubscriptions}
+          onRetry={retrySubscriptions}
+        />
       ) : hasCarouselItems || deleteGuardActive ? (
         <>
           {/* Subscription card carousel */}

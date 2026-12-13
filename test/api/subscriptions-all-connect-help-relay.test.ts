@@ -33,10 +33,10 @@ const ROWS = [
   { id: "sub-3", status: "ACTIVE", url: "https://sub.example.test/s/three" },
 ];
 
-function build() {
-  const getAll = vi.fn(async () => ({ subscriptions: ROWS.map((row) => ({ ...row })) }));
+function build(available = true) {
+  const getAll = vi.fn(async (): Promise<unknown> => ({ subscriptions: ROWS.map((row) => ({ ...row })) }));
   const app = createApp({
-    adminClient: { subscription: { getAll } } as never,
+    adminClient: available ? { subscription: { getAll } } as never : null,
     sessionStore: {
       get: async (id: string) =>
         id === "live-session"
@@ -79,6 +79,36 @@ function drive(app: ReturnType<typeof createApp>, url: string): Promise<{ status
   request.push(null);
   return settled;
 }
+
+describe("GET /subscriptions/all availability", () => {
+  it("preserves an empty list confirmed by the panel", async () => {
+    const { app, getAll } = build();
+    getAll.mockResolvedValue({ subscriptions: [] });
+    expect(await drive(app, "/api/v1/subscriptions/all")).toEqual({ status: 200, json: { subscriptions: [] } });
+  });
+
+  it("does not turn an upstream failure into success or leak its details", async () => {
+    const { app, getAll } = build();
+    getAll.mockRejectedValue(new Error("upstream timeout details"));
+    const reply = await drive(app, "/api/v1/subscriptions/all");
+    expect(reply.status).toBe(502);
+    expect(reply.json).not.toHaveProperty("subscriptions");
+    expect(JSON.stringify(reply.json)).not.toContain("upstream timeout details");
+  });
+
+  it.each([null, {}, { subscriptions: null }, { subscriptions: [null] }])(
+    "rejects an unusable panel response: %j",
+    async (answer) => {
+      const { app, getAll } = build();
+      getAll.mockResolvedValue(answer);
+      expect((await drive(app, "/api/v1/subscriptions/all")).status).toBe(502);
+    },
+  );
+
+  it("reports an unavailable panel client", async () => {
+    expect((await drive(build(false).app, "/api/v1/subscriptions/all")).status).toBe(503);
+  });
+});
 
 describe("GET /subscriptions/all and connectHelp", () => {
   it("relays each of the three shapes exactly as the panel sent it", async () => {

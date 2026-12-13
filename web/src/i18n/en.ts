@@ -1954,6 +1954,14 @@ export const en: RuDict = {
     creating: 'Creating payment…',
     checkoutError: 'Failed to create payment. Please try again later.',
   },
+  subscriptionLoading: {
+    loading: 'Loading subscriptions…',
+    sync: 'Syncing data…',
+    slow: 'The server is taking longer than usual',
+    timeout: 'Could not load subscriptions',
+    unavailable: 'No response',
+    ready: 'Subscriptions loaded',
+  },
   subscriptionProvisioning: {
     creating: 'Creating subscription',
     calibrating: 'Configuring profile',

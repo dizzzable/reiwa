@@ -1,3 +1,5 @@
+import { SUBSCRIPTION_CREATION_TIMING } from "../dashboard/components/subscription-card-motion-policy.js";
+
 export interface OnboardingTourAutoStartInput {
   readonly pathname: string;
   readonly shouldAutoStart: boolean;
@@ -49,7 +51,8 @@ export function shouldAutoStartOnboardingTour({
  * under a tooltip pointing at an empty spot. A fixed number cannot tell the two
  * apart — the page can only be asked.
  */
-export const ONBOARDING_TOUR_TARGET_TIMEOUT_MS = 5_000;
+// The data can arrive before the dashboard finishes revealing the first card.
+export const ONBOARDING_TOUR_TARGET_TIMEOUT_MS = SUBSCRIPTION_CREATION_TIMING.waiting + 5_000;
 
 /** How often the wait asks. Cheap: one `querySelector` + one rect. */
 export const ONBOARDING_TOUR_TARGET_POLL_MS = 100;
@@ -176,4 +179,3 @@ export function onboardingTourMayStillStart({
   if (!subscriptionsAnswered) return true;
   return hasActiveSubscription && !hasPendingProvisioning;
 }
-

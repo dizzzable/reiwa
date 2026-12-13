@@ -38,8 +38,13 @@ export const getQuote = (
     })
     .then((r) => r.data);
 
-export const getAllSubscriptions = () =>
-  apiClient.get<AllSubscriptionsResponse>("/subscriptions/all").then((r) => r.data);
+export const getAllSubscriptions = async (options?: { signal?: AbortSignal }) => {
+  const { data } = await apiClient.get<AllSubscriptionsResponse>("/subscriptions/all", {
+    signal: options?.signal,
+  });
+  if (!Array.isArray(data?.subscriptions)) throw new Error("Invalid subscription list");
+  return data;
+};
 
 /**
  * Self-service deletion of one of the user's own subscriptions. Final and

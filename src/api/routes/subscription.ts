@@ -512,20 +512,36 @@ export function createSubscriptionRouter(deps: {
     "/subscriptions/all",
     requireSession,
     async (req: AuthRequest, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (!adminClient) {
+        res.status(503).json({ message: "Subscription service unavailable" });
+        return;
+      }
       try {
-        const result = await adminClient?.subscription.getAll(resolveUserIdentity(req));
+        const result = await adminClient.subscription.getAll(resolveUserIdentity(req));
+        // Only the panel can confirm an empty list. A fallback [] would also
+        // overwrite the last successful cards on a background refresh.
+        if (!isRecord(result) || !Array.isArray(result["subscriptions"]) ||
+            !result["subscriptions"].every(isRecord)) {
+          res.status(502).json({ message: "Invalid subscription list" });
+          return;
+        }
         // Each url signed for the public `/connect/open` page, which asks the
         // cabinet whether it issued the subscription inside its link. Signed
         // AFTER the merged link took the first profile's place: the signature
         // has to be over the link the connect screen will actually hand on.
         res.json(
           attachConnectSignatures(
-            mergedLinks.list(result ?? { subscriptions: [] }, reportNoMergedLinkBase(req)),
+            mergedLinks.list(result, reportNoMergedLinkBase(req)),
             connectHandoff,
           ),
         );
-      } catch {
-        res.json({ subscriptions: [] });
+      } catch (error: unknown) {
+        if (await invalidateStaleUserSession(req, error)) {
+          res.status(401).json({ message: "Session expired" });
+          return;
+        }
+        sendSafeError(req, res, error, 502, "Failed to load subscriptions", "subscriptions/all");
       }
     },
   );
