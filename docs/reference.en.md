@@ -65,6 +65,8 @@ The operator controls profile photos and mobile tabs in **Rezeis → WEB Reiwa �
 
 ## Updating
 
-Before [Reiwa v0.9.7.68](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.68), update [Rezeis and its worker to v0.9.7.86](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.86). Confirm that `20261213010000_user_avatars` applied and the panel is ready. Run `docker compose pull` in `/opt/reiwa` and repeat the [startup checks](#docker).
+Before [Reiwa v0.9.7.69](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.69), update [Rezeis and its worker to v0.9.7.87](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.87). Confirm that `20261214010000_extension_registry` applied and the panel is ready. Run `docker compose pull` in `/opt/reiwa` and repeat the [startup checks](#docker).
+
+Extensions are opt-in. Set `REZEIS_EXTENSIONS_PREVIEW=true` only in the Rezeis API environment on a test instance. Open **System → Extensions** as DEV with `settings:edit`. A profile tab appears after activation on a compatible panel. [Extensions guide](https://rezeiwa.rest/en/docs/modules/how-to/extensions/).
 
 [Full technical reference in Russian](reference.md#-возможности) · [Release notes](../RELEASE_NOTES.md) · [MIT license](../LICENSE)
