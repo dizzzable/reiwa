@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { Link } from "react-router";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
 
@@ -21,14 +22,16 @@ function canRefresh() {
   return navigator.onLine && !document.hidden;
 }
 
-export function ProfileNotices() {
+export function ProfileNotices({ pageId }: { pageId?: string }) {
+  const { i18n } = useTranslation();
+  const locale = i18n.language.startsWith("ru") ? "ru" : "en";
   const visible = useSyncExternalStore(subscribe, canRefresh, () => false);
-  return visible ? <LiveNotices /> : null;
+  if (visible) return <LiveNotices pageId={pageId} locale={locale} />;
+  return pageId === undefined ? null : <ExtensionPage card={undefined} loading={false} locale={locale} />;
 }
 
-function LiveNotices() {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language.startsWith("ru") ? "ru" : "en";
+function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "ru" | "en" }) {
+  const { t } = useTranslation();
   const query = useQuery({
     queryKey: ["profile", "extension-cards"],
     queryFn: ({ signal }) => getProfileNotices(signal),
@@ -38,12 +41,16 @@ function LiveNotices() {
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
-  if (!query.isFetchedAfterMount || query.isError || query.isPaused || !query.data?.length) return null;
+  const cards = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
+  if (pageId !== undefined) {
+    return <ExtensionPage card={cards?.find(card => card.id === pageId)} loading={query.isFetching && !query.isFetchedAfterMount} locale={locale} />;
+  }
+  if (!cards?.length) return null;
 
   return (
     <section aria-label={t("settings.serviceNotices")}
       className="mb-6 grid min-w-0 gap-3 @2xl:grid-cols-2">
-      {query.data.map(card => {
+      {cards.map(card => {
         const Icon = icons[card.tone];
         return (
           <article key={card.id} lang={locale}
@@ -56,10 +63,17 @@ function LiveNotices() {
                 <span className="sr-only">{t(`settings.noticeTone.${card.tone}`)}: </span>
                 {card.title[locale]}
               </h2>
+              {card.page && <PageImage image={card.page.image} locale={locale} />}
               <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">
                 {card.message[locale]}
               </p>
               {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
+              {card.page && (
+                <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
+                  className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 font-medium text-(--brand-primary-fg)">
+                  <bdi>{card.page.label[locale]}</bdi><ArrowRight aria-hidden className="size-4 shrink-0" />
+                </Link>
+              )}
             </div>
           </article>
         );
@@ -113,6 +127,67 @@ function NoticeBlocks({ blocks, locale }: {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function PageImage({ image, locale }: {
+  image: NonNullable<ProfileNotice["page"]>["image"];
+  locale: "ru" | "en";
+}) {
+  return image ? (
+    <img alt={image.alt[locale]} src={"data:image/png;base64," + image.png}
+      className="mx-auto my-2 max-h-64 max-w-full rounded-[var(--radius-card)] object-contain" />
+  ) : null;
+}
+
+function ExtensionPage({ card, loading, locale }: {
+  card: ProfileNotice | undefined;
+  loading: boolean;
+  locale: "ru" | "en";
+}) {
+  const { t } = useTranslation();
+  const page = card?.page;
+  return (
+    <section lang={locale} className="mx-auto grid min-w-0 max-w-xl gap-4 px-4 pt-[calc(1rem+var(--page-safe-top))] pb-6 text-(--brand-foreground)">
+      <Link to="/settings" replace className="inline-flex min-h-11 items-center gap-2 justify-self-start text-sm">
+        <ArrowLeft aria-hidden className="size-4" />{t("settings.extensionPage.back")}
+      </Link>
+      {card && page ? (
+        <article className="grid min-w-0 gap-3 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-5 text-sm [overflow-wrap:anywhere]">
+          <p className="text-xs text-(--brand-muted-foreground)" dir="auto">{card.title[locale]}</p>
+          <h1 className="text-xl font-semibold tracking-tight" dir="auto">{page.title[locale]}</h1>
+          <PageImage image={page.image} locale={locale} />
+          <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">{page.message[locale]}</p>
+          {page.blocks && <NoticeBlocks blocks={page.blocks} locale={locale} />}
+          {page.code && <VisibleCode key={page.code} code={page.code} />}
+        </article>
+      ) : <p role="status">{t(loading ? "settings.extensionPage.loading" : "settings.extensionPage.unavailable")}</p>}
+    </section>
+  );
+}
+
+function VisibleCode({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const [result, setResult] = useState<"copied" | "failed" | null>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setResult("copied");
+    } catch {
+      setResult("failed");
+    }
+  }
+  return (
+    <div className="space-y-2 rounded-[var(--radius-card)] border border-(--color-border-soft) p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <code dir="ltr" className="select-all font-semibold tracking-wide">{code}</code>
+        <button type="button" onClick={copy}
+          className="flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 font-medium text-(--brand-primary-fg)">
+          <Copy aria-hidden className="size-4" />{t("settings.extensionPage.copy")}
+        </button>
+      </div>
+      <span role="status" className="text-xs">{result && t(`settings.extensionPage.${result}`)}</span>
     </div>
   );
 }

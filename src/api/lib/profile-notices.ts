@@ -15,6 +15,15 @@ const blocks = z.array(z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('details'), label: blockLabel, body: localized(400) }),
 ])).min(1).max(4).optional();
 
+const page = z.strictObject({
+  label: blockLabel, title: blockLabel, message: localized(400), blocks,
+  image: z.strictObject({
+    png: z.string().min(80).max(4096).regex(/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/),
+    alt: localized(100),
+  }).optional(),
+  code: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/).optional(),
+}).optional();
+
 // Project only the display contract. Never forward the upstream object itself.
 const notice = z.object({
   id: z.uuid(),
@@ -22,7 +31,7 @@ const notice = z.object({
   tone: z.enum(['info', 'warning', 'success']),
   title: localized(64),
   message: localized(400),
-  blocks,
+  blocks, page,
 });
 
 function project(input: unknown) {

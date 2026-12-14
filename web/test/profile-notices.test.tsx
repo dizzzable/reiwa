@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useSearchParams } from "react-router";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 afterEach(() => {
+  locale.language = "ru";
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -72,6 +74,55 @@ it("renders plain localized text, drops offline data, and removes the card on th
     get.mockResolvedValue({ data: [] });
     await tick(30_010);
     expect(container.childElementCount).toBe(0);
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
+it("opens a local extension page, handles denied clipboard access and drops revoked content", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { onLine: true, clipboard: { writeText } });
+  const title = { ru: "Клуб", en: "Club" };
+  const page = { label: title, title, message: title, code: "SUMMIT-DEMO" };
+  const card = { id: "demo", component: "notice", tone: "info", title, message: title, page };
+  const get = vi.spyOn(apiClient, "get").mockResolvedValue({ data: [
+    card, { ...card, id: "bad", page: { ...page, image: { png: "url", alt: title } } },
+  ] });
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Route() {
+    const [params] = useSearchParams();
+    const id = params.get("extensionPage");
+    return id === null ? <ProfileNotices /> : <ProfileNotices pageId={id} />;
+  }
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  try {
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/settings"]}><QueryClientProvider client={client}>
+        <Route />
+      </QueryClientProvider></MemoryRouter>);
+    });
+    await tick(10);
+    expect(container.querySelectorAll("article")).toHaveLength(1);
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/settings?extensionPage=demo");
+    await act(async () => container.querySelector("a")!.click());
+    await tick(10);
+    expect(container.querySelector("h1")?.textContent).toBe("Клуб");
+    expect(writeText).not.toHaveBeenCalled();
+    await act(async () => container.querySelector("button")!.click());
+    expect(container.textContent).toContain("settings.extensionPage.failed");
+    await act(async () => container.querySelector("button")!.click());
+    expect(writeText).toHaveBeenLastCalledWith(page.code);
+    expect(container.textContent).toContain("settings.extensionPage.copied");
+    get.mockResolvedValue({ data: [] });
+    await tick(30_010);
+    expect(container.textContent).not.toContain(page.code);
+    expect(container.textContent).toContain("settings.extensionPage.unavailable");
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/settings");
   } finally {
     act(() => root.unmount());
     client.clear();

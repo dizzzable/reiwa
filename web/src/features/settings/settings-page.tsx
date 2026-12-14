@@ -45,6 +45,12 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 export default function SettingsPage() {
+  const [params] = useSearchParams();
+  const pageId = params.get("extensionPage");
+  return pageId === null ? <SettingsHome /> : <ProfileNotices pageId={pageId} />;
+}
+
+function SettingsHome() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { session } = useSession();

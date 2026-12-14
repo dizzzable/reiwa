@@ -82,6 +82,18 @@ describe('subscriber notice projection', () => {
     expect((await read()).body).toEqual([{ ...card, blocks }]);
   });
 
+  it('projects a local page and excludes author-supplied links and invalid codes', async () => {
+    const { read, getProfileNotices } = fixture();
+    const page = { title: card.title, label: card.title, message: card.message, code: 'DEMO_25' };
+    getProfileNotices.mockResolvedValueOnce([{ ...card, page, archive: 'hidden' }]);
+    expect((await read()).body).toEqual([{ ...card, page }]);
+    for (const change of [{ url: 'other' }, { code: 'bad code' }, { image: { png: 'url', alt: card.message } },
+      { label: { en: 'One language' } }, { blocks: [{ type: 'script' }] }]) {
+      getProfileNotices.mockResolvedValueOnce([{ ...card, page: { ...page, ...change } }]);
+      expect((await read()).body).toEqual([]);
+    }
+  });
+
   it('bounds waiting for an unavailable panel and coalesces concurrent reads', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(() => new Promise<unknown>(() => {}));

@@ -33,7 +33,34 @@ function displayBlock(block: unknown): block is ProfileBlock {
   }
 }
 
+interface NoticePage {
+  title: LocalizedText;
+  label: LocalizedText;
+  message: LocalizedText;
+  blocks?: ProfileBlock[];
+  image?: { alt: LocalizedText; png: string };
+  code?: string;
+}
+
+function displayBlocks(value: unknown): value is ProfileBlock[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.length > 0 && value.length <= 4 && value.every(displayBlock));
+}
+
+function displayPage(value: unknown): value is NoticePage {
+  if (!value || typeof value !== "object") return false;
+  const page = value as Record<string, unknown>;
+  const image = page["image"];
+  const code = page["code"];
+  return localized(page["title"]) && localized(page["message"]) && localized(page["label"]) &&
+    displayBlocks(page["blocks"]) &&
+    (code === undefined || (typeof code === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(code))) &&
+    (image === undefined || (!!image && typeof image === "object" && "alt" in image && localized(image.alt) &&
+      "png" in image && typeof image.png === "string" && image.png.length >= 80 &&
+      image.png.length <= 4096 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(image.png)));
+}
+
 export interface ProfileNotice {
+  page?: NoticePage;
   blocks?: ProfileBlock[];
   id: string;
   component: "notice";
@@ -54,8 +81,7 @@ export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNot
     card?.component === "notice" && typeof card.id === "string" &&
     (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
     localized(card.title) && localized(card.message) &&
-    (card.blocks === undefined || (Array.isArray(card.blocks) && card.blocks.length > 0 &&
-      card.blocks.length <= 4 && card.blocks.every(displayBlock))));
+    displayBlocks(card.blocks) && (card.page === undefined || displayPage(card.page)));
 }
 
 export const updateLanguage = (language: string) =>
