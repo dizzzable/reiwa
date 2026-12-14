@@ -31,6 +31,8 @@ const notice = z.object({
   tone: z.enum(['info', 'warning', 'success']),
   title: localized(64),
   message: localized(400),
+  actions: z.array(z.enum(['quests', 'plans', 'exchange'])).min(1).max(3)
+    .refine(items => new Set(items).size === items.length).optional(),
   pointsGoal: z.strictObject({
     target: z.int().min(1).max(1_000_000),
     below: localized(200),

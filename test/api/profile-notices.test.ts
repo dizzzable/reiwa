@@ -92,6 +92,18 @@ describe('subscriber notice projection', () => {
     expect(old.getExtensionPoints).not.toHaveBeenCalled();
   });
 
+  it('keeps only ordered built-in navigation and rejects duplicate or user-defined destinations', async () => {
+    const { read, getProfileNotices } = fixture();
+    const actions = ['plans', 'quests', 'exchange'];
+    const valid = { ...card, actions };
+    getProfileNotices.mockResolvedValueOnce([{ ...valid, href: 'other', grants: ['test'] }]);
+    expect((await read()).body).toEqual([valid]);
+    for (const bad of [[], ['quests', 'quests'], ['buy'], ['/plans'], [{ id: 'plans', label: 'custom' }]]) {
+      getProfileNotices.mockResolvedValueOnce([card, { ...card, id: '39efe288-bf79-4a3c-b66c-48def01298ab', actions: bad }]);
+      expect((await read()).body).toEqual([card]);
+    }
+  });
+
   it('projects only valid display blocks and keeps unrelated cards available', async () => {
     const { read, getProfileNotices } = fixture();
     const label = card.title;

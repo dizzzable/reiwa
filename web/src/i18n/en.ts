@@ -928,6 +928,11 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    extensionActions: {
+      quests: 'View quests',
+      plans: 'View plans',
+      exchange: 'View exchange options',
+    },
     pointsGoal: {
       balance: 'Your points',
       remaining: '{{amount}} to go',

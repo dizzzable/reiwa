@@ -44,6 +44,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { useBranding } from "@/lib/branding-provider";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
@@ -140,28 +141,43 @@ export function QuestsIcon(): JSX.Element | null {
         )}
       </span>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t("quests.title")}</DialogTitle>
-            <DialogDescription>{t("quests.subtitle")}</DialogDescription>
-          </DialogHeader>
-
-          <div className="flex items-center justify-between rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] px-3 py-2 text-sm">
-            <span className="text-[color:var(--brand-foreground)]">
-              {t("quests.pointsBalance", { count: data?.pointsBalance ?? 0 })}
-            </span>
-            <QuestsExchangeLink onNavigate={() => setOpen(false)} />
-          </div>
-
-          <div className="mt-2 max-h-[55vh] space-y-2 overflow-y-auto">
-            {quests.map((quest) => (
-              <QuestRow key={quest.id} quest={quest} onClose={() => setOpen(false)} />
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <QuestsDialog open={open} onOpenChange={setOpen} quests={quests} pointsBalance={data?.pointsBalance ?? 0} />
     </>
+  );
+}
+
+// The profile entry opens only the quest list. Its grants do not include the dashboard balance or exchange link.
+export function QuestsDialog({ open, onOpenChange, quests, pointsBalance, children }: {
+  children?: JSX.Element;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  quests: QuestCabinetItem[];
+  pointsBalance?: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{t("quests.title")}</DialogTitle>
+          <DialogDescription>{t("quests.subtitle")}</DialogDescription>
+        </DialogHeader>
+
+        {pointsBalance !== undefined && <div className="flex items-center justify-between rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] px-3 py-2 text-sm">
+          <span className="text-[color:var(--brand-foreground)]">
+            {t("quests.pointsBalance", { count: pointsBalance })}
+          </span>
+          <QuestsExchangeLink onNavigate={() => onOpenChange(false)} />
+        </div>}
+
+        <div className="mt-2 max-h-[55vh] space-y-2 overflow-y-auto">
+          {quests.map((quest) => (
+            <QuestRow key={quest.id} quest={quest} onClose={() => onOpenChange(false)} />
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -198,6 +214,8 @@ function QuestRow({
     mutationFn: () => claimQuest(quest.id),
     onSuccess: (result: QuestClaimResult) => {
       void queryClient.invalidateQueries({ queryKey: ["quests"] });
+      void queryClient.invalidateQueries({ queryKey: ["profile", "extension-points"] });
+      void queryClient.invalidateQueries({ queryKey: ["points-exchange-options"] });
       void queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.all });
       void queryClient.invalidateQueries({ queryKey: ["session"] });
       toast.success(

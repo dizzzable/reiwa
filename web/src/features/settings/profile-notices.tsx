@@ -1,10 +1,17 @@
 import { Link } from "react-router";
-import { useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Copy, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "@/hooks/use-session";
 import { getExtensionPoints, getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
+
+// Basic notices need neither the quest dialog nor the platform policy reader.
+const ActionButtons = lazy(() => import("./profile-actions"));
+
+function ProfileActions({ actions }: { actions: NonNullable<ProfileNotice["actions"]> }) {
+  return <Suspense fallback={null}><ActionButtons actions={actions} /></Suspense>;
+}
 
 const icons = { info: Info, success: CircleCheck, warning: TriangleAlert };
 
@@ -70,6 +77,7 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
               </p>
               {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
               {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
+              {card.actions && <ProfileActions actions={card.actions} />}
               {card.page && (
                 <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
                   className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 font-medium text-(--brand-primary-fg)">
@@ -215,6 +223,7 @@ function ExtensionPage({ card, loading, locale }: {
           {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
           {page.blocks && <NoticeBlocks blocks={page.blocks} locale={locale} />}
           {page.code && <VisibleCode key={page.code} code={page.code} />}
+          {card.actions && <ProfileActions actions={card.actions} />}
         </article>
       ) : <p role="status">{t(loading ? "settings.extensionPage.loading" : "settings.extensionPage.unavailable")}</p>}
     </section>

@@ -59,7 +59,16 @@ function displayPage(value: unknown): value is NoticePage {
       image.png.length <= 4096 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(image.png)));
 }
 
+const actionNames = ["quests", "plans", "exchange"] as const;
+type NoticeAction = typeof actionNames[number];
+
+function displayActions(value: unknown): value is NoticeAction[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.length > 0 && value.length <= actionNames.length &&
+    new Set(value).size === value.length && value.every(item => actionNames.includes(item)));
+}
+
 export interface ProfileNotice {
+  actions?: NoticeAction[];
   pointsGoal?: { target: number; below: LocalizedText; reached: LocalizedText };
   page?: NoticePage;
   blocks?: ProfileBlock[];
@@ -81,7 +90,7 @@ export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNot
   return data.filter((card): card is ProfileNotice =>
     card?.component === "notice" && typeof card.id === "string" &&
     (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
-    localized(card.title) && localized(card.message) &&
+    localized(card.title) && localized(card.message) && displayActions(card.actions) &&
     (card.pointsGoal === undefined || (Number.isInteger(card.pointsGoal?.target) &&
       card.pointsGoal.target >= 1 && card.pointsGoal.target <= 1_000_000 &&
       localized(card.pointsGoal.below) && localized(card.pointsGoal.reached))) &&

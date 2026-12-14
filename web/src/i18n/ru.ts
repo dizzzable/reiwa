@@ -958,6 +958,11 @@ export const ru = {
     languageUpdated: 'Язык обновлён',
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
+    extensionActions: {
+      quests: 'Открыть задания',
+      plans: 'Смотреть тарифы',
+      exchange: 'К обмену баллов',
+    },
     pointsGoal: {
       balance: 'Ваши баллы',
       remaining: 'До цели осталось {{amount}}',

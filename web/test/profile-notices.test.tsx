@@ -182,3 +182,109 @@ it("keeps personal progress scoped to the current account and active installatio
     client.clear();
   }
 });
+
+it("opens only available host actions and never performs a transaction on navigation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Клуб", en: "Club" };
+  const page = { label: title, title, message: title };
+  const card = { id: "club", component: "notice", tone: "info", title, message: title, page,
+    actions: ["plans", "quests", "exchange"] };
+  const quest = { id: "one", type: "CUSTOM", title, description: title, rewardType: "POINTS",
+    rewardAmount: 100, iconRef: "star", claimable: true };
+  const replies: Record<string, unknown> = {
+    "/me/extension-cards": [card, { ...card, id: "bad", actions: ["redirect"] },
+      { ...card, id: "duplicate", actions: ["quests", "quests"] }],
+    "/quests": { pointsBalance: 777, quests: [quest] },
+    "/referrals/exchange/options": { exchangeEnabled: true, types: [{ enabled: true, available: true }] },
+  };
+  vi.spyOn(apiClient, "get").mockImplementation(async path => ({ data: replies[path] }) as never);
+  const post = vi.spyOn(apiClient, "post").mockRejectedValue(new Error("Unexpected write"));
+  const client = new QueryClient();
+  client.setQueryData(["session"], { id: "a" });
+  client.setQueryData(["platform-policy"], { accessMode: "PUBLIC" });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const render = (pageId?: string) => act(async () => {
+    root.render(<MemoryRouter><QueryClientProvider client={client}>
+      <ProfileNotices pageId={pageId} />
+    </QueryClientProvider></MemoryRouter>);
+  });
+  const links = () => [...container.querySelectorAll("a")].map(link => link.getAttribute("href"));
+  try {
+    await render();
+    await tick(20);
+    await act(async () => { await import("../src/features/settings/profile-actions"); });
+    await tick(20);
+    expect(container.querySelectorAll("article")).toHaveLength(1);
+    expect(links()).toEqual(["/plans", "/referrals/exchange", "/settings?extensionPage=club"]);
+    const trigger = container.querySelector<HTMLButtonElement>("[aria-haspopup=dialog]")!;
+    expect(trigger.textContent).toBe("settings.extensionActions.quests");
+    await act(async () => trigger.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("quests.claim");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("quests.pointsBalance");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("quests.exchangeLink");
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await tick(20);
+    expect(document.activeElement).toBe(trigger);
+    await render("club");
+    await tick(20);
+    expect(links()).toEqual(["/settings", "/plans", "/referrals/exchange"]);
+    replies["/quests"] = { quests: [] };
+    replies["/referrals/exchange/options"] = { exchangeEnabled: true, types: [{ enabled: true, available: false }] };
+    await tick(60_010);
+    expect(links()).toEqual(["/settings", "/plans"]);
+    expect(container.querySelector("[aria-haspopup=dialog]")).toBeNull();
+    act(() => { client.setQueryData(["platform-policy"], { accessMode: "PURCHASE_BLOCKED" }); });
+    await tick(20);
+    expect(links()).toEqual(["/settings"]);
+    replies["/me/extension-cards"] = [];
+    await tick(30_010);
+    expect(container.querySelector("article")).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    client.clear();
+  }
+});
+
+it("waits for policy and fetches no quest or exchange details for a plans-only notice", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Тарифы", en: "Plans" };
+  const card = { id: "plans", component: "notice", tone: "info", title, message: title, actions: ["plans"] };
+  const get = vi.spyOn(apiClient, "get").mockImplementation(async path => {
+    if (path === "/me/extension-cards") return { data: [card] } as never;
+    throw new Error("Unavailable");
+  });
+  const client = new QueryClient();
+  client.setQueryData(["session"], { id: "a" });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(20); });
+  try {
+    await act(async () => root.render(<MemoryRouter><QueryClientProvider client={client}>
+      <ProfileNotices />
+    </QueryClientProvider></MemoryRouter>));
+    await tick();
+    await act(async () => { await import("../src/features/settings/profile-actions"); });
+    await tick();
+    expect(container.querySelector("article")).not.toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    for (const accessMode of ["PUBLIC", "RESTRICTED", "REG_BLOCKED"]) {
+      act(() => { client.setQueryData(["platform-policy"], { accessMode }); });
+      await tick();
+      expect(!!container.querySelector("a")).toBe(accessMode !== "RESTRICTED");
+    }
+    act(() => { client.setQueryData(["session"], null); });
+    await tick();
+    expect(container.querySelector("a")).toBeNull();
+    expect(get.mock.calls.map(([path]) => path)).toEqual(["/me/extension-cards", "/platform-policy"]);
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
