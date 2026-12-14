@@ -41,8 +41,34 @@ const displayNotice = z.object({
   blocks, page,
 });
 
+const quantity = z.int().min(-1_000_000).max(1_000_000);
+const numericField = z.object({
+  label: blockLabel, min: quantity, max: quantity, initial: quantity,
+}).refine(field => field.min <= field.initial && field.initial <= field.max);
+
+export const extensionComputeInput = z.strictObject({
+  id: z.uuid(), revision: z.int().positive(), inputs: z.array(quantity).min(1).max(4),
+});
+
+export async function readExtensionCompute(fetched: Promise<unknown>, revision: number) {
+  const result = z.object({
+    revision: z.literal(revision), results: z.array(z.int32()).min(1).max(4),
+  }).safeParse(await firstAnswer({ fetched, budgetMs: 2500 }));
+  return result.success ? result.data : null;
+}
+
 const notice = z.discriminatedUnion('component', [
   displayNotice,
+  z.object({
+    id: z.uuid(), component: z.literal('compute'), revision: z.int().positive(),
+    title: localized(64), message: localized(400), tone: z.enum(['info', 'warning', 'success']),
+    compute: z.object({
+      action: localized(32), inputs: z.array(numericField).min(1).max(4),
+      outputs: z.array(z.object({
+        label: blockLabel, labels: z.array(localized(100)).min(2).max(8).optional(),
+      })).min(1).max(4),
+    }),
+  }),
   z.object({
     id: z.uuid(), component: z.literal('flow'), revision: z.int().positive(),
     title: localized(64), message: localized(400), tone: z.enum(['info', 'warning', 'success']),

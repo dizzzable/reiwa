@@ -84,6 +84,34 @@ function localized(value: unknown): value is LocalizedText {
     "ru" in value && typeof value.ru === "string" && "en" in value && typeof value.en === "string";
 }
 
+export interface ProfileTool extends Pick<ProfileNotice, "id" | "title" | "message" | "tone"> {
+  component: "compute";
+  revision: number;
+  compute: {
+    action: LocalizedText;
+    inputs: { label: LocalizedText; min: number; max: number; initial: number }[];
+    outputs: { label: LocalizedText; labels?: LocalizedText[] }[];
+  };
+}
+
+function validTool(tool: ProfileTool["compute"]) {
+  return localized(tool?.action) &&
+    Array.isArray(tool.inputs) && tool.inputs.length >= 1 && tool.inputs.length <= 4 &&
+    tool.inputs.every(f => localized(f?.label) && [f.min, f.initial, f.max].every(Number.isInteger) &&
+      f.min >= -1_000_000 && f.min <= f.initial && f.initial <= f.max && f.max <= 1_000_000) &&
+    Array.isArray(tool.outputs) && tool.outputs.length >= 1 && tool.outputs.length <= 4 &&
+    tool.outputs.every(f => localized(f?.label) && (f.labels === undefined ||
+      (Array.isArray(f.labels) && f.labels.length >= 2 && f.labels.length <= 8 && f.labels.every(localized))));
+}
+
+export async function getExtensionCompute({ id, revision, compute }: ProfileTool, inputs: number[], signal: AbortSignal): Promise<number[] | null> {
+  const { data } = await apiClient.post<unknown>("/me/extension-compute", { id, revision, inputs }, { signal, timeout: 5000 });
+  if (!data || typeof data !== "object" || !("revision" in data) || data.revision !== revision ||
+      !("results" in data) || !Array.isArray(data.results) || data.results.length !== compute.outputs.length) return null;
+  return data.results.every((n, i) => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647 &&
+    (!compute.outputs[i].labels || compute.outputs[i].labels?.[n])) ? data.results : null;
+}
+
 export interface ProfileModule extends Pick<ProfileNotice, "id" | "title" | "message" | "tone"> {
   component: "flow";
   revision: number;
@@ -108,12 +136,15 @@ export async function getExtensionFlow({ id, revision }: ProfileModule, path: nu
   return null;
 }
 
-export async function getProfileNotices(signal: AbortSignal): Promise<(ProfileNotice | ProfileModule)[]> {
+export async function getProfileNotices(signal: AbortSignal): Promise<(ProfileNotice | ProfileModule | ProfileTool)[]> {
   const { data } = await apiClient.get<unknown>("/me/extension-cards", { signal, timeout: 5000 });
   if (!Array.isArray(data) || data.length > 4) return [];
-  return data.filter((card): card is ProfileNotice | ProfileModule => {
+  return data.filter((card): card is ProfileNotice | ProfileModule | ProfileTool => {
     if (typeof card?.id !== "string" || !localized(card.title) || !localized(card.message) ||
         (card.tone !== "info" && card.tone !== "success" && card.tone !== "warning")) return false;
+    if (card.component === "compute") {
+      return Number.isSafeInteger(card.revision) && card.revision > 0 && validTool(card.compute);
+    }
     if (card.component === "flow") {
       return Number.isSafeInteger(card.revision) && card.revision > 0 &&
         Number.isInteger(card.passPercent) && card.passPercent >= 1 && card.passPercent <= 100;

@@ -166,6 +166,11 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     implementedBy: 'web/src/lib/operator-time-zone-provider.tsx',
   },
   {
+    id: 'web.extension-compute',
+    since: '0.9.7.69',
+    implementedBy: 'web/src/features/settings/profile-compute.tsx',
+  },
+  {
     id: 'web.extension-flows',
     since: '0.9.7.69',
     implementedBy: 'web/src/features/settings/profile-flow.tsx',

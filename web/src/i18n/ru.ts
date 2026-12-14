@@ -958,6 +958,12 @@ export const ru = {
     languageUpdated: 'Язык обновлён',
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
+    compute: {
+      invalid: "Введите целые числа в указанных пределах.",
+      pending: "Считаем…",
+      failed: "Расчёт недоступен. Обновите страницу и попробуйте снова.",
+      results: "Результат расчёта",
+    },
     flow: {
       tabs: 'Вкладки профиля',
       profile: 'Профиль',

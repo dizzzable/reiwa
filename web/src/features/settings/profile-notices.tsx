@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Copy, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ProfileCompute } from "./profile-compute";
 import { ProfileFlow } from "./profile-flow";
 import { useSession } from "@/hooks/use-session";
 import { getExtensionPoints, getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
@@ -51,7 +52,7 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
     refetchOnWindowFocus: true,
   });
   const cards = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
-  const modules = cards?.filter(card => card.component === "flow");
+  const modules = cards?.filter(card => card.component !== "notice");
   const tabs = modules?.length ? (
     <nav aria-label={t("settings.flow.tabs")} className="mb-5 flex flex-wrap gap-2" lang={locale}>
       {[{ id: undefined, label: t("settings.flow.profile") }, ...modules.map(card => ({
@@ -67,6 +68,9 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
   ) : null;
   if (pageId !== undefined) {
     const card = cards?.find(item => item.id === pageId);
+    if (card?.component === "compute") {
+      return <>{tabs}<ProfileCompute key={card.id + ":" + card.revision} card={card} locale={locale} /></>;
+    }
     if (card?.component === "flow") {
       return <>{tabs}<ProfileFlow key={card.id + ":" + card.revision} card={card} locale={locale} /></>;
     }

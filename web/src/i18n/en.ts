@@ -928,6 +928,12 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    compute: {
+      invalid: "Enter whole numbers within the shown ranges.",
+      pending: "Calculating…",
+      failed: "Calculation unavailable. Refresh the page and try again.",
+      results: "Calculation results",
+    },
     flow: {
       tabs: 'Profile tabs',
       profile: 'Profile',

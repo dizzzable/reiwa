@@ -341,3 +341,48 @@ it("opens a module tab, plays via the panel, restarts on a revision change and d
     client.clear();
   }
 });
+
+it("opens a calculation tab, requests a result on submit and drops it on revision change", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Расход", en: "Usage" };
+  const action = { ru: "Рассчитать", en: "Calculate" };
+  const card = { id: "tool", component: "compute", tone: "info", title, message: title, revision: 1, compute: {
+    action, inputs: [{ label: title, min: 1, max: 10, initial: 5 }],
+    outputs: [{ label: title }, { label: title, labels: [title, action] }],
+  } };
+  const get = vi.spyOn(apiClient, "get").mockResolvedValue({ data: [card] });
+  const post = vi.spyOn(apiClient, "post").mockResolvedValueOnce({ data: { revision: 1, results: [10, 1] } })
+    .mockResolvedValueOnce({ data: { revision: 1, results: [10, 3] } });
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(30_010); });
+  try {
+    await act(async () => {
+      root.render(<MemoryRouter><QueryClientProvider client={client}>
+        <ProfileNotices pageId="tool" />
+      </QueryClientProvider></MemoryRouter>);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(container.querySelector("nav a[aria-current]")?.textContent).toBe("Расход");
+    expect(post).not.toHaveBeenCalled();
+    const submit = () => act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await submit();
+    expect(post).toHaveBeenCalledWith("/me/extension-compute", { id: "tool", revision: 1, inputs: [5] }, expect.anything());
+    expect(container.querySelector("dd")?.textContent).toBe("10");
+    get.mockResolvedValue({ data: [{ ...card, revision: 2 }] });
+    await tick();
+    expect(container.querySelector("dd")).toBeNull();
+    await submit();
+    expect(container.querySelector("[role=alert]")?.textContent).toBe("settings.compute.failed");
+    get.mockResolvedValue({ data: [] });
+    await tick();
+    expect(container.querySelector("form")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});

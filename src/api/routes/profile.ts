@@ -3,7 +3,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
-import { extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
+import { extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
 import type { AuthRequest } from "../middleware/session.js";
@@ -51,6 +51,19 @@ export function createProfileRouter(deps: {
   });
   router.get("/me/extension-cards", requireSession, async (_req, res) => {
     res.set("Cache-Control", "no-store").json(await notices());
+  });
+
+  router.post("/me/extension-compute", requireSession, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const input = extensionComputeInput.safeParse(req.body);
+    try {
+      if (!input.success || !adminClient || !(await panelCapabilities.can(PANEL_CAPABILITY.extensionCards))) {
+        return res.json(null);
+      }
+      return res.json(await readExtensionCompute(adminClient.user.getExtensionCompute(input.data), input.data.revision));
+    } catch {
+      return res.json(null);
+    }
   });
 
   router.post("/me/extension-flow", requireSession, async (req, res) => {

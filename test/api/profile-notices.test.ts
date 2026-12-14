@@ -16,6 +16,7 @@ const card = {
 function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
+  const getExtensionCompute = vi.fn<() => Promise<unknown>>();
   const getExtensionFlow = vi.fn<() => Promise<unknown>>();
   const app = express();
   app.use(express.json());
@@ -24,7 +25,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getProfileNotices, getExtensionPoints, getExtensionFlow } } as never,
+    adminClient: { user: { getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
     sessionStore: null,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -33,6 +34,8 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   }));
   return {
     getProfileNotices, getExtensionPoints,
+    getExtensionCompute,
+    compute: (body: unknown) => sendSocketless(app, { method: 'POST', url: '/me/extension-compute', body }),
     getExtensionFlow,
     flow: (body: unknown) => sendSocketless(app, { method: 'POST', url: '/me/extension-flow', body }),
     balance: (account = 'a') => sendSocketless(app, {
@@ -44,6 +47,30 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
 
 describe('subscriber notice projection', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('forwards only bounded inputs and projects the public formula fields and matching revision', async () => {
+    const { getProfileNotices, read, compute, getExtensionCompute } = fixture();
+    const tool = { ...card, component: 'compute', revision: 3, compute: {
+      action: card.title, inputs: [{ min: 1, max: 10, initial: 5, label: card.title }], outputs: [{ label: card.title }],
+    } };
+    getProfileNotices.mockResolvedValueOnce([{ ...tool, compute: { ...tool.compute, wasm: 'hidden', parameters: [] } }]);
+    expect((await read()).body).toEqual([tool]);
+    const input = { id: card.id, revision: 3, inputs: [5] };
+    expect((await fixture(false).compute(input)).status).toBe(401);
+    expect((await fixture(true, []).compute(input)).body).toBeNull();
+    for (const invalid of [{ parameters: [] }, { inputs: [0.1] }, { inputs: [1000001] }, { inputs: [] }, { revision: 0 }]) {
+      expect((await compute({ ...input, ...invalid })).body).toBeNull();
+    }
+    expect(getExtensionCompute).not.toHaveBeenCalled();
+    getExtensionCompute.mockResolvedValueOnce({ revision: 3, results: [10], extra: 1 })
+      .mockResolvedValueOnce({ revision: 2, results: [10] })
+      .mockResolvedValueOnce({ revision: 3, results: [2147483648] }).mockRejectedValueOnce(new Error('offline'));
+    const first = await compute(input);
+    expect(first.headers['cache-control']).toBe('private, no-store');
+    expect(first.body).toEqual({ revision: 3, results: [10] });
+    expect(getExtensionCompute).toHaveBeenCalledWith(input);
+    for (let i = 0; i < 3; i++) expect((await compute(input)).body).toBeNull();
+  });
 
   it('projects a module and passes only validated paths, without sharing answers or disclosing the graph', async () => {
     const moduleCard = { ...card, component: 'flow', revision: 3, passPercent: 75 };
