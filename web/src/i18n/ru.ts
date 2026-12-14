@@ -958,6 +958,17 @@ export const ru = {
     languageUpdated: 'Язык обновлён',
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
+    flow: {
+      tabs: 'Вкладки профиля',
+      profile: 'Профиль',
+      goal: 'Для победы нужно {{percent}}% верных ответов',
+      step: 'Шаг {{number}}',
+      win: 'Задание выполнено',
+      lose: 'Пока не получилось',
+      score: 'Верных ответов {{score}} из {{total}}',
+      again: 'Сыграть ещё раз',
+      retry: 'Повторить запрос',
+    },
     extensionActions: {
       quests: 'Открыть задания',
       plans: 'Смотреть тарифы',

@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Copy, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ProfileFlow } from "./profile-flow";
 import { useSession } from "@/hooks/use-session";
 import { getExtensionPoints, getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
 
@@ -50,45 +51,67 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
     refetchOnWindowFocus: true,
   });
   const cards = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
+  const modules = cards?.filter(card => card.component === "flow");
+  const tabs = modules?.length ? (
+    <nav aria-label={t("settings.flow.tabs")} className="mb-5 flex flex-wrap gap-2" lang={locale}>
+      {[{ id: undefined, label: t("settings.flow.profile") }, ...modules.map(card => ({
+        id: card.id, label: card.title[locale],
+      }))].map(({ id, label }) => (
+        <Link key={id ?? "profile"} to={id ? "/settings?extensionPage=" + encodeURIComponent(id) : "/settings"}
+          aria-current={pageId === id ? "page" : undefined}
+          className="flex min-h-11 min-w-0 items-center rounded-[var(--radius-pill)] bg-(--color-surface-high) px-4 py-2 text-sm font-medium text-(--brand-foreground) [overflow-wrap:anywhere] aria-[current=page]:bg-(--brand-primary) aria-[current=page]:text-(--brand-primary-fg)">
+          <bdi>{label}</bdi>
+        </Link>
+      ))}
+    </nav>
+  ) : null;
   if (pageId !== undefined) {
-    return <ExtensionPage card={cards?.find(card => card.id === pageId)} loading={query.isFetching && !query.isFetchedAfterMount} locale={locale} />;
+    const card = cards?.find(item => item.id === pageId);
+    if (card?.component === "flow") {
+      return <>{tabs}<ProfileFlow key={card.id + ":" + card.revision} card={card} locale={locale} /></>;
+    }
+    return <ExtensionPage card={card} loading={query.isFetching && !query.isFetchedAfterMount} locale={locale} />;
   }
-  if (!cards?.length) return null;
+  const notices = cards?.filter(card => card.component === "notice");
+  if (!notices?.length) return tabs;
 
   return (
-    <section aria-label={t("settings.serviceNotices")}
-      className="mb-6 grid min-w-0 gap-3 @2xl:grid-cols-2">
-      {cards.map(card => {
-        const Icon = icons[card.tone];
-        return (
-          <article key={card.id} lang={locale}
-            className="flex min-w-0 items-start gap-3 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 only:col-span-full">
-            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-pill)] bg-(--color-surface-high) text-(--brand-ink-text)">
-              <Icon aria-hidden className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1 text-sm text-(--brand-foreground) [overflow-wrap:anywhere]">
-              <h2 className="font-semibold text-(--brand-foreground)" dir="auto">
-                <span className="sr-only">{t(`settings.noticeTone.${card.tone}`)}: </span>
-                {card.title[locale]}
-              </h2>
-              {card.page && <PageImage image={card.page.image} locale={locale} />}
-              <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">
-                {card.message[locale]}
-              </p>
-              {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
-              {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
-              {card.actions && <ProfileActions actions={card.actions} />}
-              {card.page && (
-                <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
-                  className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 font-medium text-(--brand-primary-fg)">
-                  <bdi>{card.page.label[locale]}</bdi><ArrowRight aria-hidden className="size-4 shrink-0" />
-                </Link>
-              )}
-            </div>
-          </article>
-        );
-      })}
-    </section>
+    <>
+      {tabs}
+      <section aria-label={t("settings.serviceNotices")}
+        className="mb-6 grid min-w-0 gap-3 @2xl:grid-cols-2">
+        {notices.map(card => {
+          const Icon = icons[card.tone];
+          return (
+            <article key={card.id} lang={locale}
+              className="flex min-w-0 items-start gap-3 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 only:col-span-full">
+              <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-pill)] bg-(--color-surface-high) text-(--brand-ink-text)">
+                <Icon aria-hidden className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1 space-y-1 text-sm text-(--brand-foreground) [overflow-wrap:anywhere]">
+                <h2 className="font-semibold text-(--brand-foreground)" dir="auto">
+                  <span className="sr-only">{t(`settings.noticeTone.${card.tone}`)}: </span>
+                  {card.title[locale]}
+                </h2>
+                {card.page && <PageImage image={card.page.image} locale={locale} />}
+                <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">
+                  {card.message[locale]}
+                </p>
+                {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
+                {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
+                {card.actions && <ProfileActions actions={card.actions} />}
+                {card.page && (
+                  <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
+                    className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 font-medium text-(--brand-primary-fg)">
+                    <bdi>{card.page.label[locale]}</bdi><ArrowRight aria-hidden className="size-4 shrink-0" />
+                  </Link>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    </>
   );
 }
 

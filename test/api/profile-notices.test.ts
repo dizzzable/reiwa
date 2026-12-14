@@ -16,13 +16,15 @@ const card = {
 function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
+  const getExtensionFlow = vi.fn<() => Promise<unknown>>();
   const app = express();
+  app.use(express.json());
   if (signedIn) app.use((req, _res, next) => {
     req.webSession = { userId: req.headers['x-fixture'] === 'b' ? 'user-b' : 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getProfileNotices, getExtensionPoints } } as never,
+    adminClient: { user: { getProfileNotices, getExtensionPoints, getExtensionFlow } } as never,
     sessionStore: null,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -31,6 +33,8 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   }));
   return {
     getProfileNotices, getExtensionPoints,
+    getExtensionFlow,
+    flow: (body: unknown) => sendSocketless(app, { method: 'POST', url: '/me/extension-flow', body }),
     balance: (account = 'a') => sendSocketless(app, {
       method: 'GET', url: '/me/extension-points?userId=ignored', headers: { 'x-fixture': account },
     }),
@@ -40,6 +44,35 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
 
 describe('subscriber notice projection', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('projects a module and passes only validated paths, without sharing answers or disclosing the graph', async () => {
+    const moduleCard = { ...card, component: 'flow', revision: 3, passPercent: 75 };
+    const input = { id: card.id, revision: 3, path: [] };
+    const step = { done: false, text: card.title, choices: [card.title, card.message] };
+    const end = { done: true, score: 1, total: 1, passed: true };
+    const { getProfileNotices, read, flow, getExtensionFlow } = fixture();
+    getProfileNotices.mockResolvedValueOnce([{ ...moduleCard, flow: [step] }]);
+    expect((await read()).body).toEqual([moduleCard]);
+    expect((await fixture(false).flow(input)).status).toBe(401);
+    const old = fixture(true, []);
+    expect((await old.flow(input)).body).toBeNull();
+    expect(old.getExtensionFlow).not.toHaveBeenCalled();
+    for (const invalid of [{ score: 2 }, { path: [4] }, { path: Array(13).fill(1) }, { revision: 0 }]) {
+      expect((await flow({ ...input, ...invalid })).body).toBeNull();
+    }
+    expect(getExtensionFlow).not.toHaveBeenCalled();
+    getExtensionFlow.mockResolvedValueOnce({ ...step, scores: [1, 0] })
+      .mockResolvedValueOnce(end).mockResolvedValueOnce(end).mockResolvedValueOnce({ ...end, score: 2 })
+      .mockRejectedValueOnce(new Error('offline'));
+    const first = await flow(input);
+    expect(first.headers['cache-control']).toBe('private, no-store');
+    expect(first.body).toEqual(step);
+    expect(getExtensionFlow).toHaveBeenCalledWith(input);
+    expect((await flow({ ...input, path: [0] })).body).toEqual(end);
+    expect((await flow(input)).body).toBeNull();
+    expect((await flow({ ...input, path: [1] })).body).toBeNull();
+    expect((await flow(input)).body).toBeNull();
+  });
 
   it('requires a session and does not ask legacy panels for cards', async () => {
     const guest = fixture(false);

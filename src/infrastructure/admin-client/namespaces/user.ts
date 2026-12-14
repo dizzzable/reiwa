@@ -64,6 +64,10 @@ export class UserNamespace {
     return this.transport.request('POST', '/api/internal/extensions/profile/points', identityBody(identity));
   }
 
+  getExtensionFlow(input: { id: string; revision: number; path: number[] }): Promise<unknown> {
+    return this.transport.request('POST', '/api/internal/extensions/profile/flow', input);
+  }
+
   getProfileNotices(): Promise<unknown> {
     return this.transport.request('GET', '/api/internal/extensions/profile');
   }

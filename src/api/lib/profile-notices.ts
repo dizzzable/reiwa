@@ -25,7 +25,7 @@ const page = z.strictObject({
 }).optional();
 
 // Project only the display contract. Never forward the upstream object itself.
-const notice = z.object({
+const displayNotice = z.object({
   id: z.uuid(),
   component: z.literal('notice'),
   tone: z.enum(['info', 'warning', 'success']),
@@ -40,6 +40,32 @@ const notice = z.object({
   }).optional(),
   blocks, page,
 });
+
+const notice = z.discriminatedUnion('component', [
+  displayNotice,
+  z.object({
+    id: z.uuid(), component: z.literal('flow'), revision: z.int().positive(),
+    title: localized(64), message: localized(400), tone: z.enum(['info', 'warning', 'success']),
+    passPercent: z.int().min(1).max(100),
+  }),
+]);
+
+export const extensionFlowInput = z.strictObject({
+  id: z.uuid(), revision: z.int().positive(), path: z.array(z.int().min(0).max(3)).max(12),
+});
+
+const step = z.discriminatedUnion('done', [
+  z.object({ done: z.literal(false), text: localized(200), choices: z.array(blockLabel).min(2).max(4) }),
+  z.object({ done: z.literal(true), score: z.int().min(0), total: z.int().min(1).max(12), passed: z.boolean() }),
+]);
+
+export async function readExtensionFlow(fetched: Promise<unknown>, answered: number) {
+  const result = step.safeParse(await firstAnswer({ fetched, budgetMs: 2500 }));
+  if (!result.success) return null;
+  const data = result.data;
+  if (data.done ? data.total !== answered || data.score > data.total : answered >= 12) return null;
+  return data;
+}
 
 const balance = z.object({
   accountId: z.string().min(1).max(96),

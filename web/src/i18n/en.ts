@@ -928,6 +928,17 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    flow: {
+      tabs: 'Profile tabs',
+      profile: 'Profile',
+      goal: 'Get {{percent}}% of answers right to win',
+      step: 'Step {{number}}',
+      win: 'Mission complete',
+      lose: 'Try again',
+      score: '{{score}} of {{total}} correct',
+      again: 'Play again',
+      retry: 'Retry',
+    },
     extensionActions: {
       quests: 'View quests',
       plans: 'View plans',

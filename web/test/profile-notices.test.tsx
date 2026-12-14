@@ -288,3 +288,56 @@ it("waits for policy and fetches no quest or exchange details for a plans-only n
     client.clear();
   }
 });
+
+it("opens a module tab, plays via the panel, restarts on a revision change and drops a revoked module", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Игра", en: "Game" };
+  const card = { id: "station", component: "flow", tone: "info", title, message: title, revision: 1, passPercent: 75 };
+  const step = { done: false, text: { ru: "Шаг", en: "Step" }, choices: [title, title] };
+  const get = vi.spyOn(apiClient, "get").mockResolvedValue({ data: [card, { ...card, id: "bad", passPercent: 0 }] });
+  const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: step })
+    .mockResolvedValueOnce({ data: step }).mockResolvedValueOnce({ data: { done: true, score: 1, total: 1, passed: true } });
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Route() {
+    const [params] = useSearchParams();
+    const id = params.get("extensionPage");
+    return id === null ? <ProfileNotices /> : <ProfileNotices pageId={id} />;
+  }
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  try {
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/settings"]}><QueryClientProvider client={client}>
+        <Route />
+      </QueryClientProvider></MemoryRouter>);
+    });
+    await tick(10);
+    expect(container.querySelectorAll("nav a")).toHaveLength(2);
+    expect(post).not.toHaveBeenCalled();
+    await act(async () => container.querySelectorAll<HTMLAnchorElement>("nav a")[1]!.click());
+    await tick(10);
+    expect(container.querySelector("a[aria-current]")?.textContent).toBe("Игра");
+    expect(container.querySelector("h2")?.textContent).toBe("Шаг");
+    await act(async () => container.querySelectorAll("button")[1]!.click());
+    await tick(10);
+    expect(post).toHaveBeenLastCalledWith("/me/extension-flow", { id: "station", revision: 1, path: [1] }, expect.anything());
+    expect(container.querySelector("h2")?.textContent).toBe("settings.flow.win");
+    await act(async () => container.querySelector("button")!.click());
+    await tick(10);
+    expect(container.querySelector("h2")?.textContent).toBe("Шаг");
+    await act(async () => container.querySelector("button")!.click());
+    await tick(10);
+    get.mockResolvedValue({ data: [{ ...card, revision: 2 }] });
+    await tick(30_010);
+    expect(post).toHaveBeenLastCalledWith("/me/extension-flow", { id: "station", revision: 2, path: [] }, expect.anything());
+    get.mockResolvedValue({ data: [] });
+    await tick(30_010);
+    expect(container.querySelector("article")).toBeNull();
+    expect(container.textContent).toContain("settings.extensionPage.unavailable");
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});

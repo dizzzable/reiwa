@@ -84,17 +84,46 @@ function localized(value: unknown): value is LocalizedText {
     "ru" in value && typeof value.ru === "string" && "en" in value && typeof value.en === "string";
 }
 
-export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNotice[]> {
+export interface ProfileModule extends Pick<ProfileNotice, "id" | "title" | "message" | "tone"> {
+  component: "flow";
+  revision: number;
+  passPercent: number;
+}
+
+type FlowStep = { done: false; text: LocalizedText; choices: LocalizedText[] }
+  | { done: true; score: number; total: number; passed: boolean };
+
+export async function getExtensionFlow({ id, revision }: ProfileModule, path: number[], signal: AbortSignal): Promise<FlowStep | null> {
+  const { data } = await apiClient.post<unknown>("/me/extension-flow", { id, revision, path }, { signal, timeout: 5000 });
+  if (!data || typeof data !== "object" || !("done" in data)) return null;
+  if (data.done === false && "text" in data && localized(data.text) && "choices" in data &&
+      Array.isArray(data.choices) && data.choices.length >= 2 && data.choices.length <= 4 && data.choices.every(localized)) {
+    return { done: false, text: data.text, choices: data.choices };
+  }
+  if (data.done === true && "total" in data && data.total === path.length && data.total > 0 &&
+      "score" in data && typeof data.score === "number" && Number.isInteger(data.score) && data.score >= 0 &&
+      data.score <= data.total && "passed" in data && typeof data.passed === "boolean") {
+    return { done: true, score: data.score, total: data.total, passed: data.passed };
+  }
+  return null;
+}
+
+export async function getProfileNotices(signal: AbortSignal): Promise<(ProfileNotice | ProfileModule)[]> {
   const { data } = await apiClient.get<unknown>("/me/extension-cards", { signal, timeout: 5000 });
   if (!Array.isArray(data) || data.length > 4) return [];
-  return data.filter((card): card is ProfileNotice =>
-    card?.component === "notice" && typeof card.id === "string" &&
-    (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
-    localized(card.title) && localized(card.message) && displayActions(card.actions) &&
-    (card.pointsGoal === undefined || (Number.isInteger(card.pointsGoal?.target) &&
-      card.pointsGoal.target >= 1 && card.pointsGoal.target <= 1_000_000 &&
-      localized(card.pointsGoal.below) && localized(card.pointsGoal.reached))) &&
-    displayBlocks(card.blocks) && (card.page === undefined || displayPage(card.page)));
+  return data.filter((card): card is ProfileNotice | ProfileModule => {
+    if (typeof card?.id !== "string" || !localized(card.title) || !localized(card.message) ||
+        (card.tone !== "info" && card.tone !== "success" && card.tone !== "warning")) return false;
+    if (card.component === "flow") {
+      return Number.isSafeInteger(card.revision) && card.revision > 0 &&
+        Number.isInteger(card.passPercent) && card.passPercent >= 1 && card.passPercent <= 100;
+    }
+    return card.component === "notice" && displayActions(card.actions) &&
+      (card.pointsGoal === undefined || (Number.isInteger(card.pointsGoal?.target) &&
+        card.pointsGoal.target >= 1 && card.pointsGoal.target <= 1_000_000 &&
+        localized(card.pointsGoal.below) && localized(card.pointsGoal.reached))) &&
+      displayBlocks(card.blocks) && (card.page === undefined || displayPage(card.page));
+  });
 }
 
 export async function getExtensionPoints(accountId: string, signal: AbortSignal) {
