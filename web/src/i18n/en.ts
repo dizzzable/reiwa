@@ -928,6 +928,13 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    pointsGoal: {
+      balance: 'Your points',
+      remaining: '{{amount}} to go',
+      reached: 'Goal reached',
+      loading: 'Loading balance…',
+      unavailable: 'Points balance is unavailable.',
+    },
     extensionPage: {
       back: 'Back to profile',
       loading: 'Loading page…',

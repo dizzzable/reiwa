@@ -60,6 +60,10 @@ function identityBody(identity: UserIdentity): Record<string, string> {
 export class UserNamespace {
   constructor(private readonly transport: AdminTransport) {}
 
+  getExtensionPoints(identity: UserIdentity): Promise<unknown> {
+    return this.transport.request('POST', '/api/internal/extensions/profile/points', identityBody(identity));
+  }
+
   getProfileNotices(): Promise<unknown> {
     return this.transport.request('GET', '/api/internal/extensions/profile');
   }

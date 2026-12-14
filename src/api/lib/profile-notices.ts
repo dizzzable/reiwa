@@ -31,8 +31,26 @@ const notice = z.object({
   tone: z.enum(['info', 'warning', 'success']),
   title: localized(64),
   message: localized(400),
+  pointsGoal: z.strictObject({
+    target: z.int().min(1).max(1_000_000),
+    below: localized(200),
+    reached: localized(200),
+  }).optional(),
   blocks, page,
 });
+
+const balance = z.object({
+  accountId: z.string().min(1).max(96),
+  points: z.int().min(-2_147_483_648).max(2_147_483_647),
+  ids: z.array(z.uuid()).min(1).max(4),
+});
+
+// Private per request. Never share this promise with the anonymous notice reader.
+export async function readExtensionPoints(fetched: Promise<unknown>, expectedId?: string) {
+  const result = balance.safeParse(await firstAnswer({ fetched, budgetMs: 2500 }));
+  if (!result.success || (expectedId !== undefined && result.data.accountId !== expectedId)) return null;
+  return result.data;
+}
 
 function project(input: unknown) {
   if (!Array.isArray(input) || input.length > 4) return [];

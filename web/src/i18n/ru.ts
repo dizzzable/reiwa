@@ -958,6 +958,13 @@ export const ru = {
     languageUpdated: 'Язык обновлён',
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
+    pointsGoal: {
+      balance: 'Ваши баллы',
+      remaining: 'До цели осталось {{amount}}',
+      reached: 'Цель достигнута',
+      loading: 'Загружаем баланс…',
+      unavailable: 'Баланс баллов сейчас недоступен.',
+    },
     extensionPage: {
       back: 'К профилю',
       loading: 'Загрузка страницы…',

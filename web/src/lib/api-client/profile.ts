@@ -60,6 +60,7 @@ function displayPage(value: unknown): value is NoticePage {
 }
 
 export interface ProfileNotice {
+  pointsGoal?: { target: number; below: LocalizedText; reached: LocalizedText };
   page?: NoticePage;
   blocks?: ProfileBlock[];
   id: string;
@@ -81,7 +82,19 @@ export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNot
     card?.component === "notice" && typeof card.id === "string" &&
     (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
     localized(card.title) && localized(card.message) &&
+    (card.pointsGoal === undefined || (Number.isInteger(card.pointsGoal?.target) &&
+      card.pointsGoal.target >= 1 && card.pointsGoal.target <= 1_000_000 &&
+      localized(card.pointsGoal.below) && localized(card.pointsGoal.reached))) &&
     displayBlocks(card.blocks) && (card.page === undefined || displayPage(card.page)));
+}
+
+export async function getExtensionPoints(accountId: string, signal: AbortSignal) {
+  const { data } = await apiClient.get<unknown>("/me/extension-points", { signal, timeout: 5000 });
+  if (!data || typeof data !== "object" || !("accountId" in data) || data.accountId !== accountId ||
+    !("points" in data) || typeof data.points !== "number" || !Number.isSafeInteger(data.points) ||
+    !("ids" in data) || !Array.isArray(data.ids) || data.ids.length > 4 ||
+    !data.ids.every(id => typeof id === "string")) return null;
+  return { points: data.points, ids: data.ids as string[] };
 }
 
 export const updateLanguage = (language: string) =>

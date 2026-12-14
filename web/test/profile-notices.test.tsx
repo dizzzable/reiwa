@@ -128,3 +128,57 @@ it("opens a local extension page, handles denied clipboard access and drops revo
     client.clear();
   }
 });
+
+it("keeps personal progress scoped to the current account and active installation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Клуб", en: "Club" };
+  const pointsGoal = { target: 500, below: { ru: "Собирайте", en: "Keep going" }, reached: { ru: "Успех", en: "Success" } };
+  const card = { id: "club", component: "notice", tone: "info", title, message: title, pointsGoal };
+  let response = { accountId: "a", points: 125, ids: ["club"] };
+  const get = vi.spyOn(apiClient, "get").mockImplementation(async path => ({
+    data: path === "/me/extension-cards" ? [card, { ...card, id: "bad", pointsGoal: null }] : response,
+  }) as never);
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const session = (id: string | null) => client.setQueryData(["session"], id ? { id } : null);
+  const progress = () => container.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow");
+  try {
+    session("a");
+    await act(async () => root.render(<QueryClientProvider client={client}><ProfileNotices /></QueryClientProvider>));
+    await tick(10);
+    await tick(10);
+    expect(container.querySelectorAll("article")).toHaveLength(1);
+    expect(container.textContent).toContain("125 / 500");
+    expect(container.textContent).toContain("Собирайте");
+    expect(progress()).toBe("25");
+    act(() => { session("b"); });
+    await tick(10);
+    await tick(10);
+    expect(container.textContent).not.toContain("125");
+    expect(progress()).toBeUndefined();
+    response = { accountId: "b", points: 500, ids: ["club"] };
+    await tick(30_010);
+    expect(progress()).toBe("100");
+    expect(container.textContent).toContain("Успех");
+    response = { ...response, points: 751 };
+    await tick(30_010);
+    expect(progress()).toBe("100");
+    expect(container.textContent).toContain("751 / 500");
+    response = { ...response, ids: ["other"] };
+    await tick(30_010);
+    expect(progress()).toBeUndefined();
+    response = { ...response, ids: ["club"], points: 0 };
+    await tick(30_010);
+    expect(progress()).toBe("0");
+    act(() => { session(null); });
+    await tick(10);
+    expect(progress()).toBeUndefined();
+    expect(get).toHaveBeenCalledWith("/me/extension-points", expect.objectContaining({ timeout: 5000 }));
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});

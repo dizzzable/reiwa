@@ -3,7 +3,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
-import { profileNoticeReader } from "../lib/profile-notices.js";
+import { profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
 import type { AuthRequest } from "../middleware/session.js";
@@ -51,6 +51,17 @@ export function createProfileRouter(deps: {
   });
   router.get("/me/extension-cards", requireSession, async (_req, res) => {
     res.set("Cache-Control", "no-store").json(await notices());
+  });
+
+  router.get("/me/extension-points", requireSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      if (!adminClient || !(await panelCapabilities.can(PANEL_CAPABILITY.extensionCards))) return res.json(null);
+      const identity = resolveUserIdentity(req);
+      return res.json(await readExtensionPoints(adminClient.user.getExtensionPoints(identity), identity.userId));
+    } catch {
+      return res.json(null);
+    }
   });
 
   // GET /api/v1/session

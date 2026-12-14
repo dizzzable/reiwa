@@ -58,6 +58,7 @@ const CONTRACT: ReadonlyArray<readonly [id: string, since: string]> = [
   ['web.lifetime-subscription', '0.9.7.53'],
   ['web.bell-addon-not-applied', '0.9.7.53'],
   ['web.panel-timezone-dates', '0.9.7.53'],
+  ['web.extension-points', '0.9.7.69'],
   ['web.extension-cards', '0.9.7.69'],
   ['api.appearance-report', '0.9.7.53'],
   ['api.config-version-poll', '0.9.7.53'],

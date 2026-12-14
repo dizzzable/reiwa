@@ -3,7 +3,8 @@ import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Copy, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
+import { useSession } from "@/hooks/use-session";
+import { getExtensionPoints, getProfileNotices, type ProfileNotice } from "@/lib/api-client/profile";
 
 const icons = { info: Info, success: CircleCheck, warning: TriangleAlert };
 
@@ -67,6 +68,7 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
               <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">
                 {card.message[locale]}
               </p>
+              {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
               {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
               {card.page && (
                 <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
@@ -79,6 +81,57 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
         );
       })}
     </section>
+  );
+}
+
+function PointsGoal({ id, goal, locale }: {
+  id: string;
+  goal: NonNullable<ProfileNotice["pointsGoal"]>;
+  locale: "ru" | "en";
+}) {
+  const { t } = useTranslation();
+  const { session } = useSession();
+  const accountId = session?.isBlocked ? undefined : session?.id;
+  const query = useQuery({
+    queryKey: ["profile", "extension-points", accountId],
+    enabled: !!accountId,
+    queryFn: ({ signal }) => accountId ? getExtensionPoints(accountId, signal) : null,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const data = accountId && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : null;
+  if (!data?.ids.includes(id)) {
+    return <p role="status" className="pt-2 text-xs text-(--brand-muted-foreground)">
+      {t(query.isFetching ? "settings.pointsGoal.loading" : "settings.pointsGoal.unavailable")}
+    </p>;
+  }
+
+  const { points } = data;
+  const reached = points >= goal.target;
+  const percent = Math.min(100, Math.max(0, Math.floor(100 * points / goal.target)));
+  const format = new Intl.NumberFormat(locale);
+  const label = t("settings.pointsGoal.balance");
+  const amount = format.format(points) + " / " + format.format(goal.target);
+  return (
+    <div className="my-3 grid gap-2 rounded-[var(--radius-card)] bg-(--color-surface-high) p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="text-xs text-(--brand-muted-foreground)">{label}</span>
+        <strong className="text-lg tabular-nums" dir="ltr">{amount}</strong>
+      </div>
+      <div role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuetext={amount}
+        className="h-2 overflow-hidden rounded-[var(--radius-pill)] bg-(--color-border-soft)">
+        <div className="h-full rounded-[var(--radius-pill)] bg-(--brand-primary)" style={{ width: percent + "%" }} />
+      </div>
+      <p className="flex items-center gap-1 text-xs font-medium text-(--brand-ink-text)">
+        {reached && <CircleCheck aria-hidden className="size-4" />}
+        {reached ? t("settings.pointsGoal.reached") :
+          t("settings.pointsGoal.remaining", { amount: format.format(goal.target - points) })}
+      </p>
+      <p className="whitespace-pre-wrap leading-relaxed" dir="auto">{(reached ? goal.reached : goal.below)[locale]}</p>
+    </div>
   );
 }
 
@@ -159,6 +212,7 @@ function ExtensionPage({ card, loading, locale }: {
           <h1 className="text-xl font-semibold tracking-tight" dir="auto">{page.title[locale]}</h1>
           <PageImage image={page.image} locale={locale} />
           <p className="whitespace-pre-wrap leading-relaxed text-(--brand-muted-foreground)" dir="auto">{page.message[locale]}</p>
+          {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
           {page.blocks && <NoticeBlocks blocks={page.blocks} locale={locale} />}
           {page.code && <VisibleCode key={page.code} code={page.code} />}
         </article>

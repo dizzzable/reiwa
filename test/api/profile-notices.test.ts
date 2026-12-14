@@ -15,13 +15,14 @@ const card = {
 
 function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
+  const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
   const app = express();
   if (signedIn) app.use((req, _res, next) => {
-    req.webSession = { userId: 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
+    req.webSession = { userId: req.headers['x-fixture'] === 'b' ? 'user-b' : 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getProfileNotices } } as never,
+    adminClient: { user: { getProfileNotices, getExtensionPoints } } as never,
     sessionStore: null,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -29,7 +30,10 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     }) } as never,
   }));
   return {
-    getProfileNotices,
+    getProfileNotices, getExtensionPoints,
+    balance: (account = 'a') => sendSocketless(app, {
+      method: 'GET', url: '/me/extension-points?userId=ignored', headers: { 'x-fixture': account },
+    }),
     read: () => sendSocketless(app, { method: 'GET', url: '/me/extension-cards' }),
   };
 }
@@ -61,6 +65,31 @@ describe('subscriber notice projection', () => {
     expect((await read()).body).toEqual([]);
     getProfileNotices.mockResolvedValueOnce(Array(5).fill(card));
     expect((await read()).body).toEqual([]);
+  });
+
+  it('keeps the common goal separate and resolves concurrent balances using only the signed-in identity', async () => {
+    const { read, getProfileNotices, balance, getExtensionPoints } = fixture();
+    const pointsGoal = { target: 200, below: card.title, reached: card.message };
+    getProfileNotices.mockResolvedValueOnce([{ ...card, pointsGoal, points: 9999, accountId: 'hidden' }]);
+    expect((await read()).body).toEqual([{ ...card, pointsGoal }]);
+    getProfileNotices.mockResolvedValueOnce([{ ...card, pointsGoal: { ...pointsGoal, target: 0 } }]);
+    expect((await read()).body).toEqual([]);
+    getExtensionPoints.mockImplementation(async ({ userId }) => ({
+      accountId: userId, points: userId === 'user-a' ? 0 : 210, ids: [card.id], extra: 'private',
+    }));
+    const [a, b] = await Promise.all([balance(), balance('b')]);
+    expect(a.headers['cache-control']).toBe('private, no-store');
+    expect(a.body).toEqual({ accountId: 'user-a', points: 0, ids: [card.id] });
+    expect(b.body).toEqual({ accountId: 'user-b', points: 210, ids: [card.id] });
+    expect(getExtensionPoints).toHaveBeenCalledTimes(2);
+    expect(getProfileNotices).toHaveBeenCalledTimes(2);
+    getExtensionPoints.mockResolvedValueOnce(b.body).mockRejectedValueOnce(new Error('offline'));
+    expect((await balance()).body).toBeNull();
+    expect((await balance()).body).toBeNull();
+    expect((await fixture(false).balance()).status).toBe(401);
+    const old = fixture(true, []);
+    expect((await old.balance()).body).toBeNull();
+    expect(old.getExtensionPoints).not.toHaveBeenCalled();
   });
 
   it('projects only valid display blocks and keeps unrelated cards available', async () => {
