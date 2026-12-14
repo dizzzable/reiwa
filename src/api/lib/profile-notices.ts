@@ -7,6 +7,14 @@ function localized(limit: number) {
   return z.object({ ru: text, en: text });
 }
 
+const blockLabel = localized(64);
+const blocks = z.array(z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('metric'), label: blockLabel, value: localized(40) }),
+  z.strictObject({ type: z.literal('progress'), label: blockLabel, percent: z.int().min(0).max(100) }),
+  z.strictObject({ type: z.literal('list'), items: z.array(localized(100)).min(1).max(5) }),
+  z.strictObject({ type: z.literal('details'), label: blockLabel, body: localized(400) }),
+])).min(1).max(4).optional();
+
 // Project only the display contract. Never forward the upstream object itself.
 const notice = z.object({
   id: z.uuid(),
@@ -14,6 +22,7 @@ const notice = z.object({
   tone: z.enum(['info', 'warning', 'success']),
   title: localized(64),
   message: localized(400),
+  blocks,
 });
 
 function project(input: unknown) {
@@ -29,13 +38,16 @@ function project(input: unknown) {
 export function profileNoticeReader(fetchNotices: () => Promise<unknown>) {
   // The projection is identical for all signed-in subscribers. Coalesce concurrent
   // requests only; a completed response can already have been revoked.
-  let pending: Promise<unknown> | undefined;
-  return async () => {
-    pending ??= fetchNotices().finally(() => { pending = undefined; });
+  let pending: Promise<ReturnType<typeof project>> | undefined;
+  async function load() {
     try {
-      return project(await firstAnswer({ fetched: pending, budgetMs: 2500 }));
+      return project(await firstAnswer({ fetched: fetchNotices(), budgetMs: 2500 }));
     } catch {
       return [];
     }
+  }
+  return () => {
+    pending ??= load().finally(() => { pending = undefined; });
+    return pending;
   };
 }

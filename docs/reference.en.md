@@ -41,8 +41,9 @@ docker compose logs --tail=60 reiwa reiwa-bot
 ## Profile notices (private pilot)
 
 With a compatible Rezeis and Reiwa pair, the operator can place up to four
-text notices, such as support hours, under the subscriber's name. They appear
-only after sign-in. Rezeis manages messages and permissions. The visible profile
+notices under the subscriber's name after sign-in. Cards can include metrics,
+progress bars, lists and expandable details. All subscribers see the same
+content. Rezeis manages messages and permissions. The visible profile
 checks for changes through the Reiwa API every 30 seconds. When offline, notices
 disappear without blocking other settings. The cabinet neither installs `.rzx`
 packages nor runs extension code.

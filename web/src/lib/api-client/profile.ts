@@ -11,7 +11,30 @@ interface LocalizedText {
   en: string;
 }
 
-interface ProfileNotice {
+type ProfileBlock =
+  | { type: "metric"; label: LocalizedText; value: LocalizedText }
+  | { type: "progress"; label: LocalizedText; percent: number }
+  | { type: "list"; items: LocalizedText[] }
+  | { type: "details"; label: LocalizedText; body: LocalizedText };
+
+function displayBlock(block: unknown): block is ProfileBlock {
+  if (!block || typeof block !== "object" || !("type" in block)) return false;
+  if (block.type === "list") {
+    return "items" in block && Array.isArray(block.items) &&
+      block.items.length > 0 && block.items.length <= 5 && block.items.every(localized);
+  }
+  if (!("label" in block) || !localized(block.label)) return false;
+  switch (block.type) {
+    case "metric": return "value" in block && localized(block.value);
+    case "details": return "body" in block && localized(block.body);
+    case "progress": return "percent" in block && typeof block.percent === "number" &&
+      Number.isInteger(block.percent) && block.percent >= 0 && block.percent <= 100;
+    default: return false;
+  }
+}
+
+export interface ProfileNotice {
+  blocks?: ProfileBlock[];
   id: string;
   component: "notice";
   title: LocalizedText;
@@ -30,7 +53,9 @@ export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNot
   return data.filter((card): card is ProfileNotice =>
     card?.component === "notice" && typeof card.id === "string" &&
     (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
-    localized(card.title) && localized(card.message));
+    localized(card.title) && localized(card.message) &&
+    (card.blocks === undefined || (Array.isArray(card.blocks) && card.blocks.length > 0 &&
+      card.blocks.length <= 4 && card.blocks.every(displayBlock))));
 }
 
 export const updateLanguage = (language: string) =>

@@ -63,6 +63,25 @@ describe('subscriber notice projection', () => {
     expect((await read()).body).toEqual([]);
   });
 
+  it('projects only valid display blocks and keeps unrelated cards available', async () => {
+    const { read, getProfileNotices } = fixture();
+    const label = card.title;
+    const blocks = [
+      { type: 'metric', label, value: card.message },
+      { type: 'progress', label, percent: 100 },
+      { type: 'list', items: [card.message] },
+      { type: 'details', label, body: card.message },
+    ];
+    const invalid = { ...card, id: 'aaaae288-bf79-4a3c-b66c-48def01298af' };
+    getProfileNotices.mockResolvedValueOnce([
+      { ...card, blocks, metadata: 'private' },
+      { ...invalid, blocks: [{ ...blocks[1], percent: 101 }] },
+      { ...invalid, blocks: [{ ...blocks[3], url: 'external' }] },
+      { ...invalid, blocks: [{ type: 'list', items: [] }] },
+    ]);
+    expect((await read()).body).toEqual([{ ...card, blocks }]);
+  });
+
   it('bounds waiting for an unavailable panel and coalesces concurrent reads', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(() => new Promise<unknown>(() => {}));
@@ -71,5 +90,8 @@ describe('subscriber notice projection', () => {
     await vi.advanceTimersByTimeAsync(2500);
     expect(await requests).toEqual([[], []]);
     expect(fetch).toHaveBeenCalledTimes(1);
+    fetch.mockResolvedValueOnce([card]);
+    expect(await read()).toEqual([card]);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
