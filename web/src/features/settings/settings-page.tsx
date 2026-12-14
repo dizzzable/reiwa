@@ -37,6 +37,7 @@ import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useSignOut } from "@/features/auth/use-sign-out";
 import { profileName } from "@/components/layout/profile-avatar";
 import { AvatarEditor } from "./avatar-editor";
+import { ProfileNotices } from "./profile-notices";
 import { SignOutConfirmDialog } from "@/components/layout/sign-out-confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FlagIcon } from "@/components/ui/flag-icon";
@@ -170,6 +171,8 @@ export default function SettingsPage() {
           {statusText}
         </p>
       </motion.div>
+
+      <ProfileNotices />
 
       {/* ── Menu Items ── */}
       <motion.div

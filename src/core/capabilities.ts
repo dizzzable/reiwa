@@ -165,6 +165,11 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     since: '0.9.7.53',
     implementedBy: 'web/src/lib/operator-time-zone-provider.tsx',
   },
+  {
+    id: 'web.extension-cards',
+    since: '0.9.7.69',
+    implementedBy: 'web/src/features/settings/profile-notices.tsx',
+  },
   // The API tells the panel which appearance fields it did not take, for
   // «Кабинет не принял часть оформления» on «WEB Reiwa».
   {

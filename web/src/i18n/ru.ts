@@ -958,6 +958,8 @@ export const ru = {
     languageUpdated: 'Язык обновлён',
     languageUpdateError: 'Не удалось обновить язык',
     statusActive: 'Активен',
+    serviceNotices: 'Сообщения сервиса',
+    noticeTone: { info: 'Информация', success: 'Успех', warning: 'Предупреждение' },
     statusBlocked: 'Заблокирован',
     privacy: 'Конфиденциальность',
     privacySub: 'Пароль, привязка Telegram и Email',

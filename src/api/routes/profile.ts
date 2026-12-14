@@ -3,6 +3,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
+import { profileNoticeReader } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
 import type { AuthRequest } from "../middleware/session.js";
@@ -43,6 +44,14 @@ export function createProfileRouter(deps: {
   // out a moment ago must not get its last minute in (`fresh-session-check.ts`).
   const requireFreshSession = createFreshSessionCheck(adminClient?.webAuth ?? null);
   const router = Router();
+
+  const notices = profileNoticeReader(async () => {
+    if (!adminClient || !(await panelCapabilities.can(PANEL_CAPABILITY.extensionCards))) return [];
+    return adminClient.user.getProfileNotices();
+  });
+  router.get("/me/extension-cards", requireSession, async (_req, res) => {
+    res.set("Cache-Control", "no-store").json(await notices());
+  });
 
   // GET /api/v1/session
   //

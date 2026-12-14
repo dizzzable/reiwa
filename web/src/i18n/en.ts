@@ -928,6 +928,8 @@ export const en: RuDict = {
     languageUpdated: 'Language updated',
     languageUpdateError: 'Failed to update language',
     statusActive: 'Active',
+    serviceNotices: 'Service notices',
+    noticeTone: { info: 'Information', success: 'Success', warning: 'Warning' },
     statusBlocked: 'Blocked',
     privacy: 'Privacy',
     privacySub: 'Password, Telegram & Email linking',

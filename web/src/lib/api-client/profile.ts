@@ -6,6 +6,33 @@
  */
 import { apiClient } from "./transport.js";
 
+interface LocalizedText {
+  ru: string;
+  en: string;
+}
+
+interface ProfileNotice {
+  id: string;
+  component: "notice";
+  title: LocalizedText;
+  message: LocalizedText;
+  tone: "info" | "success" | "warning";
+}
+
+function localized(value: unknown): value is LocalizedText {
+  return !!value && typeof value === "object" &&
+    "ru" in value && typeof value.ru === "string" && "en" in value && typeof value.en === "string";
+}
+
+export async function getProfileNotices(signal: AbortSignal): Promise<ProfileNotice[]> {
+  const { data } = await apiClient.get<unknown>("/me/extension-cards", { signal, timeout: 5000 });
+  if (!Array.isArray(data) || data.length > 4) return [];
+  return data.filter((card): card is ProfileNotice =>
+    card?.component === "notice" && typeof card.id === "string" &&
+    (card.tone === "info" || card.tone === "success" || card.tone === "warning") &&
+    localized(card.title) && localized(card.message));
+}
+
 export const updateLanguage = (language: string) =>
   apiClient.patch("/me/language", { language }).then((r) => r.data);
 
