@@ -29,6 +29,12 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 vi.mock("@/lib/api-client", () => ({ deleteSubscriptionDevice: vi.fn(), regenerateSubscriptionLink: vi.fn() }));
 vi.mock("@/lib/operator-time-zone", () => ({ useOperatorTimeZone: () => "UTC" }));
 
+const encoderLoaded = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/local-qr", async (importOriginal) => {
+  encoderLoaded();
+  return importOriginal();
+});
+
 import { DevicesList } from "../src/features/dashboard/components/devices-list";
 import type { HwidDevice } from "../src/types/api";
 
@@ -116,6 +122,7 @@ describe("the free-slot row", () => {
 describe("the code it opens", () => {
   it("is the selected subscription's own link, named, with the slots left", async () => {
     show({});
+    expect(encoderLoaded).not.toHaveBeenCalled();
     await act(async () => {
       row()?.click();
     });
@@ -125,9 +132,21 @@ describe("the code it opens", () => {
       });
     }
     const code = document.querySelector<HTMLImageElement>('img[alt="devices.addTitle"]');
+    expect(encoderLoaded).toHaveBeenCalledOnce();
     expect(code, "the QR code is drawn").not.toBeNull();
     expect(code?.src.startsWith("data:image/svg+xml")).toBe(true);
     expect(document.body.textContent).toContain("Стандарт · devices.addSlots:1");
     expect(document.body.textContent).toContain("devices.addCopy");
+  });
+  it("keeps the copy action when the QR module is unavailable", async () => {
+    vi.doMock("@/components/ui/local-qr", () => { throw new Error("offline"); });
+    try {
+      show({});
+      await act(async () => { row()?.click(); });
+      await vi.waitFor(() => expect(document.body.textContent).toContain("devices.addCodeUnavailable"));
+      expect(document.body.textContent).toContain("devices.addCopy");
+    } finally {
+      vi.doUnmock("@/components/ui/local-qr");
+    }
   });
 });

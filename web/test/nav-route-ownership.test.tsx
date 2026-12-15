@@ -37,15 +37,20 @@ import { DEVICE_NAV_ROUTE } from "@/components/layout/nav-config";
 const state = vi.hoisted(() => ({
   navItems: [] as NavItemSetting[],
   partnerActive: false,
+  readPartner: vi.fn(),
+  readSupport: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@/hooks/use-partner-status", () => ({
-  usePartnerStatus: () => ({ status: { isActive: state.partnerActive }, isLoading: false }),
+  usePartnerStatus: (enabled: boolean) => {
+    state.readPartner(enabled);
+    return { status: { isActive: state.partnerActive }, isLoading: false };
+  },
 }));
-vi.mock("@/hooks/use-support-unread", () => ({ useSupportUnread: () => 0 }));
+vi.mock("@/hooks/use-support-unread", () => ({ useSupportUnread: (visible: boolean) => state.readSupport(visible) ?? 0 }));
 vi.mock("@/lib/branding-provider", () => ({
   useBranding: () => ({ branding: { navItems: state.navItems } }),
 }));
@@ -101,6 +106,18 @@ function tabsFor(navItems: NavItemSetting[], partnerActive: boolean): readonly N
 const ALL_HIDDEN: NavItemSetting[] = NAV_DESTINATIONS.map((id) => ({ id, visible: false }));
 
 describe("nav route ownership", () => {
+  it("only requests partner and support data for effective destinations", () => {
+    tabsFor(ALL_HIDDEN, false);
+    expect(state.readPartner).toHaveBeenLastCalledWith(false);
+    expect(state.readSupport).toHaveBeenLastCalledWith(false);
+    tabsFor([{ id: "referrals", visible: true }, { id: "support", visible: true }], false);
+    expect(state.readPartner).toHaveBeenLastCalledWith(true);
+    expect(state.readSupport).toHaveBeenLastCalledWith(true);
+    // A fourth optional destination is not displayed.
+    tabsFor(["promo", "activity", "plans", "support"].map((id) => ({ id: id as NavDestinationId, visible: true })), false);
+    expect(state.readSupport).toHaveBeenLastCalledWith(false);
+  });
+
   for (const partnerActive of [false, true]) {
     const who = partnerActive ? "an active partner" : "an ordinary user";
 

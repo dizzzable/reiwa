@@ -32,6 +32,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 import { cn } from "@/lib/utils";
+import { navIntent } from "./nav-loaders";
 import { useBranding } from "@/lib/branding-provider";
 import {
   BOTTOM_NAV_CAPSULE_BORDER_PX,
@@ -115,6 +116,7 @@ export function BottomNav() {
               <li key={tab.to} className="relative min-w-0">
                 <NavLink
                   to={tab.to}
+                  {...navIntent(tab.to, isActive)}
                   data-testid={tab.testId}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
@@ -202,6 +204,7 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
             <m.li key={tab.to} layout="position" transition={glide} className="relative min-w-0">
               <NavLink
                 to={tab.to}
+                {...navIntent(tab.to, active)}
                 data-testid={tab.testId}
                 aria-label={badge ? `${tab.label}, ${i18n.t("dashboard.unread", { count: badge })}` : tab.label}
                 aria-current={active ? "page" : undefined}

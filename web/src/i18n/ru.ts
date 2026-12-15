@@ -1805,6 +1805,7 @@ export const ru = {
     addSlots_few: 'свободно {{count}} места',
     addSlots_many: 'свободно {{count}} мест',
     addSlots_other: 'свободно {{count}} места',
+    addCodeUnavailable: 'Не удалось загрузить QR-код. Скопируйте ссылку ниже или обновите страницу.',
     addCopy: 'Скопировать ссылку',
   },
   subscriptionPicker: {

@@ -16,7 +16,7 @@ import { AnimatePresence } from "motion/react";
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 
 import { SpotlightOverlay } from "./components/spotlight-overlay";
 import { TourTooltip } from "./components/tour-tooltip";
@@ -79,8 +79,14 @@ export function useOnboardingContext() {
   return useContext(OnboardingContext);
 }
 
-interface AllSubscriptionsShape {
-  subscriptions?: Array<{ status?: string }>;
+const subscriptionList = {
+  queryKey: subscriptionQueryKeys.all,
+  queryFn: getAllSubscriptions,
+  staleTime: 30_000,
+};
+
+function hasUsableSubscription(data: Awaited<ReturnType<typeof getAllSubscriptions>>) {
+  return data.subscriptions.some((s) => s.status === "ACTIVE" || s.status === "LIMITED");
 }
 
 export function OnboardingTourProvider({ children }: PropsWithChildren) {
@@ -98,17 +104,18 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
   // subscription», and telling the two apart is what keeps a hint from
   // drawing in the beat before this read lands. See
   // `onboardingTourMayStillStart`.
+  // This provider lives below the account and access gates. Start its existing
+  // read before mounting the header widgets. The dashboard shares the request
+  // and cache, without blocking navigation or waiting for the tour.
+  usePrefetchQuery(subscriptionList);
   const {
-    data: subsData,
+    data: hasActiveSubscription = false,
     isPending: subscriptionsPending,
-    fetchStatus: subscriptionsFetchStatus,
-  } = useQuery<AllSubscriptionsShape>({
-    queryKey: subscriptionQueryKeys.all,
-    queryFn: getAllSubscriptions as () => Promise<AllSubscriptionsShape>,
-    staleTime: 30_000,
+    isPaused: subscriptionsPaused,
+  } = useQuery({
+    ...subscriptionList,
+    select: hasUsableSubscription,
   });
-  const hasActiveSubscription =
-    subsData?.subscriptions?.some((s) => s.status === "ACTIVE" || s.status === "LIMITED") ?? false;
   // Set when the auto-start stops waiting — whether it started the tour or
   // gave up waiting for the page. The flag the start reads (`shouldAutoStart`)
   // only falls once the server confirms the tour was seen, so without this a
@@ -271,7 +278,7 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
             // The tour will not start off a paused read either, so there is
             // nothing to wait for.
             subscriptionsAnswered:
-              !subscriptionsPending || subscriptionsFetchStatus === "paused",
+              !subscriptionsPending || subscriptionsPaused,
             hasActiveSubscription,
             hasPendingProvisioning,
           }),

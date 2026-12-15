@@ -31,9 +31,11 @@ const SDK_LAUNCH_PARAMS_KEY = "__telegram__initParams";
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let observed: boolean | null = null;
+const renders: boolean[] = [];
 
 function Probe() {
   observed = useIsDesktop();
+  renders.push(observed);
   return null;
 }
 
@@ -55,6 +57,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   __resetTelegramLaunchCaptureForTests();
   observed = null;
+  renders.length = 0;
   // The whole point: the bridge never arrives. telegram.org is unreachable.
   Reflect.deleteProperty(window as unknown as Record<string, unknown>, "Telegram");
   // A wide viewport — Telegram Web, or Telegram Desktop maximised. jsdom has no
@@ -101,6 +104,33 @@ describe("useIsDesktop inside a Mini App with no Telegram SDK", () => {
     expect(window.location.hash).toBe("");
 
     expect(mountProbe()).toBe(false);
+  });
+
+  it("mounts the desktop shell directly and follows changes on legacy WebViews", () => {
+    let notify = () => {};
+    const media = {
+      matches: true,
+      addListener: (listener: () => void) => { notify = listener; },
+      removeListener: vi.fn(),
+    };
+    vi.stubGlobal("matchMedia", () => media);
+    expect(mountProbe()).toBe(true);
+    expect(renders).toEqual([true]);
+    media.matches = false;
+    act(() => notify());
+    expect(observed).toBe(false);
+    act(() => root?.unmount());
+    root = null;
+    expect(media.removeListener).toHaveBeenCalledWith(notify);
+  });
+
+  it("handles display changes without matchMedia", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    vi.stubGlobal("innerWidth", 390);
+    expect(mountProbe()).toBe(false);
+    vi.stubGlobal("innerWidth", 1280);
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(observed).toBe(true);
   });
 
   it("still returns true for a genuine wide browser viewport", () => {

@@ -1770,6 +1770,7 @@ export const en: RuDict = {
     addSlots_few: '{{count}} slots free',
     addSlots_many: '{{count}} slots free',
     addSlots_other: '{{count}} slots free',
+    addCodeUnavailable: 'The QR code could not be loaded. Copy the link below or reload the page.',
     addCopy: 'Copy the link',
   },
   subscriptionPicker: {

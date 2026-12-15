@@ -11,16 +11,17 @@ import { useSession } from './use-session'
  * events read and invalidates this key). Shared so the Support nav item badge
  * and the header bell stay in lockstep.
  */
-export function useSupportUnread(): number {
+export function useSupportUnread(visible: boolean): number {
   const { isAuthenticated } = useSession()
 
   const { data } = useQuery({
     queryKey: ['notifications'],
     queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && visible,
+    select: supportUnreadTotal,
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
 
-  return supportUnreadTotal(data)
+  return visible ? data ?? 0 : 0
 }

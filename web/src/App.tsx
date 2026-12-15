@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router";
 import { lazy, Suspense } from "react";
+import { navLoaders } from "@/components/layout/nav-loaders";
 import { useAdAttribution } from "@/hooks/use-ad-attribution";
 import { useDeviceSignals } from "@/hooks/use-device-signals";
 import { useTelegramWebApp } from "@/hooks/use-telegram-webapp";
@@ -104,13 +105,11 @@ const RecoverSubscriptionPage = lazy(() => import("@/features/auth/recover-subsc
 const ResetPasswordPage = lazy(() => import("@/features/auth/reset-password-page"));
 const SignInPage = lazy(() => import("@/features/auth/sign-in-page"));
 const ChangePasswordPage = lazy(() => import("@/features/auth/change-password-page"));
-const DashboardPage = lazy(() => import("@/features/dashboard/dashboard-page"));
+const DashboardPage = lazy(navLoaders["/dashboard"]);
 const SubscriptionPage = lazy(
   () => import("@/features/subscription/subscription-page"),
 );
-const DevicesPage = lazy(
-  () => import("@/features/subscription/devices-page"),
-);
+const DevicesPage = lazy(navLoaders["/subscription/devices"]);
 // The page with every instruction or the guided walk, as the panel's
 // `connectScreenMode` says (`features/connect/connect-route.tsx`).
 const ConnectPage = lazy(
@@ -121,10 +120,8 @@ const ConnectOpenPage = lazy(
 );
 const AuthOpenPage = lazy(() => import("@/features/auth/auth-open-page"));
 const OpenInBrowserPage = lazy(() => import("@/features/auth/open-in-browser-page"));
-const PartnerPage = lazy(
-  () => import("@/features/partner/partner-page"),
-);
-const PlansPage = lazy(() => import("@/features/plans/plans-page"));
+const PartnerPage = lazy(navLoaders["/partner"]);
+const PlansPage = lazy(navLoaders["/plans"]);
 const PublicTariffsPage = lazy(() => import("@/features/plans/public-tariffs-page"));
 const PurchasePage = lazy(() => import("@/features/purchase/purchase-page"));
 const RenewalPage = lazy(() => import("@/features/renewal/renewal-page"));
@@ -136,10 +133,10 @@ const PaymentReturn = lazy(
 const PaymentReturnTelegram = lazy(
   () => import("@/features/payment/payment-return-telegram-page"),
 );
-const ActivityPage = lazy(() => import("@/features/activity/activity-page"));
-const PromoPage = lazy(() => import("@/features/promo/promo-page"));
-const ReferralsPage = lazy(() => import("@/features/referrals/referrals-page"));
-const SettingsPage = lazy(() => import("@/features/settings/settings-page"));
+const ActivityPage = lazy(navLoaders["/activity"]);
+const PromoPage = lazy(navLoaders["/promo"]);
+const ReferralsPage = lazy(navLoaders["/referrals"]);
+const SettingsPage = lazy(navLoaders["/settings"]);
 const PrivacyPage = lazy(() => import("@/features/settings/privacy-page"));
 const NotificationsSettingsPage = lazy(() => import("@/features/settings/notifications-page"));
 const NotificationsFeedPage = lazy(() => import("@/features/settings/notifications-feed-page"));
@@ -147,9 +144,9 @@ const NotificationsPrefsPage = lazy(() => import("@/features/settings/notificati
 const TransactionsPage = lazy(() => import("@/features/settings/transactions-page"));
 const PaymentMethodsPage = lazy(() => import("@/features/settings/payment-methods-page"));
 const MyAddOnsPage = lazy(() => import("@/features/settings/my-addons-page"));
-const FaqPage = lazy(() => import("@/features/settings/faq-page"));
+const FaqPage = lazy(navLoaders["/settings/faq"]);
 const PromocodesSettingsPage = lazy(() => import("@/features/settings/promocodes-page"));
-const SupportPage = lazy(() => import("@/features/support/support-page"));
+const SupportPage = lazy(navLoaders["/support"]);
 const PointsExchangePage = lazy(() => import("@/features/referrals/points-exchange-page"));
 const WheelPage = lazy(() => import("@/features/wheel/wheel-page"));
 const EventsPage = lazy(() => import("@/features/events/events-page"));

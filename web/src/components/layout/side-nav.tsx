@@ -18,6 +18,7 @@ import { LogOut, MessageSquare } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { navIntent } from "./nav-loaders";
 import { useBranding } from "@/lib/branding-provider";
 import { ReiwaLogo } from "@/components/ui/reiwa-logo";
 import { resolveActiveTabTo, useNavTabs, type NavTab } from "@/components/layout/use-nav-tabs";
@@ -92,6 +93,7 @@ export function SideNav() {
             <li key={tab.to} className="relative">
               <NavLink
                 to={tab.to}
+                {...navIntent(tab.to, isActive)}
                 data-testid={`side-${tab.testId}`}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(

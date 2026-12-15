@@ -65,9 +65,11 @@ import { stubTourTargetRects } from "./support/tour-target-box";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+const childMounted = vi.fn();
 const seen: Array<{ isActive: boolean; autoStartPending: boolean }> = [];
 
 function Probe() {
+  childMounted();
   const { isActive, autoStartPending } = useOnboardingContext();
   seen.push({ isActive, autoStartPending });
   return <div data-testid="tour-state">{`${String(isActive)}/${String(autoStartPending)}`}</div>;
@@ -147,6 +149,14 @@ afterEach(async () => {
 });
 
 describe("useOnboardingContext — the tour's public state", () => {
+  it("starts the shared subscription read before rendering widgets without blocking them", async () => {
+    api.getAllSubscriptions.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    expect(api.getAllSubscriptions).toHaveBeenCalledTimes(1);
+    expect(api.getAllSubscriptions).toHaveBeenCalledBefore(childMounted);
+    expect(state()).toBe("false/true");
+  });
+
   it("pending while the page is not ready, active while it runs, neither once it is skipped", async () => {
     // THE pending window moved. It is no longer a fixed 600 ms sleep; it is the
     // time the dashboard takes to draw the first step's element. So the page is

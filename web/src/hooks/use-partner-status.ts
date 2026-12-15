@@ -17,10 +17,11 @@ import { getPartnerStatus, type PartnerStatus } from "@/lib/api-client";
 
 const FALLBACK: PartnerStatus = { isActive: false };
 
-export function usePartnerStatus() {
+export function usePartnerStatus(enabled: boolean) {
   const query = useQuery<PartnerStatus>({
     queryKey: ["partner-status"],
     queryFn: getPartnerStatus,
+    enabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     retry: 1,

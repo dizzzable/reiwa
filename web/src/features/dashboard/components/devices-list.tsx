@@ -40,7 +40,6 @@ import {
   deleteSubscriptionDevice,
   regenerateSubscriptionLink,
 } from "@/lib/api-client";
-import { LocalQr } from "@/components/ui/local-qr";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadErrorCard } from "@/components/ui/load-error-card";
 import { StadiumButton } from "@/components/ui/stadium-button";
@@ -411,9 +410,7 @@ export function DevicesList({
               forgiving readers there are. */}
           <div className="mt-1 flex justify-center">
             <div className="rounded-[var(--radius-card)] bg-white p-2">
-              {subscriptionUrl ? (
-                <LocalQr url={subscriptionUrl} label={t("devices.addTitle")} size={208} captioned={false} />
-              ) : null}
+              {offerAdd && addOpen && subscriptionUrl ? <DeviceCode key={subscriptionUrl} url={subscriptionUrl} /> : null}
             </div>
           </div>
           <p className="text-center text-xs text-[color:var(--brand-muted-foreground)]">
@@ -477,6 +474,33 @@ export function DevicesList({
           </p>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// Request the encoder only for an open dialog. Keep the dialog, copy action
+// and dashboard usable even if a chunk fails to load on a weak connection.
+function DeviceCode({ url }: { url: string }) {
+  const { t } = useTranslation();
+  const [qr, setQr] = useState<typeof import("@/components/ui/local-qr") | "failed" | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void import("@/components/ui/local-qr").then(
+      (loaded) => { if (active) setQr(loaded); },
+      () => { if (active) setQr("failed"); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  if (qr && qr !== "failed") {
+    return <qr.LocalQr url={url} label={t("devices.addTitle")} size={208} captioned={false} />;
+  }
+
+  // Some WebViews cache failed imports until reload. The link still works.
+  return (
+    <div role="status" className="grid size-[216px] place-items-center rounded-md bg-(--color-surface-high) p-3 text-center text-sm text-(--brand-muted-foreground)">
+      {t(qr === "failed" ? "devices.addCodeUnavailable" : "common.loading")}
     </div>
   );
 }

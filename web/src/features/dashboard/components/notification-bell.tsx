@@ -59,7 +59,9 @@ export function NotificationBell() {
     refetch: refetchFeed,
   } = useQuery({
     queryKey: ["notifications"],
-    queryFn: ({ signal }) => getNotifications(1, RECENT_LIMIT, { signal }),
+    // Shared with Support, Activity and Settings. Slice the preview below,
+    // never leave the full pages with a five-row cache after opening the bell.
+    queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
     enabled: open,
     staleTime: 30_000,
   });
@@ -69,7 +71,7 @@ export function NotificationBell() {
   // counting every OTHER notification type). When Support isn't in the nav the
   // bell keeps surfacing support replies too (legacy behaviour).
   const supportInNav = useSupportInNav();
-  const supportUnread = useSupportUnread();
+  const supportUnread = useSupportUnread(supportInNav);
   const rawCount = unread?.count ?? 0;
   const count = supportInNav ? Math.max(0, rawCount - supportUnread) : rawCount;
   const hasUnread = count > 0;

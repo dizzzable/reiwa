@@ -169,8 +169,10 @@ describe("NotificationBell", () => {
     });
     await settle();
 
+    expect(api.getNotifications).not.toHaveBeenCalled();
     act(() => notificationBellButton().click());
     expect(await waitForButtonByText("activity.markAllRead")).toBeTruthy();
+    expect(api.getNotifications).toHaveBeenCalledWith(1, 20, expect.anything());
 
     act(() => buttonByText("activity.markAllRead").click());
     await settle();

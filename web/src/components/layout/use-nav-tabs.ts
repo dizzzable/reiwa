@@ -45,15 +45,15 @@ export interface NavTab {
  */
 export function useNavTabs(): readonly NavTab[] {
   const { t } = useTranslation();
-  const { status: partner } = usePartnerStatus();
   const { branding } = useBranding();
-  const supportUnread = useSupportUnread();
+  const items = useMemo(
+    () => normalizeNavItems(branding.navItems?.length ? branding.navItems : DEFAULT_NAV),
+    [branding.navItems],
+  );
+  const { status: partner } = usePartnerStatus(items.some((item) => item.visible && item.id === "referrals"));
+  const supportUnread = useSupportUnread(items.some((item) => item.visible && item.id === "support"));
 
   return useMemo<readonly NavTab[]>(() => {
-    const items = normalizeNavItems(
-      branding.navItems && branding.navItems.length > 0 ? branding.navItems : DEFAULT_NAV,
-    );
-
     const visible = new Set<NavDestinationId>(
       items.filter((i) => i.visible).map((i) => i.id),
     );
@@ -177,7 +177,7 @@ export function useNavTabs(): readonly NavTab[] {
     if (!seen.has("subscriptions")) tabs.unshift(registry.subscriptions);
     if (!seen.has("settings")) tabs.push(registry.settings);
     return tabs;
-  }, [partner.isActive, t, branding.navItems, supportUnread]);
+  }, [partner.isActive, t, items, supportUnread]);
 }
 
 /**
