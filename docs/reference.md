@@ -62,10 +62,10 @@ GitHub Container Registry публикует **единый** образ при 
 docker pull ghcr.io/dizzzable/reiwa:latest
 
 # Pin to a specific release
-docker pull ghcr.io/dizzzable/reiwa:v0.9.7.69
+docker pull ghcr.io/dizzzable/reiwa:v0.9.7.70
 ```
 
-Доступные теги: `latest` (последний выпуск — двигается только push'ем тега `v*`), `v0.9.7.69` (тег релиза), `main` (текущая ветка `main`, ещё не выпуск), плюс `sha-<short>` для каждого собранного коммита. Прод-`docker-compose.yml` использует `latest`, то есть получает только выпуски.
+Доступные теги: `latest` (последний выпуск — двигается только push'ем тега `v*`), `v0.9.7.70` (тег релиза), `main` (текущая ветка `main`, ещё не выпуск), плюс `sha-<short>` для каждого собранного коммита. Прод-`docker-compose.yml` использует `latest`, то есть получает только выпуски.
 
 > Один образ обслуживает всё: API на `REIWA_PORT` (по умолчанию `node dist/api/main.js`) раздаёт собранную SPA из `/app/web`, бот — `dist/bot/main.js`, воркер — `dist/worker/main.js`. Роль выбирается командой запуска контейнера.
 
@@ -117,7 +117,7 @@ docker compose up -d
 
 **Обновление:**
 
-> Перед переходом на [Reiwa v0.9.7.69](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.69) обновите [Rezeis и worker до v0.9.7.87](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.87). Проверьте, что миграция `20261214010000_extension_registry` применена и панель доступна.
+> [Reiwa v0.9.7.70](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.70) показывает существующие подписки сразу после получения данных. Обновите кабинет и бота вместе. Можно оставить Rezeis v0.9.7.87 или установить [v0.9.7.88](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.88). После обновления откройте кабинет повторно и проверьте карточку подписки.
 
 Расширения выключены по умолчанию. На тестовом стенде задайте `REZEIS_EXTENSIONS_PREVIEW=true` в окружении API панели. Откройте **Система → Расширения** под DEV с правом `settings:edit`. Вкладки в профиле появятся после включения соответствующих пакетов. [Инструкция по расширениям](https://rezeiwa.rest/docs/modules/how-to/extensions/).
 

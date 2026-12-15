@@ -65,7 +65,7 @@ The operator controls profile photos and mobile tabs in **Rezeis → WEB Reiwa �
 
 ## Updating
 
-Before [Reiwa v0.9.7.69](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.69), update [Rezeis and its worker to v0.9.7.87](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.87). Confirm that `20261214010000_extension_registry` applied and the panel is ready. Run `docker compose pull` in `/opt/reiwa` and repeat the [startup checks](#docker).
+[Reiwa v0.9.7.70](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.70) shows existing subscriptions as soon as the data arrives. You can keep Rezeis v0.9.7.87 or update to [v0.9.7.88](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.88). Run `docker compose pull` in `/opt/reiwa` and repeat the [startup checks](#docker) for the cabinet and bot. Reopen the dashboard to check the subscription card.
 
 Extensions are opt-in. Set `REZEIS_EXTENSIONS_PREVIEW=true` only in the Rezeis API environment on a test instance. Open **System → Extensions** as DEV with `settings:edit`. A profile tab appears after activation on a compatible panel. [Extensions guide](https://rezeiwa.rest/en/docs/modules/how-to/extensions/).
 
