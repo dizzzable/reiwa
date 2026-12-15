@@ -167,7 +167,10 @@ export function SubscriptionCreationMotion({
     );
     const delay = Math.max(1, nextWakeElapsedMs - currentElapsed);
     const timer = window.setTimeout(() => {
-      setElapsedMs(Math.max(0, Date.now() - startTimeRef.current));
+      // A rounded browser clock can still read 599 ms at the 600 ms wake.
+      // Reusing the same checkpoint would leave the effect without a timer.
+      // Advance at least to this boundary and catch up after a suspended tab.
+      setElapsedMs(Math.max(nextWakeElapsedMs, Date.now() - startTimeRef.current));
     }, delay);
     return () => window.clearTimeout(timer);
   }, [nextWakeElapsedMs]);

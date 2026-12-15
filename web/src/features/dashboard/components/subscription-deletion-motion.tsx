@@ -79,7 +79,8 @@ export function SubscriptionDeletionMotion({
   onSuccessExitComplete,
   onRestoreComplete,
 }: SubscriptionDeletionMotionProps) {
-  const [, setClockTick] = useState(0);
+  // An early timer may leave the next boundary unchanged. Rearm it on that tick.
+  const [clockTick, setClockTick] = useState(0);
   const completionRef = useRef<"success" | "restore" | null>(null);
   const elapsedMs = active ? Math.max(0, monotonicNow() - startedAtMs) : 0;
   const state = useMemo(
@@ -109,7 +110,7 @@ export function SubscriptionDeletionMotion({
       Math.max(1, Math.ceil(remaining)),
     );
     return () => window.clearTimeout(timer);
-  }, [active, startedAtMs, state.nextWakeAtMs]);
+  }, [active, startedAtMs, state.nextWakeAtMs, clockTick]);
 
   useEffect(() => {
     if (!active) {
