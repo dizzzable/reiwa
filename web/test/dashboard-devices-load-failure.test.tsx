@@ -45,7 +45,7 @@ vi.mock("motion/react", () => ({
     div: ({ children, ...props }: ComponentProps<"div">) => <div {...props}>{children}</div>,
     span: ({ children, ...props }: ComponentProps<"span">) => <span {...props}>{children}</span>,
   },
-  useReducedMotion: () => true,
+  useReducedMotion: () => false,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api-client", () => api);
@@ -85,7 +85,7 @@ vi.mock("../src/features/dashboard/components/wheel-icon", () => ({
 }));
 vi.mock("../src/features/dashboard/components/contests-icon", () => ({ ContestsIcon: () => null }));
 vi.mock("../src/features/dashboard/components/empty-subscription-cta", () => ({
-  EmptySubscriptionCta: () => null,
+  EmptySubscriptionCta: () => <div data-empty-subscription-buy="" />,
 }));
 vi.mock("../src/features/dashboard/components/trial-cta", () => ({
   TrialCta: () => null,
@@ -118,6 +118,7 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogDescription: ({ children }: { readonly children: ReactNode }) => <p>{children}</p>,
 }));
 
+import { subscriptionQueryKeys } from "../src/lib/subscription-query-keys";
 import DashboardPage from "../src/features/dashboard/dashboard-page";
 
 const SUBSCRIPTION = {
@@ -167,13 +168,14 @@ function cardSlot(): string {
   );
 }
 
-function render(): void {
+function render(cached?: typeof SUBSCRIPTION[]): QueryClient {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  if (cached) queryClient.setQueryData(subscriptionQueryKeys.all, { subscriptions: cached });
   act(() => {
     root?.render(
       <QueryClientProvider client={queryClient}>
@@ -181,6 +183,7 @@ function render(): void {
       </QueryClientProvider>,
     );
   });
+  return queryClient;
 }
 
 beforeEach(() => {
@@ -209,6 +212,40 @@ afterEach(() => {
   notifyManager.setScheduler(defaultScheduler);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("DashboardPage first visit with motion enabled", () => {
+  it("shows a prefetched card and actions in the first render, even with devices pending", async () => {
+    api.getSubscriptionDevices.mockReturnValue(new Promise(() => {}));
+    const client = render([SUBSCRIPTION]);
+    const card = container?.querySelector('[data-tour="subscription-card"]');
+    expect(card).toBeTruthy();
+    expect(container?.querySelector('[data-tour="subscription-actions"]')).toBeTruthy();
+    expect(api.getAllSubscriptions).not.toHaveBeenCalled();
+
+    api.getAllSubscriptions.mockRejectedValue(new Error("offline"));
+    await act(async () => { await client.invalidateQueries({ queryKey: subscriptionQueryKeys.all }); });
+    expect(api.getAllSubscriptions).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector('[data-tour="subscription-card"]')).toBe(card);
+    expect(container?.querySelector("[data-subscriptions-pending]")).toBeNull();
+  });
+
+  it("hands a network response straight to the carousel without a creation sequence", async () => {
+    api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });
+    render();
+    expect(container?.querySelector("[data-subscriptions-pending]")).toBeTruthy();
+    expect(container?.querySelector("[data-creation-stage]")).toBeNull();
+    await settle();
+    expect(container?.querySelector('[data-tour="subscription-actions"]')).toBeTruthy();
+    expect(container?.querySelector("[data-subscriptions-pending]")).toBeNull();
+  });
+
+  it("shows a confirmed empty list immediately", async () => {
+    render([]);
+    expect(container?.querySelector("[data-empty-subscription-buy]")).toBeTruthy();
+    expect(api.getAllSubscriptions).not.toHaveBeenCalled();
+    await settle();
+  });
 });
 
 describe("DashboardPage device read", () => {

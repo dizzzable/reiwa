@@ -2014,8 +2014,6 @@ export const en: RuDict = {
     sync: 'Syncing data…',
     slow: 'The server is taking longer than usual',
     timeout: 'Could not load subscriptions',
-    unavailable: 'No response',
-    ready: 'Subscriptions loaded',
   },
   subscriptionProvisioning: {
     creating: 'Creating subscription',

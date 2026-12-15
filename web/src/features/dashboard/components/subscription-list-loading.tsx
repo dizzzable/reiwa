@@ -1,32 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-import { useBranding } from "@/lib/branding-provider";
-import type { Subscription } from "@/types/api";
-import { SubscriptionCreationMotion } from "./subscription-creation-motion";
-import { resolveSubscriptionCardVisual } from "./subscription-card-visual";
+import { LoaderCircle } from "lucide-react";
 
 interface Props {
-  /** Undefined means no answer; null is a confirmed empty list. */
-  first: Subscription | null | undefined;
-  firstDevice?: string | null;
-  onComplete: () => void;
   onRefresh: () => void;
   onRetry: () => void;
 }
 
-export function SubscriptionListLoading({ first, firstDevice, onComplete, onRefresh, onRetry }: Props) {
+// Mounted only while the list is unknown. Reserve the card's space immediately,
+// but don't flash a loader for fast reads or delay a response to finish motion.
+export function SubscriptionListLoading({ onRefresh, onRetry }: Props) {
   const { t } = useTranslation();
-  const { branding } = useBranding();
-  const visual = useMemo(() => resolveSubscriptionCardVisual(branding, 0), [branding]);
-  const [phase, setPhase] = useState<"loading" | "sync" | "slow" | "timeout">("loading");
-  const answered = first !== undefined;
+  const [phase, setPhase] = useState<"pending" | "loading" | "sync" | "slow" | "timeout">("pending");
 
-  // One deadline per visit/explicit retry. Automatic retries join a slow
-  // in-flight read instead of restarting it.
   useEffect(() => {
-    if (answered) return;
     const timers = [
+      window.setTimeout(() => setPhase("loading"), 200),
       window.setTimeout(() => {
         setPhase("sync");
         onRefresh();
@@ -36,41 +25,29 @@ export function SubscriptionListLoading({ first, firstDevice, onComplete, onRefr
       window.setTimeout(() => setPhase("timeout"), 30_000),
     ];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [answered, onRefresh]);
+  }, [onRefresh]);
 
-  const failed = !answered && phase === "timeout";
-  const loading = t("subscriptionLoading.loading");
-  const error = t("subscriptionLoading.timeout");
   return (
-    <div className="px-5">
-      <SubscriptionCreationMotion
-        visual={visual}
-        backendReady={answered}
-        readySubscription={first ?? null}
-        firstDevice={firstDevice}
-        planName={t("bottomNav.subscriptions")}
-        failed={failed}
-        labels={{
-          badge: failed ? t("subscriptionLoading.unavailable") : t("common.loading"),
-          creating: loading,
-          calibrating: loading,
-          waiting: phase === "sync" ? t("subscriptionLoading.sync") : loading,
-          longWaiting: t("subscriptionLoading.slow"),
-          ready: t("subscriptionLoading.ready"),
-          failed: error,
-          failedHint: error,
-        }}
-        onSequenceComplete={onComplete}
-        onStageChange={(stage) => {
-          // Empty portfolios have no real card to hand off to.
-          if (first === null && stage === "waiting") onComplete();
-        }}
-      />
-      {failed && (
+    <div
+      data-subscriptions-pending=""
+      className="flex h-[190px] flex-col items-center justify-center gap-3 px-5 text-center @sm:h-[210px]"
+    >
+      {phase !== "pending" && (
+        <div
+          role="status"
+          className="flex items-center gap-2 text-sm text-(--brand-muted-foreground) motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+        >
+          {phase !== "timeout" && (
+            <LoaderCircle aria-hidden className="size-4 shrink-0 text-(--brand-primary) motion-safe:animate-spin" />
+          )}
+          {t(`subscriptionLoading.${phase}`)}
+        </div>
+      )}
+      {phase === "timeout" && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 w-full rounded-[var(--radius-item)] bg-(--brand-primary) px-4 py-3 text-sm font-semibold text-(--brand-primary-fg) focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="w-full rounded-[var(--radius-item)] bg-(--brand-primary) px-4 py-3 text-sm font-semibold text-(--brand-primary-fg) focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {t("common.retry")}
         </button>

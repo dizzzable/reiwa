@@ -62,9 +62,6 @@ import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { readSubscriptionParts } from "@/lib/subscription-parts";
 import type { Subscription } from "@/types/api";
 
-// The onboarding provider can fill the list before the dashboard mounts.
-// Remember the first visit separately, in the same cache cleared on sign-out.
-const dashboardVisited = ["dashboard", "visited"] as const;
 const noSubscriptions: readonly Subscription[] = [];
 
 export default function DashboardPage() {
@@ -88,18 +85,18 @@ export default function DashboardPage() {
   const hasPurchaseDiscount = (session?.purchaseDiscount ?? 0) > 0;
   const promoGlowStyle = buildPromoGlowStyle(hasPersonalDiscount, hasPurchaseDiscount);
 
-  // What «Подключить» means — the operator's door switch, read in one place
-  // (`connect-door.ts`) for this page's button, the banner under the card and
-  // the deep link below. The hook owns the catalog read, which also warms the
-  // shared cache so the connect screen opens with its catalog already in hand.
-  const door = useConnectDoor();
-
   // Fetch all subscriptions for the carousel
   const { data: allSubsData, refetch: refetchSubscriptions } = useQuery({
     queryKey: subscriptionQueryKeys.all,
     queryFn: getAllSubscriptions,
     staleTime: 30_000,
   });
+
+  // What «Подключить» means — the operator's door switch, read in one place
+  // (`connect-door.ts`) for this page's button, the banner under the card and
+  // the deep link below. The hook owns the catalog read, which also warms the
+  // shared cache so the connect screen opens with its catalog already in hand.
+  const door = useConnectDoor();
 
   // Capacity for multi-sub Buy gating (effective max folds per-user + global).
   const { data: actionPolicy } = useQuery({
@@ -114,21 +111,8 @@ export default function DashboardPage() {
     completeHandoff,
     startTrialProvisioning,
   } = useSubscriptionProvisioning();
-  const [introPending, setIntroPending] = useState(
-    () => !reduceMotion && !queryClient.getQueryData(dashboardVisited),
-  );
   const [attempt, setAttempt] = useState(0);
   const hasProvisioning = provisioningRuntimes.length > 0;
-  useEffect(() => {
-    // The marker has no observer. Keep it even on visits longer than the
-    // default five-minute GC window, but not across queryClient.clear().
-    queryClient.setQueryDefaults(dashboardVisited, { gcTime: Infinity });
-    queryClient.setQueryData(dashboardVisited, true);
-  }, [queryClient]);
-  // A purchase/trial takes over the card. Don't start a second sequence
-  // when its real provisioning receipt is cleared.
-  if (introPending && (hasProvisioning || reduceMotion)) setIntroPending(false);
-  const finishIntro = useCallback(() => setIntroPending(false), []);
   const refreshSubscriptions = useCallback(() => {
     void refetchSubscriptions({ cancelRefetch: false });
   }, [refetchSubscriptions]);
@@ -205,7 +189,9 @@ export default function DashboardPage() {
     staleTime: 30_000,
   });
   const hasCarouselItems = carouselItems.length > 0;
-  const subsLoading = !deleteGuardActive && !hasProvisioning && (introPending || !allSubsData);
+  // A list read never creates a subscription. Cached data (including an empty
+  // list) stays usable while refreshing. Only a provisioning receipt animates.
+  const subsLoading = !deleteGuardActive && !hasProvisioning && !allSubsData;
   const deleteGuardWasActive = useRef(false);
 
   useEffect(() => {
@@ -471,9 +457,6 @@ export default function DashboardPage() {
       {subsLoading ? (
         <SubscriptionListLoading
           key={attempt}
-          first={allSubsData ? canonicalActiveSubscription : undefined}
-          firstDevice={activeSubscriptionId ? firstDeviceById[activeSubscriptionId] : null}
-          onComplete={finishIntro}
           onRefresh={refreshSubscriptions}
           onRetry={retrySubscriptions}
         />

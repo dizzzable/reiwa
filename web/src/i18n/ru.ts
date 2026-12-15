@@ -2062,8 +2062,6 @@ export const ru = {
     sync: 'Синхронизируем данные…',
     slow: 'Сервер отвечает дольше обычного',
     timeout: 'Не удалось получить данные',
-    unavailable: 'Нет ответа',
-    ready: 'Данные получены',
   },
   subscriptionProvisioning: {
     creating: 'Создаём подписку',
