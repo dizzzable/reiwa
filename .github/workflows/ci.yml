@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  backend:
-    name: Backend (typecheck + build + tests)
+  backend-checks:
+    name: Backend (typecheck + build + property tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -16,36 +16,62 @@ jobs:
         with:
           node-version: '26'
           cache: 'npm'
-          cache-dependency-path: package-lock.json
-      - run: npm ci
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci --prefer-offline
       - name: Typecheck
         run: npm run check
       - name: Build
         run: npm run build
-      # The root Vitest project deliberately includes component contracts from
-      # `web/test`; install that package graph before resolving those imports.
+      # Both test projects need the root Vitest dependencies. The web tests
+      # also resolve imports against the web package graph.
       - name: Install web test dependencies
-        run: npm --prefix web ci
-      # Vitest compiles specs with esbuild, which strips types without reading
-      # them, so until these two steps existed NOTHING type-checked a test file
-      # — 119 under `test/` (35 of them the front-end contracts in `test/web/`)
-      # and 50 under `web/test/`. That mattered most for the
-      # source-text contracts in `test/web/`, whose entire job is to fail when a
-      # name changes: a rename could break the contract itself and every command
-      # in the repo stayed green.
-      #
-      # Both run HERE and not in the `web` job because this is the only job with
-      # both package graphs installed — `web/test` imports `vitest` and
-      # `@testing-library/*`, which are root devDependencies (see the note in
-      # `web/tsconfig.json`).
+        run: npm --prefix web ci --prefer-offline
+      # Vitest transpiles specs without checking their types.
       - name: Typecheck backend tests
         run: npx tsc -p tsconfig.test.json
       - name: Typecheck web tests
         run: npx tsc -p web/tsconfig.test.json --noEmit
-      - name: Unit tests
-        run: npm test
+      # The property suites use node:test and are excluded by vitest.config.ts.
       - name: Property-based tests
         run: npm run test:pbt
+
+  vitest:
+    name: Vitest (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci --prefer-offline
+      - run: npm --prefix web ci --prefer-offline
+      # Split across runners only. Each shard must collect files, even though
+      # the local Vitest config allows a filter matching no files.
+      - name: Unit and component tests
+        run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --no-file-parallelism --no-pass-with-no-tests
+
+  # Keep the existing required check. A skipped or cancelled dependency must
+  # not turn this check into a successful skip.
+  backend:
+    name: Backend (typecheck + build + tests)
+    needs: [backend-checks, vitest]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all backend checks and Vitest shards
+        run: |
+          test "${{ needs.backend-checks.result }}" = success
+          test "${{ needs.vitest.result }}" = success
 
   web:
     name: Web (lint + typecheck + build)
@@ -60,7 +86,7 @@ jobs:
           node-version: '26'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
+      - run: npm ci --prefer-offline
       # Errors only. The React-Compiler rules and the unused-var pass run as
       # warnings while nobody has audited this tree for them; what gates the
       # build is the set that costs a page - rules-of-hooks above all, which

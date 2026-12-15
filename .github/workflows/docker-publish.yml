@@ -86,8 +86,36 @@ jobs:
             type=sha,format=short
 
       # Single unified image: API + bot + worker + SPA (served by the API).
+      # Import remote layers only in a time-bounded, non-publishing build.
+      # A slow layer can stall after cache metadata has already loaded.
+      # Keep the same Buildx builder for the single publishing step below.
+      - name: Prepare image from GitHub cache
+        id: warmup
+        if: github.run_attempt == 1
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+          DOCKER_BUILD_SUMMARY: 'false'
+        with:
+          context: .
+          file: ./Dockerfile
+          pull: true
+          push: false
+          outputs: type=cacheonly
+          provenance: false
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: &build-args |
+            REIWA_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
+            REIWA_GIT_SHA=${{ github.sha }}
+            REIWA_GIT_BRANCH=${{ github.ref_name }}
+            SECURITY_REFRESH=${{ github.sha }}
+          cache-from: type=gha,timeout=2m
+
       - name: Build & push
         id: build
+        timeout-minutes: 15
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -102,13 +130,11 @@ jobs:
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            REIWA_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
-            REIWA_GIT_SHA=${{ github.sha }}
-            REIWA_GIT_BRANCH=${{ github.ref_name }}
-            SECURITY_REFRESH=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: *build-args
+          # A failed warmup or manual retry must not reuse a stalled import.
+          no-cache: ${{ steps.warmup.outcome != 'success' }}
+          # Only cache export is optional. Push, digest scan and SARIF stay required.
+          cache-to: type=gha,mode=max,timeout=2m,ignore-error=true
 
       # Without this step the reiwa image was never scanned at all: the
       # Security tab reported "no analysis found", so a HIGH shipping in
