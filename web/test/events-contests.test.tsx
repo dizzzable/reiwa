@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   getContests: vi.fn(),
   getWheel: vi.fn(),
   enterContest: vi.fn(),
+  watchContest: vi.fn(),
 }));
 const translate = vi.hoisted(() => ({
   t: ((key: string) => key) as (key: string, options?: Record<string, unknown>) => string,
@@ -355,6 +356,51 @@ describe("a finished contest", () => {
       { place: 1, name: "Ив***в", prizeTitle: { ru: "30 дней" } },
       { place: 2, name: null, prizeTitle: { ru: "100 баллов" } },
     ],
+  });
+
+  it("plays the saved drum automatically once, lets the viewer reveal a place, and honors single view", async () => {
+    api.watchContest.mockResolvedValue({style:"DRUM",rounds:[
+      {place:1,name:"А***",mine:true,prizeTitle:{ru:"Год"},serial:73,chance:0.01,color:7,reel:Array(30).fill(73)},
+      {place:2,name:"Б***",mine:false,prizeTitle:{ru:"Месяц"},color:2},
+    ]});
+    await show([{...drawn,entered:true,replay:{style:"DRUM",autoplay:true,repeat:false,viewed:false,drawnAt:new Date().toISOString()}}]);
+    await settle();
+    expect(api.watchContest).toHaveBeenCalledWith(drawn.id,true);
+    const dialog=document.querySelector('[role="dialog"]')!;
+    expect(dialog?.querySelector(".cr-reel")).toBeTruthy();
+    const click=async(label:string)=>{
+      const btn=Array.from(dialog.querySelectorAll("button")).find(el=>el.textContent?.includes(label));
+      expect(btn).toBeTruthy();
+      act(()=>btn!.click());
+      await settle();
+    };
+    await click(ru.events.replay.skip);
+    expect(dialog.textContent).toContain(ru.events.replay.mine);
+    expect(dialog.textContent).toContain("0073");
+    await click(ru.events.replay.all);
+    expect(dialog.querySelectorAll("li")).toHaveLength(2);
+    expect(dialog.textContent).not.toContain(ru.events.replay.startOther);
+    await click(ru.events.replay.done);
+    expect(text()).not.toContain(ru.events.replay.again);
+    expect(api.watchContest).toHaveBeenCalledTimes(1);
+  });
+
+  it("only requests replay on tap when autoplay is disabled and can replay both styles locally", async () => {
+    api.watchContest.mockResolvedValue({style:"WHEEL",rounds:[{place:1,name:"A***",mine:false,prizeTitle:{ru:"Год"},color:3}]});
+    await show([{...drawn,replay:{style:"WHEEL",autoplay:false,repeat:true,viewed:false,drawnAt:new Date().toISOString()}}]);
+    expect(api.watchContest).not.toHaveBeenCalled();
+    act(()=>button(ru.events.replay.watch).click());
+    await settle();
+    const dialog=document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector(".cr-wheel")).toBeTruthy();
+    const click=(label:string)=>act(()=>Array.from(dialog.querySelectorAll("button")).find(el=>el.textContent?.includes(label))!.click());
+    click(ru.events.replay.all);
+    expect(dialog.textContent).not.toContain("№");
+    expect(dialog.textContent).not.toContain("%");
+    click(ru.events.replay.drum);
+    expect(dialog.querySelector(".cr-reel")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("№");
+    expect(api.watchContest).toHaveBeenCalledTimes(1);
   });
 
   it("shows everybody who won, with masked names", async () => {

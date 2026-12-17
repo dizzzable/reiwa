@@ -1,3 +1,5 @@
+import { ContestReplay } from './contest-replay'
+import { useContestReplay } from './use-contest-replay'
 import { SpendTicket } from './spend-ticket'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -5,7 +7,7 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
-import { BarChart3, CheckCircle2, ExternalLink, Gift, PartyPopper, ShieldCheck, Sparkles, Ticket, Trophy, Users } from 'lucide-react'
+import { BarChart3, CheckCircle2, ExternalLink, Gift, PartyPopper, Play, ShieldCheck, Sparkles, Ticket, Trophy, Users } from 'lucide-react'
 
 import {
   enterContest,
@@ -83,11 +85,13 @@ export default function EventsPage() {
   })
 
   const items = contests.data ?? []
+  const replay = useContestReplay(items, contests.isFetching)
   const running = items.filter((contest) => contest.status === 'ACTIVE')
   const finished = items.filter((contest) => contest.status === 'DRAWN' || contest.status === 'CANCELLED')
 
   return (
     <div className="mx-auto max-w-md space-y-5 p-4">
+      {replay.viewing && <ContestReplay viewing={replay.viewing} onClose={replay.close}/>}
       <BackButton fallback="/" />
       <header>
         <h1 className="theme-title text-2xl font-bold">{t('events.title')}</h1>
@@ -133,6 +137,8 @@ export default function EventsPage() {
               key={contest.id}
               contest={contest}
               order={running.length + index}
+              onWatch={()=>void replay.open(contest)}
+              opening={replay.opening}
               entering={false}
               joinUrl={null}
               onEnter={() => undefined}
@@ -207,6 +213,8 @@ function DrawOdds({ contest }: { contest: ContestView }) {
 function ContestCard({
   contest,
   receivedAt,
+  onWatch,
+  opening,
   order,
   entering,
   joinUrl,
@@ -214,6 +222,8 @@ function ContestCard({
 }: {
   readonly contest: ContestView
   readonly receivedAt?: number
+  readonly onWatch?: () => void
+  readonly opening?: string | null
   /** Where the card stands on the page, so the cards rise in one after another. */
   readonly order: number
   readonly entering: boolean
@@ -264,7 +274,7 @@ function ContestCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: Math.min(order, 6) * 0.05, ease: EASE }}
     >
-      {contest.status === 'DRAWN' ? <Celebration contest={contest} /> : null}
+      {contest.status === 'DRAWN' && !contest.replay ? <Celebration contest={contest} /> : null}
 
       {/* Positioned, so it paints over the celebration's light and not under it. */}
       <div className="relative space-y-3">
@@ -332,8 +342,25 @@ function ContestCard({
           <p className="theme-muted text-sm">{t('events.cancelled')}</p>
         ) : contest.status === 'DRAWN' ? (
           <>
-            {contest.entered || contest.myResult !== null ? <Result contest={contest} /> : null}
-            {board === null ? <Winners contest={contest} /> : null}
+            {contest.replay && (contest.replay.repeat || !contest.replay.viewed) && (
+              <div className="space-y-1.5">
+                <StadiumButton className="w-full" icon={<Play className="size-4" aria-hidden/>}
+                  loading={opening===contest.id} disabled={!!opening} onClick={onWatch}>
+                  {t(opening===contest.id?'events.replay.opening':contest.replay.viewed?'events.replay.again':'events.replay.watch')}
+                </StadiumButton>
+                {!contest.replay.repeat && <p className="theme-muted text-center text-xs">{t('events.replay.once')}</p>}
+              </div>
+            )}
+            {contest.replay && !contest.replay.viewed ? (
+              <details className="space-y-2">
+                <summary className="theme-muted cursor-pointer py-2 text-sm">{t('events.replay.results')}</summary>
+                {(contest.entered || contest.myResult !== null) && <Result contest={contest}/>}
+                <Winners contest={contest}/>
+              </details>
+            ) : <>
+              {contest.entered || contest.myResult !== null ? <Result contest={contest} /> : null}
+              {board === null ? <Winners contest={contest} /> : null}
+            </>}
           </>
         ) : board !== null ? (
           contest.closed === 'NOT_ELIGIBLE' ? (

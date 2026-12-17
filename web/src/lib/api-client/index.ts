@@ -50,6 +50,9 @@ export {
 export {
   getContests,
   getContestIndicators,
+  watchContest,
+  type DrawReplay,
+  type ReplayRound,
   enterContest,
   type ContestView,
   type ContestStatus,

@@ -33,6 +33,14 @@ export class ContestsNamespace {
     );
   }
 
+  replay(identity: UserIdentity, contestId: string, auto: boolean): Promise<unknown> {
+    return this.transport.request(
+      'POST',
+      `/api/internal/contests/${encodeURIComponent(reference(identity))}/${encodeURIComponent(contestId)}/replay${auto ? '?auto=1' : ''}`,
+      {},
+    );
+  }
+
   /**
    * Enter. Answered, not thrown, when refused — the reason is shown inline.
    *

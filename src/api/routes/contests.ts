@@ -105,6 +105,27 @@ export function createContestsRouter(deps: {
     }
   });
 
+  router.post("/contests/:contestId/replay", requireSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const id = String(req.params.contestId);
+    if (!adminClient || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+      res.status(404).json({ code: "REPLAY_UNAVAILABLE" });
+      return;
+    }
+    try {
+      res.json(await adminClient.contests.replay(resolveUserIdentity(req), id, req.query.auto === "1"));
+    } catch (error) {
+      if (isUpstreamStatus(error, 409)) {
+        res.status(409).json({ code: "REPLAY_VIEWED" });
+      } else if (isUpstreamStatus(error, 404) || isUpstreamStatus(error, 403)) {
+        res.status(404).json({ code: "REPLAY_UNAVAILABLE" });
+      } else {
+        getRequestLogger(req).error({ err: error }, "Contest replay failed");
+        res.status(502).json({ code: "REPLAY_FAILED" });
+      }
+    }
+  });
+
   // POST /api/v1/contests/:contestId/enter — take part.
   router.post("/contests/:contestId/enter", requireSession, async (req: AuthRequest, res) => {
     const contestId = String(req.params.contestId);

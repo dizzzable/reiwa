@@ -66,7 +66,29 @@ export interface SpendProgress {
   history: { base?: string; kind?: SpendProgress['purchases'][number]; at: string; amount: string; returned: string; tickets: number; unpriced: boolean }[];
 }
 
+export type DrawStyle = "WHEEL" | "DRUM";
+export interface ReplayRound {
+  name: string | null;
+  mine: boolean;
+  place: number;
+  prizeTitle: WheelLocalizedText;
+  color: number;
+  chance?: number;
+  sectors?: Array<{ fraction: number; color: number }>;
+  landing?: number;
+  serial?: number;
+  reel?: number[];
+}
+export interface DrawReplay {
+  style: DrawStyle;
+  rounds: ReplayRound[];
+}
+
+export const watchContest = (id: string, auto = false): Promise<DrawReplay> =>
+  apiClient.post<DrawReplay>(`/contests/${encodeURIComponent(id)}/replay${auto ? '?auto=1' : ''}`, {}).then(r => r.data);
+
 export interface ContestView {
+  replay?: { autoplay: boolean; repeat: boolean; viewed: boolean; style: DrawStyle; drawnAt: string };
   manualDraw?: boolean;
   poolTickets?: number | null;
   winningTicket?: number | null;

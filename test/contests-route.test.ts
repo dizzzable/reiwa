@@ -87,6 +87,24 @@ async function post(server: express.Express, path: string): Promise<{ status: nu
   }
 }
 
+describe("watching a contest", () => {
+  it("only sends the authenticated identity and the automatic-view flag to the panel", async () => {
+    const calls: unknown[][] = [];
+    const contests = new ContestsNamespace({
+      request: async (...args: unknown[]) => { calls.push(args); return {style:"WHEEL",rounds:[]}; },
+    } as never);
+    const res = await post(app({ contests } as never, null), "/api/v1/contests/c1/replay?userId=other&auto=1");
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([["POST",`/api/internal/contests/${USER}/c1/replay?auto=1`,{}]]);
+  });
+  it("never passes internal error details or accepts a path as a contest id", async () => {
+    const server = app({ contests:{replay:async()=>{throw new Error("POST → 409: private");}} } as never,null);
+    const res = await post(server, "/api/v1/contests/c1/replay");
+    expect(res).toEqual({status:409,body:{code:"REPLAY_VIEWED"}});
+    expect((await post(server,"/api/v1/contests/path%2Fattack/replay")).status).toBe(404);
+  });
+});
+
 describe("entering a contest that needs a channel", () => {
   it("asks Telegram about the panel's chat and person, and enters with a yes", async () => {
     const { adminClient, calls } = fakeAdmin();
