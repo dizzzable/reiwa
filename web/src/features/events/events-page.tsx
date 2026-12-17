@@ -62,7 +62,7 @@ export default function EventsPage() {
   const contests = useQuery({
     queryKey: ['contests'],
     queryFn: getContests,
-    refetchInterval: query => query.state.data?.some(item => item.status === 'ACTIVE' && (item.tickets?.spend || item.manualDraw || item.poolTickets != null || item.closed === 'ENDED')) ? 45_000 : false,
+    refetchInterval: query => query.state.data?.some(item => item.status === 'ACTIVE' && (item.kind === 'LEADERBOARD' || item.tickets?.spend || item.manualDraw || item.poolTickets != null || item.closed === 'ENDED')) ? 45_000 : false,
     refetchIntervalInBackground: false,
   })
 
@@ -90,7 +90,7 @@ export default function EventsPage() {
   const finished = items.filter((contest) => contest.status === 'DRAWN' || contest.status === 'CANCELLED')
 
   return (
-    <div className="mx-auto max-w-md space-y-5 p-4">
+    <div className="events-view mx-auto max-w-md space-y-5 p-4">
       {replay.viewing && <ContestReplay viewing={replay.viewing} onClose={replay.close}/>}
       <BackButton fallback="/" />
       <header>
@@ -165,9 +165,9 @@ const MEDALS: Readonly<Record<number, { readonly text: string; readonly fill: st
 }
 const NO_MEDAL = 'theme-muted'
 
-/** Amber for icons and owed-prize notes, readable on either scheme. */
+/** Decorative medal tones stay separate from the theme's text colors. */
 const AMBER_ICON = 'text-amber-600 dark:text-amber-400'
-const AMBER_TEXT = 'text-amber-700 dark:text-amber-400'
+const PRIZE_TEXT = 'event-note'
 
 /** «через 3 дня», «in 2 hours» — the nearest whole unit, in the reader's language. */
 function relativeFrom(target: Date, now: number): string {
@@ -262,13 +262,13 @@ function ContestCard({
   const needsTicket = spend?.count === 0
   const ended = ends.getTime() <= now || contest.closed === 'ENDED'
   // A ticket preview can look like an invitation to pay even when entry is unavailable.
-  const showConditions = contest.entered || (!ended && (!spend || contest.closed === null || contest.closed === 'CHANNEL_REQUIRED'))
+  const showConditions = contest.entered || (!ended && (contest.closed === null || contest.closed === 'CHANNEL_REQUIRED'))
   const channelUrl = contest.channel?.joinUrl ?? joinUrl
   const board = contest.kind === 'LEADERBOARD' ? (contest.leaderboard ?? null) : null
 
   return (
     <motion.article
-      className="glass-card relative overflow-hidden p-4"
+      className="contest-card glass-card relative overflow-hidden p-4"
       data-testid="contest-card"
       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -329,7 +329,7 @@ function ContestCard({
         </ul>
 
         {board !== null ? (
-          <Leaderboard board={board} live={live} eligible={contest.closed !== 'NOT_ELIGIBLE'} />
+          <Leaderboard board={board} live={live && !ended && starts.getTime() <= now} eligible={contest.closed !== 'NOT_ELIGIBLE'} />
         ) : null}
 
         {live && board === null && showConditions ? (
@@ -344,7 +344,7 @@ function ContestCard({
           <>
             {contest.replay && (contest.replay.repeat || !contest.replay.viewed) && (
               <div className="space-y-1.5">
-                <StadiumButton className="w-full" icon={<Play className="size-4" aria-hidden/>}
+                <StadiumButton className="event-action w-full" icon={<Play className="size-4" aria-hidden/>}
                   loading={opening===contest.id} disabled={!!opening} onClick={onWatch}>
                   {t(opening===contest.id?'events.replay.opening':contest.replay.viewed?'events.replay.again':'events.replay.watch')}
                 </StadiumButton>
@@ -363,7 +363,7 @@ function ContestCard({
             </>}
           </>
         ) : board !== null ? (
-          contest.closed === 'NOT_ELIGIBLE' ? (
+          ended ? <p role="status" className="theme-muted text-sm">{t('events.board.pending')}</p> : contest.closed === 'NOT_ELIGIBLE' ? (
             <p className="theme-muted text-sm">{t('events.refusal.NOT_ELIGIBLE')}</p>
           ) : null
         ) : contest.entered && needsTicket && ended ? (
@@ -392,7 +392,7 @@ function ContestCard({
             // The inset ring is the ink: the same colour as the fill wherever
             // the primary stands out, so it disappears into it, and a darker
             // edge where the theme paints the card in the primary itself.
-            className="w-full ring-1 ring-(--brand-ink)/45 ring-inset"
+            className="event-action w-full ring-1 ring-(--brand-ink)/45 ring-inset"
             // The breathing halo is one of the cabinet's animations the
             // system setting does not reach, so it is asked here instead.
             glow={!reduceMotion && !entering}
@@ -549,7 +549,7 @@ function Result({ contest }: { readonly contest: ContestView }) {
   const secret = result.prize?.key ?? result.prize?.promoCode ?? null
   return (
     <motion.div
-      className="space-y-1 rounded-[var(--radius-item)] border border-amber-500/40 bg-amber-400/15 p-3 text-sm dark:border-amber-400/30 dark:bg-amber-400/10"
+      className="theme-surface-high space-y-1 rounded-[var(--radius-item)] border border-(--brand-ink)/35 p-3 text-sm"
       initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: 'spring', stiffness: 320, damping: 24, delay: 0.15 }}
@@ -566,9 +566,9 @@ function Result({ contest }: { readonly contest: ContestView }) {
         <p className="theme-title text-sm">{t('events.spend.winnerTicket', { number: String(contest.winningTicket).padStart(4,'0') })}</p>
       )}
       {result.status === 'PENDING' && result.held === true && result.ticketId === null ? (
-        <p className={cn('text-xs', AMBER_TEXT)}>{t('events.result.held')}</p>
+        <p className={cn('text-xs', PRIZE_TEXT)}>{t('events.result.held')}</p>
       ) : result.status === 'PENDING' ? (
-        <p className={cn('text-xs', AMBER_TEXT)}>
+        <p className={cn('text-xs', PRIZE_TEXT)}>
           {t('events.result.pending')}
           {result.ticketId ? (
             <>
@@ -626,7 +626,7 @@ function RankBadge({ rank }: { readonly rank: number }) {
     <span
       className={cn(
         'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums',
-        medal === undefined ? NO_MEDAL : [medal.text, medal.fill],
+        medal === undefined ? NO_MEDAL : ['theme-title', medal.fill],
       )}
     >
       {rank}
@@ -684,7 +684,7 @@ function Leaderboard({
                   {row.me ? t('events.board.you') : (row.name ?? t('events.winnerAnon'))}
                 </span>
               </span>
-              <span className="shrink-0 tabular-nums">{say(row.score)}</span>
+              <span className="min-w-0 max-w-[60%] text-right tabular-nums">{say(row.score)}</span>
             </motion.li>
           ))}
         </ol>
@@ -694,8 +694,8 @@ function Leaderboard({
           {t('events.board.mine', { rank: board.mine.rank, score: say(board.mine.score) })}
         </p>
       ) : null}
-      {live && board.mine === null ? <p className="theme-muted text-xs">{t('events.board.notYet')}</p> : null}
-      {live && board.toPrize !== null ? (
+      {live && eligible && board.mine === null ? <p className="theme-muted text-xs">{t('events.board.notYet')}</p> : null}
+      {live && eligible && board.toPrize !== null ? (
         <div className="space-y-1.5">
           {board.mine !== null ? (
             <PrizeBar share={board.toPrize === 0 ? 1 : board.mine.score / (board.mine.score + board.toPrize)} />

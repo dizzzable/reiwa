@@ -62,10 +62,9 @@ function readEnterAnswer(value: unknown): EnterAnswer {
  * in the contest's channel. Entering is two calls then: the panel refuses the
  * first with `CHANNEL_REQUIRED` and names the chat and the person's Telegram
  * id; this route asks Telegram once and enters again with the answer. A
- * Telegram that cannot be asked — no token here, an outage, a bot that is not
- * an admin of the channel — sends `null`, which the panel lets in, the rule
- * «Канал обязателен» follows. What goes back to the browser is the reason and
- * the link to join; the chat id and the Telegram id stay on this side.
+ * failed Telegram check can be retried. Never send an unknown answer to
+ * older panels which might treat it as permission. Only the reason and
+ * the link to join are public; the chat id and the Telegram id stay on this side.
  */
 export function createContestsRouter(deps: {
   adminClient: AdminClient | null;
@@ -129,6 +128,10 @@ export function createContestsRouter(deps: {
   // POST /api/v1/contests/:contestId/enter — take part.
   router.post("/contests/:contestId/enter", requireSession, async (req: AuthRequest, res) => {
     const contestId = String(req.params.contestId);
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(contestId)) {
+      res.status(400).json({ error: "entry_rejected" });
+      return;
+    }
     try {
       if (adminClient === null) {
         res.json({ entered: false, reason: "NOT_OPEN" });
@@ -146,8 +149,10 @@ export function createContestsRouter(deps: {
         if (member === null) {
           getRequestLogger(req).warn(
             { contestId, hasToken: telegram !== null },
-            "POST /contests/:contestId/enter: channel membership could not be checked; the panel lets the entry in",
+            "POST /contests/:contestId/enter: channel membership could not be checked",
           );
+          res.json({ entered: false, reason: "CHANNEL_UNAVAILABLE" });
+          return;
         }
         answer = readEnterAnswer(await adminClient.contests.enter(identity, contestId, member));
       }

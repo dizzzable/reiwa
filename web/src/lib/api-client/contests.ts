@@ -16,6 +16,7 @@ export type ContestEntryRefusal =
   | "FULL"
   /** Telegram says the person is not in the contest's channel. */
   | "CHANNEL_REQUIRED"
+  | "CHANNEL_UNAVAILABLE"
   /** The contest needs a channel and the account has no Telegram to check. */
   | "NEEDS_TELEGRAM"
   /** A leaderboard: nothing to enter, everybody in the audience counts. */

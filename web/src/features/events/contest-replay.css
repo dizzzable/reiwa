@@ -1,7 +1,46 @@
+.events-view,
+.cr-dialog {
+  /* Draw text over the surface it actually sits on, including the raised
+     ticket sheet and the portalled results. Keep overrides local to contests. */
+  --event-panel: color-mix(in srgb, var(--brand-bg-primary) 60%, var(--brand-surface-high));
+  --event-muted: color-mix(in srgb, var(--brand-muted-foreground) 64%, var(--brand-foreground));
+  --event-ink: color-mix(in srgb, var(--brand-ink-text) 52%, var(--brand-foreground));
+  --event-action: var(--brand-primary);
+}
+@supports (color: rgb(from white b g r)) {
+  .events-view,
+  .cr-dialog {
+    --event-action: color-mix(
+      in srgb,
+      var(--brand-primary) 93%,
+      rgb(from var(--brand-primary-fg) calc(255 - r) calc(255 - g) calc(255 - b))
+    );
+  }
+}
+.events-view .theme-muted,
+.cr-dialog .theme-muted {
+  color: var(--event-muted);
+}
+.events-view .theme-surface-high {
+  background: var(--event-panel);
+}
+.events-view .event-action {
+  background-color: var(--event-action);
+}
+.events-view .event-note {
+  color: var(--event-ink);
+}
+.events-view .contest-card :is(p, li, button, summary) {
+  overflow-wrap: anywhere;
+}
+.events-view .contest-card button {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}
 .cr-dialog[data-slot='dialog-content'] {
   --cr-accent: var(--brand-ink);
-  --cr-surface: var(--brand-bg-secondary);
-  --cr-muted: var(--brand-muted-foreground);
+  --cr-surface: var(--event-panel);
   --cr-safe: var(--app-safe-top, 0px);
   top: calc(50% + var(--cr-safe) / 2 - env(safe-area-inset-bottom, 0px) / 2);
   max-height: calc(100dvh - var(--cr-safe) - env(safe-area-inset-bottom, 0px) - 24px);
@@ -22,7 +61,7 @@
   text-align: center;
 }
 .cr-eyebrow {
-  color: var(--brand-ink-text);
+  color: var(--event-ink);
   font-size: 13px;
   font-weight: 650;
 }
@@ -157,7 +196,7 @@
   flex-direction: column;
   align-items: center;
   color: var(--brand-primary-fg);
-  background: var(--brand-primary);
+  background: var(--event-action);
   background-image: repeating-radial-gradient(
     ellipse at -42% 40%,
     transparent 0 0.025em,
@@ -168,10 +207,21 @@
   overflow: hidden;
 }
 .cr-ticket {
+  isolation: isolate;
+}
+/* Keep the branded foreground/background pair intact behind the serial.
+   Hue rotation is decorative and must not recolor the text itself. */
+.cr-ticket::before {
+  content: '';
+  position: absolute;
+  inset: 25% 0 0;
+  background: inherit;
   filter: hue-rotate(var(--tint));
+  z-index: -1;
+  mask: linear-gradient(transparent, currentColor 20%);
 }
 .cr-stage[data-shown='true'] .cr-ticket[data-selected='false'] {
-  opacity: .56;
+  opacity: 0.56;
 }
 .cr-ticket[data-selected='true'] {
   outline: 2px solid var(--cr-accent);
@@ -273,11 +323,11 @@
   font-weight: 600;
   flex: 1;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-high);
+  background: color-mix(in srgb, var(--cr-surface) 94%, var(--brand-foreground));
   border: 1px solid var(--color-border-soft);
 }
 .cr-dialog .cr-primary {
-  background: var(--brand-primary);
+  background: var(--event-action);
   color: var(--brand-primary-fg);
   flex: auto;
 }
@@ -287,7 +337,7 @@
 }
 .cr-plain {
   background: transparent;
-  color: var(--brand-ink-text);
+  color: var(--event-ink);
   border: none;
   min-height: 40px;
 }
@@ -327,7 +377,7 @@
   height: 32px;
   flex: none;
   border-radius: 50%;
-  background: var(--brand-primary);
+  background: var(--event-action);
   color: var(--brand-primary-fg);
   font-weight: bold;
 }

@@ -2469,6 +2469,7 @@ export const en: RuDict = {
     place: 'Place {{place}}:',
     placeRange: 'Places {{from}}–{{to}}:',
     board: {
+      pending: 'The leaderboard has closed. Results are being finalized.',
       metric: {
         REFERRALS_PAID: 'Places go by invited friends who paid',
         PAYMENTS_SUM: 'Places go by total payments',
@@ -2508,6 +2509,7 @@ export const en: RuDict = {
       ENDED: 'Entries have closed.',
       NOT_ELIGIBLE: 'You do not meet this contest’s conditions.',
       FULL: 'No places left.',
+      CHANNEL_UNAVAILABLE: 'Could not verify channel membership. Please try again later.',
       CHANNEL_REQUIRED: 'Join the channel, then press “Enter” again.',
       NEEDS_TELEGRAM: 'This contest needs Telegram: open the cabinet from the bot or link Telegram in your profile.',
       AUTOMATIC: 'No need to enter — everybody is on the board.',

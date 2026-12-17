@@ -129,21 +129,21 @@ describe("entering a contest that needs a channel", () => {
     expect(calls.map((call) => call.channelMember)).toEqual([undefined, false]);
   });
 
-  it("tells the panel Telegram could not be asked when Telegram is down", async () => {
+  it("does not accept an unverifiable membership when Telegram is down", async () => {
     const { adminClient, calls } = fakeAdmin();
 
     const res = await post(app(adminClient, telegramSaying("down").api), "/api/v1/contests/c1/enter");
 
-    expect(res.body).toEqual({ entered: true, reason: null });
-    expect(calls.map((call) => call.channelMember)).toEqual([undefined, null]);
+    expect(res.body).toEqual({ entered: false, reason: "CHANNEL_UNAVAILABLE" });
+    expect(calls.map((call) => call.channelMember)).toEqual([undefined]);
   });
 
-  it("tells the panel the same without a bot token", async () => {
+  it("does not waive the channel without a bot token", async () => {
     const { adminClient, calls } = fakeAdmin();
 
-    await post(app(adminClient, null), "/api/v1/contests/c1/enter");
-
-    expect(calls.map((call) => call.channelMember)).toEqual([undefined, null]);
+    const res = await post(app(adminClient, null), "/api/v1/contests/c1/enter");
+    expect(res.body).toEqual({ entered: false, reason: "CHANNEL_UNAVAILABLE" });
+    expect(calls.map((call) => call.channelMember)).toEqual([undefined]);
   });
 
   it("asks nothing of Telegram for a contest without a channel", async () => {

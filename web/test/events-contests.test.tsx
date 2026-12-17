@@ -525,6 +525,13 @@ describe("a leaderboard", () => {
     expect(text()).not.toContain(ru.events.fairness.title);
   });
 
+  it("stops inviting users to increase a score after the deadline, even when the draw is pending", async () => {
+    await show([ranked({ closed: "ENDED", endAt: new Date(Date.now() - 1500).toISOString() })]);
+    expect(text()).toContain(ru.events.board.pending);
+    expect(container?.querySelector('[data-testid="contest-to-prize"]')).toBeNull();
+    expect(text()).not.toContain(ru.events.board.everyone);
+  });
+
   it("does not tell somebody outside the audience that everybody is on the board", async () => {
     await show([ranked({ closed: "NOT_ELIGIBLE", leaderboard: board({ mine: null, toPrize: null }) })]);
 

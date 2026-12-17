@@ -72,7 +72,7 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
   const needed = data.next ?? 0
   return (
     <section className="space-y-3 text-sm [overflow-wrap:anywhere]" data-testid="contest-tickets" aria-label={title}>
-      <div className="relative flex overflow-hidden rounded-[var(--radius-item)] bg-(--brand-primary) text-(--brand-primary-fg)">
+      <div className="relative flex overflow-hidden rounded-[var(--radius-item)] bg-(--event-action) text-(--brand-primary-fg)">
         <div className="min-w-0 flex-1 p-3.5">
           <p className="flex items-center gap-2 font-medium">
             <Ticket className="size-5 shrink-0" aria-hidden />
@@ -97,7 +97,7 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
           aria-hidden
           className="relative flex w-16 shrink-0 items-center justify-center border-l border-dashed border-current/40"
         >
-          <span className="absolute -left-2 -top-2 size-4 rounded-full bg-(--color-surface-high)" />
+          <span className="absolute -left-2 -top-2 size-4 rounded-full bg-(--event-panel)" />
           <span
             className="h-14 w-9 opacity-80"
             style={{
@@ -105,11 +105,11 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
                 'repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 8px)',
             }}
           />
-          <span className="absolute -bottom-2 -left-2 size-4 rounded-full bg-(--color-surface-high)" />
+          <span className="absolute -bottom-2 -left-2 size-4 rounded-full bg-(--event-panel)" />
           {last.delta !== 0 && !reduced && (
             <motion.span
               key={'change' + data.count}
-              className="absolute inset-x-0 inset-y-2 grid place-items-center bg-(--brand-primary) font-bold tabular-nums"
+              className="absolute inset-x-0 inset-y-2 grid place-items-center bg-(--event-action) font-bold tabular-nums"
               initial={{ opacity: 0 }}
               animate={{ opacity: [0, 1, 1, 0] }}
               transition={{ duration: 2, times: [0, 0.12, 0.8, 1] }}
@@ -132,7 +132,7 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
               <span>
                 {t(weighted ? (data.mode === 'TOTAL' ? 'events.spend.weighted' : 'events.spend.weightedEach') : target)}
               </span>
-              <b className="text-(--brand-ink-text) tabular-nums">{money(data.next)}</b>
+              <b className="text-(--event-ink) tabular-nums">{money(data.next)}</b>
             </p>
             {data.mode === 'TOTAL' && (
               <div className="h-1.5 overflow-hidden rounded-full bg-(--color-border-soft)" aria-hidden>
