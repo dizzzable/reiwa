@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
-import { BarChart3, CheckCircle2, ExternalLink, Gift, PartyPopper, Sparkles, Ticket, Trophy, Users } from 'lucide-react'
+import { BarChart3, CheckCircle2, ExternalLink, Gift, PartyPopper, ShieldCheck, Sparkles, Ticket, Trophy, Users } from 'lucide-react'
 
 import {
   enterContest,
@@ -69,7 +69,8 @@ export default function EventsPage() {
     onSuccess: (result, contestId) => {
       queryClient.invalidateQueries({ queryKey: ['contests'] })
       if (result.entered) {
-        toast.success(t('events.entered'))
+        const spend = contests.data?.find(item => item.id === contestId)?.tickets?.spend
+        toast.success(t(spend ? 'events.spend.registered' : 'events.entered'))
         return
       }
       if (result.reason === 'CHANNEL_REQUIRED' && typeof result.joinUrl === 'string') {
@@ -200,6 +201,11 @@ function ContestCard({
   const starts = new Date(contest.startAt)
   const ends = new Date(contest.endAt)
   const live = contest.status === 'ACTIVE'
+  const spend = contest.tickets?.spend
+  const needsTicket = spend?.count === 0
+  const ended = ends.getTime() <= now || contest.closed === 'ENDED'
+  // A ticket preview can look like an invitation to pay even when entry is unavailable.
+  const showConditions = !spend || contest.entered || contest.closed === null || contest.closed === 'CHANNEL_REQUIRED'
   const channelUrl = contest.channel?.joinUrl ?? joinUrl
   const board = contest.kind === 'LEADERBOARD' ? (contest.leaderboard ?? null) : null
 
@@ -269,7 +275,9 @@ function ContestCard({
           <Leaderboard board={board} live={live} eligible={contest.closed !== 'NOT_ELIGIBLE'} />
         ) : null}
 
-        {live && board === null ? <Conditions contest={contest} channelUrl={channelUrl} /> : null}
+        {live && board === null && showConditions ? (
+          <Conditions contest={contest} channelUrl={channelUrl} ended={ended} />
+        ) : null}
 
         {contest.status === 'CANCELLED' ? (
           <p className="theme-muted text-sm">{t('events.cancelled')}</p>
@@ -282,6 +290,8 @@ function ContestCard({
           contest.closed === 'NOT_ELIGIBLE' ? (
             <p className="theme-muted text-sm">{t('events.refusal.NOT_ELIGIBLE')}</p>
           ) : null
+        ) : contest.entered && needsTicket && ended ? (
+          <p className="theme-muted text-sm">{t('events.spend.noTickets')}</p>
         ) : contest.entered ? (
           // Springs in where the button was, so the tap visibly lands.
           <motion.p
@@ -291,7 +301,7 @@ function ContestCard({
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
           >
             <CheckCircle2 className="h-4 w-4 shrink-0 text-(--brand-ink)" />
-            {t('events.youAreIn')}
+            {t(needsTicket ? 'events.spend.registered' : spend ? 'events.entered' : 'events.youAreIn')}
           </motion.p>
         ) : contest.closed !== null ? (
           <p className="theme-muted text-sm">
@@ -307,10 +317,10 @@ function ContestCard({
             // system setting does not reach, so it is asked here instead.
             glow={!reduceMotion && !entering}
             loading={entering}
-            icon={<Sparkles className="h-4 w-4" />}
+            icon={spend ? <Ticket className="size-4" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
             onClick={onEnter}
           >
-            {t('events.enter')}
+            {t(needsTicket ? 'events.spend.apply' : 'events.enter')}
           </StadiumButton>
         )}
 
@@ -396,7 +406,11 @@ function Celebration({ contest }: { readonly contest: ContestView }) {
 }
 
 /** What the contest asks beyond the button: its channel, and what earns tickets. */
-function Conditions({ contest, channelUrl }: { readonly contest: ContestView; readonly channelUrl: string | null }) {
+function Conditions({ contest, channelUrl, ended }: {
+  readonly contest: ContestView
+  readonly channelUrl: string | null
+  readonly ended: boolean
+}) {
   const { t } = useTranslation()
   const tickets = contest.tickets ?? null
   if (channelUrl === null && tickets === null) return null
@@ -418,7 +432,7 @@ function Conditions({ contest, channelUrl }: { readonly contest: ContestView; re
         </div>
       ) : null}
       {tickets?.spend ? (
-        <SpendTicket data={tickets.spend} entered={contest.entered} bonus={tickets.perReferral} max={tickets.max} />
+        <SpendTicket ended={ended} data={tickets.spend} entered={contest.entered} bonus={tickets.perReferral} max={tickets.max} />
       ) : tickets !== null ? (
         <div className="space-y-1">
           <p className="flex items-center gap-2 font-medium" data-testid="contest-tickets">
@@ -669,7 +683,10 @@ function Fairness({ contest }: { readonly contest: ContestView }) {
   const seed = contest.status === 'DRAWN' ? (contest.seed ?? null) : null
   return (
     <details className="theme-muted text-xs">
-      <summary className="cursor-pointer select-none">{t('events.fairness.title')}</summary>
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 select-none [&::-webkit-details-marker]:hidden">
+        <ShieldCheck className="size-4 shrink-0" aria-hidden />
+        <span className="underline underline-offset-4">{t('events.fairness.title')}</span>
+      </summary>
       <div className="mt-2 space-y-1">
         <p>{seed === null ? t('events.fairness.before') : t('events.fairness.after')}</p>
         {seed !== null ? <code className="theme-title block break-all font-mono">{seed}</code> : null}

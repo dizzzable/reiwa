@@ -166,12 +166,14 @@ describe("a running contest", () => {
         history: [{ at: new Date().toISOString(), amount: "10000", returned: "20000", tickets: 1, unpriced: false }],
       },
     } })]);
-    expect(text()).toContain("10 / 20");
-    expect(text()).toContain("До следующего билета ещё 150 RUB");
-    expect(text()).toContain("Исключено 200 RUB");
-    expect(text()).toContain("С билета № 11");
+    expect(text()).toContain("из 20");
+    expect(container?.querySelector('[aria-live]')?.textContent).toBe("10");
+    expect(text()).toContain(ru.events.spend.needed);
+    expect(text()).toContain("150\u00a0₽");
+    expect(text()).toContain("Не зачтено 200\u00a0₽");
+    expect(text()).toContain("С 11-го билета");
     expect(text()).toContain("#10");
-    expect(text()).toContain(ru.events.spend.join);
+    expect(text()).toContain(ru.events.spend.preview);
     expect(button(ru.events.enter).disabled).toBe(false);
     expect(text()).toContain(ru.events.spend.RENEW);
     expect(text()).not.toContain(ru.events.spend.ADDITIONAL);
@@ -197,8 +199,10 @@ describe("a running contest", () => {
       act(() => { queryClient.setQueryData(["contests"], view(count, sum, 15000)); });
       await settle();
       expect(container?.querySelector('[data-testid="contest-tickets"]')).toBe(ticket);
-      expect(ticket?.querySelector('[aria-live]')?.textContent).toBe(String(count) + delta);
-      expect(text()).toContain("До следующего билета ещё 150 RUB");
+      expect(ticket?.querySelector('[aria-live]')?.textContent).toBe(String(count));
+      expect(ticket?.textContent).toContain(delta);
+      expect(text()).toContain(ru.events.spend.needed);
+      expect(text()).toContain("150\u00a0₽");
     }
   });
 
@@ -207,9 +211,56 @@ describe("a running contest", () => {
       spend: { mode: "PAYMENT", entry: 0, purchases: ["RENEW"], tiers: [{ from: 1, priceMinor: 10000 }], currency: "RUB", total: "5000",
         count: 0, spend: 0, referrals: 0, next: 10000, progress: 0, unpriced: false, history: [] },
     } })]);
-    expect(text()).toContain(ru.events.spend.zero);
-    expect(text()).toContain("100 RUB одним платежом");
-    expect(text()).not.toContain(ru.events.spend.join);
+    expect(text()).toContain(ru.events.spend.action.RENEW);
+    expect(text()).toContain(ru.events.spend.each);
+    expect(text()).toContain("100\u00a0₽");
+    expect(text()).toContain(ru.events.spend.registered);
+    expect(text()).not.toContain(ru.events.youAreIn);
+    expect(text()).not.toContain(ru.events.spend.needed);
+    expect(text()).not.toContain(ru.events.spend.first);
+    expect(text()).not.toContain(ru.events.spend.NEW);
+  });
+
+  it("keeps details folded and stops prompting for payments at the cap or after closing", async () => {
+    const tickets = {
+      perPurchase: 0, perReferral: 0, max: 10, mine: 10,
+      spend: { mode: "TOTAL", entry: 0, purchases: ["NEW"], tiers: [{ from: 1, priceMinor: 10000 }],
+        currency: "RUB", total: "100000", count: 10, spend: 10, referrals: 0, next: null, progress: 100,
+        unpriced: false, history: [{ at: new Date().toISOString(), amount: "100000", returned: "5000", tickets: 10, unpriced: false }] },
+    } satisfies NonNullable<ContestView["tickets"]>;
+    await show([contest({ entered: true, tickets }), contest({
+      id: "ended", entered: true, endAt: new Date(Date.now() - HOUR).toISOString(),
+      tickets: { ...tickets, max: 20, spend: { ...tickets.spend, next: 10000 } },
+    })]);
+    expect(text()).toContain(ru.events.spend.max);
+    expect(text()).toContain(ru.events.spend.ended);
+    expect(text()).not.toContain(ru.events.spend.needed);
+    const sections = [...container!.querySelectorAll('[data-testid="contest-tickets"] details')];
+    expect(sections).toHaveLength(4);
+    expect(sections.every(section => !section.hasAttribute("open"))).toBe(true);
+    expect(sections[0]?.getAttribute("name")).not.toBe(sections[2]?.getAttribute("name"));
+    expect(sections[1]?.textContent).toContain("Не зачтено 50\u00a0₽");
+    expect(sections[1]?.textContent).not.toContain(ru.events.spend.recent);
+  });
+
+  it("does not ask people to pay if they cannot enter", async () => {
+    const tickets = {
+      perPurchase: 0, perReferral: 0, max: 10, mine: 0,
+      spend: { mode: "TOTAL", entry: 0, purchases: ["RENEW"], tiers: [{ from: 1, priceMinor: 10000 }],
+        currency: "RUB", total: "0", count: 0, spend: 0, referrals: 0, next: 10000, progress: 0,
+        unpriced: false, history: [] },
+    } satisfies NonNullable<ContestView["tickets"]>;
+    await show([
+      contest({ closed: "NOT_ELIGIBLE", tickets }),
+      contest({ id: "later", closed: "NOT_STARTED", tickets }),
+      contest({ id: "ended", entered: true, closed: "ENDED", tickets }),
+    ]);
+    expect(text()).not.toContain(ru.events.spend.action.RENEW);
+    expect(text()).not.toContain(ru.events.spend.first);
+    expect(text()).toContain(ru.events.refusal.NOT_ELIGIBLE);
+    expect(text()).toContain(ru.events.refusal.NOT_STARTED);
+    expect(text()).toContain(ru.events.spend.noTickets);
+    expect(text()).not.toContain(ru.events.spend.registered);
   });
 
   it("links to the channel a contest asks for", async () => {
