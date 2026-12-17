@@ -82,7 +82,14 @@ export function createContestsRouter(deps: {
   // GET /api/v1/contests — running contests, results, and finished contests' winners.
   router.get("/contests", requireSession, async (req: AuthRequest, res) => {
     try {
-      const result = await adminClient?.contests.list(resolveUserIdentity(req));
+      const iconOnly = req.query.view === "icon";
+      const result = await adminClient?.contests.list(resolveUserIdentity(req), iconOnly);
+      res.set("Cache-Control", "private, no-store");
+      if (iconOnly) {
+        // Older panels ignore view=icon. Never cache ticket or payment details with the dashboard.
+        res.json(Array.isArray(result) ? result.map(({ status, entered, closed }) => ({ status, entered, closed })) : []);
+        return;
+      }
       res.json(result ?? []);
     } catch (err: unknown) {
       // Same reasoning as the wheel: a panel that predates contests answers

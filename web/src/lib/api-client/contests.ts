@@ -49,6 +49,22 @@ export interface ContestPrizeView {
   amount: number;
 }
 
+export interface SpendProgress {
+  purchases: ("NEW" | "RENEW" | "UPGRADE" | "ADDITIONAL")[];
+  mode: "TOTAL" | "PAYMENT";
+  entry: 0 | 1;
+  tiers: { from: number; priceMinor: number }[];
+  currency: string;
+  total: string;
+  count: number;
+  spend: number;
+  referrals: number;
+  next: number | null;
+  progress: number;
+  unpriced: boolean;
+  history: { at: string; amount: string; returned: string; tickets: number; unpriced: boolean }[];
+}
+
 export interface ContestView {
   id: string;
   title: WheelLocalizedText;
@@ -78,7 +94,7 @@ export interface ContestView {
   /** The channel entering needs. Absent from a panel older than channels. */
   channel?: { joinUrl: string } | null;
   /** What earns extra chances, and how many this person holds. `null`: one each. */
-  tickets?: { perPurchase: number; perReferral: number; max: number | null; mine: number } | null;
+  tickets?: { spend?: SpendProgress; perPurchase: number; perReferral: number; max: number | null; mine: number } | null;
   /** SHA-256 of the draw key, promised from the start. */
   seedHash?: string | null;
   /** The draw key itself, once the draw has used it. */
@@ -95,6 +111,11 @@ export interface ContestEntryAnswer {
   /** With `CHANNEL_REQUIRED`: where to join. */
   joinUrl?: string;
 }
+
+type ContestIndicator = Pick<ContestView, "status" | "entered" | "closed">;
+
+export const getContestIndicators = (): Promise<ContestIndicator[]> =>
+  apiClient.get<ContestIndicator[]>("/contests?view=icon").then((r) => (Array.isArray(r.data) ? r.data : []));
 
 export const getContests = (): Promise<ContestView[]> =>
   apiClient.get<ContestView[]>("/contests").then((r) => (Array.isArray(r.data) ? r.data : []));

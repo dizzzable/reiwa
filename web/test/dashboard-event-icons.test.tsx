@@ -12,7 +12,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getWheel: vi.fn(), getContests: vi.fn() }));
+const api = vi.hoisted(() => ({ getWheel: vi.fn(), getContestIndicators: vi.fn() }));
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api-client", () => api);
@@ -78,7 +78,7 @@ function contest(overrides: Partial<ContestView>): ContestView {
 describe("the wheel icon", () => {
   it("goes to the wheel itself, and its dot is a spin only", async () => {
     api.getWheel.mockResolvedValue({ enabled: true, canSpin: false });
-    api.getContests.mockResolvedValue([contest({})]);
+    api.getContestIndicators.mockResolvedValue([contest({})]);
     await show(<WheelIcon />);
 
     expect(button()).not.toBeNull();
@@ -89,7 +89,7 @@ describe("the wheel icon", () => {
 
   it("is gone while the wheel is off — a running contest does not bring it back", async () => {
     api.getWheel.mockResolvedValue({ enabled: false, canSpin: false });
-    api.getContests.mockResolvedValue([contest({})]);
+    api.getContestIndicators.mockResolvedValue([contest({})]);
     await show(<WheelIcon />);
 
     expect(button()).toBeNull();
@@ -106,14 +106,14 @@ describe("the wheel icon", () => {
 describe("the contests icon", () => {
   it("is gone when no contest runs — finished ones and the wheel do not count", async () => {
     api.getWheel.mockResolvedValue({ enabled: true, canSpin: true });
-    api.getContests.mockResolvedValue([contest({ status: "DRAWN" }), contest({ id: "c2", status: "CANCELLED" })]);
+    api.getContestIndicators.mockResolvedValue([contest({ status: "DRAWN" }), contest({ id: "c2", status: "CANCELLED" })]);
     await show(<ContestsIcon />);
 
     expect(button()).toBeNull();
   });
 
   it("goes to the contests, with a dot for a draw the person can still enter", async () => {
-    api.getContests.mockResolvedValue([contest({})]);
+    api.getContestIndicators.mockResolvedValue([contest({})]);
     await show(<ContestsIcon />);
 
     expect(dot()).not.toBeNull();
@@ -122,7 +122,7 @@ describe("the contests icon", () => {
   });
 
   it("shows a running leaderboard without a dot — there is nothing to tap «Участвовать» on", async () => {
-    api.getContests.mockResolvedValue([contest({ kind: "LEADERBOARD", closed: "AUTOMATIC" })]);
+    api.getContestIndicators.mockResolvedValue([contest({ kind: "LEADERBOARD", closed: "AUTOMATIC" })]);
     await show(<ContestsIcon />);
 
     expect(button()).not.toBeNull();
@@ -130,7 +130,7 @@ describe("the contests icon", () => {
   });
 
   it("has no dot for a contest already entered", async () => {
-    api.getContests.mockResolvedValue([contest({ entered: true })]);
+    api.getContestIndicators.mockResolvedValue([contest({ entered: true })]);
     await show(<ContestsIcon />);
 
     expect(dot()).toBeNull();

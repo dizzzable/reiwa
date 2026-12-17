@@ -1,3 +1,4 @@
+import { SpendTicket } from './spend-ticket'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -56,7 +57,12 @@ export default function EventsPage() {
   // Where to join, for a contest whose entry Telegram has just refused.
   const [joinUrls, setJoinUrls] = useState<Readonly<Record<string, string>>>({})
 
-  const contests = useQuery({ queryKey: ['contests'], queryFn: getContests })
+  const contests = useQuery({
+    queryKey: ['contests'],
+    queryFn: getContests,
+    refetchInterval: query => query.state.data?.some(item => item.status === 'ACTIVE' && item.tickets?.spend) ? 45_000 : false,
+    refetchIntervalInBackground: false,
+  })
 
   const enter = useMutation({
     mutationFn: (contestId: string) => enterContest(contestId),
@@ -411,7 +417,9 @@ function Conditions({ contest, channelUrl }: { readonly contest: ContestView; re
           </button>
         </div>
       ) : null}
-      {tickets !== null ? (
+      {tickets?.spend ? (
+        <SpendTicket data={tickets.spend} entered={contest.entered} bonus={tickets.perReferral} max={tickets.max} />
+      ) : tickets !== null ? (
         <div className="space-y-1">
           <p className="flex items-center gap-2 font-medium" data-testid="contest-tickets">
             <Ticket className={cn('h-4 w-4 shrink-0', AMBER_ICON)} />

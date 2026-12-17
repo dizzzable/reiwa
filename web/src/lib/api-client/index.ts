@@ -49,6 +49,7 @@ export {
 // Contests
 export {
   getContests,
+  getContestIndicators,
   enterContest,
   type ContestView,
   type ContestStatus,

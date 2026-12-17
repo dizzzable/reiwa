@@ -18,7 +18,7 @@ import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Trophy } from "lucide-react";
 
-import { getContests } from "@/lib/api-client";
+import { getContestIndicators } from "@/lib/api-client";
 import { useIconDecor } from "@/lib/icon-decor";
 import { cn } from "@/lib/utils";
 
@@ -29,8 +29,8 @@ export function ContestsIcon() {
   const decor = useIconDecor("contests");
 
   const contests = useQuery({
-    queryKey: ["contests"],
-    queryFn: getContests,
+    queryKey: ["contests", "icon"],
+    queryFn: getContestIndicators,
     staleTime: 60_000,
   });
 

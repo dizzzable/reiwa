@@ -26,10 +26,10 @@ export class ContestsNamespace {
    * keeps to what an older cabinet can draw; a panel older than the flag
    * ignores it.
    */
-  list(identity: UserIdentity): Promise<unknown> {
+  list(identity: UserIdentity, iconOnly = false): Promise<unknown> {
     return this.transport.request(
       'GET',
-      `/api/internal/contests/${encodeURIComponent(reference(identity))}?results=all`,
+      `/api/internal/contests/${encodeURIComponent(reference(identity))}?results=all${iconOnly ? '&view=icon' : ''}`,
     );
   }
 

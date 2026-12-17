@@ -140,6 +140,25 @@ describe("entering a contest that needs a channel", () => {
   });
 });
 
+it("does not return payment history to the dashboard, even with an older panel", async () => {
+  const indicator = { status: "ACTIVE", entered: false, closed: null };
+  const full = { ...indicator, tickets: { spend: { history: [{ amount: "95000" }] } } };
+  const server = app({ contests: { list: async () => [full] } } as never, null);
+  const listener = server.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve) => listener.once("listening", resolve));
+    const address = listener.address();
+    if (!address || typeof address === "string") throw Error("missing listener");
+    const path = `http://127.0.0.1:${address.port}/api/v1/contests`;
+    const icon = await fetch(path + "?view=icon");
+    expect(icon.headers.get("cache-control")).toContain("no-store");
+    expect(await icon.json()).toEqual([indicator]);
+    expect(await (await fetch(path)).json()).toEqual([full]);
+  } finally {
+    await new Promise<void>((resolve) => listener.close(() => resolve()));
+  }
+});
+
 describe("the contests client", () => {
   function recording() {
     const requests: Array<{ method: string; path: string; body: unknown }> = [];
@@ -156,6 +175,12 @@ describe("the contests client", () => {
     const { namespace, requests } = recording();
     await namespace.list({ userId: USER } as never);
     expect(requests[0]?.path).toBe(`/api/internal/contests/${USER}?results=all`);
+  });
+
+  it("requests a lightweight view for the dashboard icon", async () => {
+    const { namespace, requests } = recording();
+    await namespace.list({ userId: USER } as never, true);
+    expect(requests[0]?.path).toBe(`/api/internal/contests/${USER}?results=all&view=icon`);
   });
 
   it("sends Telegram's answer only when there is one", async () => {

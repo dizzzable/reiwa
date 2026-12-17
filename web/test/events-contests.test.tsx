@@ -159,6 +159,59 @@ describe("a running contest", () => {
     expect(text()).toContain("не больше 10");
   });
 
+  it("shows a spend ticket, threshold progress and net amounts without losing the entry button", async () => {
+    await show([contest({ tickets: { perPurchase: 0, perReferral: 0, max: 20, mine: 10,
+      spend: { mode: "TOTAL", entry: 0, purchases: ["RENEW"], tiers: [{ from: 1, priceMinor: 10000 }, { from: 11, priceMinor: 20000 }],
+        currency: "RUB", total: "105000", count: 10, spend: 10, referrals: 0, next: 15000, progress: 25, unpriced: false,
+        history: [{ at: new Date().toISOString(), amount: "10000", returned: "20000", tickets: 1, unpriced: false }],
+      },
+    } })]);
+    expect(text()).toContain("10 / 20");
+    expect(text()).toContain("До следующего билета ещё 150 RUB");
+    expect(text()).toContain("Исключено 200 RUB");
+    expect(text()).toContain("С билета № 11");
+    expect(text()).toContain("#10");
+    expect(text()).toContain(ru.events.spend.join);
+    expect(button(ru.events.enter).disabled).toBe(false);
+    expect(text()).toContain(ru.events.spend.RENEW);
+    expect(text()).not.toContain(ru.events.spend.ADDITIONAL);
+  });
+
+  it("updates the existing ticket after a payment and then a refund", async () => {
+    const view = (count: number, total: string, next: number) => [contest({
+      entered: true,
+      tickets: {
+        perPurchase: 0, perReferral: 0, max: 50, mine: count,
+        spend: {
+          mode: "TOTAL", entry: 0, purchases: ["RENEW"],
+          tiers: [{ from: 1, priceMinor: 10000 }, { from: 11, priceMinor: 20000 }],
+          currency: "RUB", total, count, spend: count, referrals: 0,
+          next, progress: count === 9 ? 50 : 25, unpriced: false, history: [],
+        },
+      },
+    })];
+    await show(view(9, "95000", 5000));
+    const ticket = container?.querySelector('[data-testid="contest-tickets"]');
+    expect(ticket?.querySelector('[aria-live]')?.textContent).toBe("9");
+    for (const [count, sum, delta] of [[11, "125000", "+2"], [10, "105000", "−1"]] as const) {
+      act(() => { queryClient.setQueryData(["contests"], view(count, sum, 15000)); });
+      await settle();
+      expect(container?.querySelector('[data-testid="contest-tickets"]')).toBe(ticket);
+      expect(ticket?.querySelector('[aria-live]')?.textContent).toBe(String(count) + delta);
+      expect(text()).toContain("До следующего билета ещё 150 RUB");
+    }
+  });
+
+  it("shows a zero-ticket entry with per-payment terms and no invented progress", async () => {
+    await show([contest({ entered: true, tickets: { perPurchase: 0, perReferral: 0, max: 20, mine: 0,
+      spend: { mode: "PAYMENT", entry: 0, purchases: ["RENEW"], tiers: [{ from: 1, priceMinor: 10000 }], currency: "RUB", total: "5000",
+        count: 0, spend: 0, referrals: 0, next: 10000, progress: 0, unpriced: false, history: [] },
+    } })]);
+    expect(text()).toContain(ru.events.spend.zero);
+    expect(text()).toContain("100 RUB одним платежом");
+    expect(text()).not.toContain(ru.events.spend.join);
+  });
+
   it("links to the channel a contest asks for", async () => {
     await show([contest({ channel: { joinUrl: "https://t.me/contest_news" } })]);
 
