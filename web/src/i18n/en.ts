@@ -2346,6 +2346,18 @@ export const en: RuDict = {
   },
   events: {
     spend: {
+      weighted: 'Remaining credit for a ticket',
+      weightedEach: 'Required credit per payment',
+      ways: 'Choose one of these payment amounts',
+      weightHint: 'We multiply the net payment by the purchase multiplier and round down to the smallest currency unit.',
+      waiting: 'Entries closed. Waiting for the organizer to start the draw.',
+      pending: 'Entries closed. Calculating results.',
+      untilClose: 'Entries close {{time}}',
+      pool: 'Total tickets',
+      odds: 'First-place chance',
+      winnerTicket: 'Winning ticket #{{number}}',
+      finalTickets: 'Your tickets in the draw',
+      applyWeight: '{{sum}} × {{factor}}',
       NEW: 'New subscriptions',
       RENEW: 'Renewals',
       UPGRADE: 'Plan changes',

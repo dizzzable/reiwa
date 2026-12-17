@@ -64,7 +64,12 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
   const title = t(entered || !data.count ? 'events.spend.title' : 'events.spend.preview')
   const target =
     data.mode === 'PAYMENT' ? 'events.spend.each' : data.count ? 'events.spend.needed' : 'events.spend.first'
-  const purchases = data.purchases.map((kind) => t(`events.spend.${kind}`)).join(' · ')
+  const weighted = data.purchases.some((kind) => (data.weights?.[kind] ?? 100) !== 100)
+  const factor = (kind: SpendProgress['purchases'][number]) => data.weights?.[kind] ?? 100
+  const purchases = data.purchases
+    .map((kind) => t(`events.spend.${kind}`) + (weighted ? ' ×' + format.format(factor(kind) / 100) : ''))
+    .join(' · ')
+  const needed = data.next ?? 0
   return (
     <section className="space-y-3 text-sm [overflow-wrap:anywhere]" data-testid="contest-tickets" aria-label={title}>
       <div className="relative flex overflow-hidden rounded-[var(--radius-item)] bg-(--brand-primary) text-(--brand-primary-fg)">
@@ -124,7 +129,9 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
         ) : (
           <>
             <p className="theme-title flex flex-wrap items-baseline justify-between gap-x-2 font-medium">
-              <span>{t(target)}</span>
+              <span>
+                {t(weighted ? (data.mode === 'TOTAL' ? 'events.spend.weighted' : 'events.spend.weightedEach') : target)}
+              </span>
               <b className="text-(--brand-ink-text) tabular-nums">{money(data.next)}</b>
             </p>
             {data.mode === 'TOTAL' && (
@@ -137,7 +144,21 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
                 />
               </div>
             )}
-            {!data.count && data.purchases.length === 1 ? (
+            {weighted ? (
+              <div className="space-y-1">
+                <p className="theme-muted text-xs">{t('events.spend.ways')}</p>
+                <dl className="theme-muted space-y-1">
+                  {data.purchases.map((kind) => (
+                    <div className="flex items-baseline justify-between gap-2" key={kind}>
+                      <dt>
+                        {t(`events.spend.${kind}`)} ×{format.format(factor(kind) / 100)}
+                      </dt>
+                      <dd className="theme-title text-right tabular-nums">{money(Math.ceil((needed * 100) / factor(kind)))}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ) : !data.count && data.purchases.length === 1 ? (
               <p>{t(`events.spend.action.${data.purchases[0]}`)}</p>
             ) : (
               <>
@@ -160,6 +181,7 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
       <div>
         <TicketDetails group={group} icon={ListChecks} label={t('events.spend.rules')}>
           <p>{t(data.mode === 'TOTAL' ? 'events.spend.totalHint' : 'events.spend.eachHint')}</p>
+          {weighted && <p>{t('events.spend.weightHint')}</p>}
           {(ended || data.next === null) && <p>{purchases}</p>}
           <dl className="space-y-2">
             {data.tiers.map((tier) => (
@@ -221,6 +243,15 @@ export function SpendTicket({ data, entered, ended, bonus, max }: Props) {
                   <b>{row.range}</b>
                 </div>
                 <div>
+                  {!row.unpriced && row.kind && row.base && factor(row.kind) !== 100 && (
+                    <span className="theme-muted block">
+                      {t(`events.spend.${row.kind}`)} ·{' '}
+                      {t('events.spend.applyWeight', {
+                        sum: money(row.base),
+                        factor: format.format(factor(row.kind) / 100),
+                      })}
+                    </span>
+                  )}
                   {row.unpriced ? t('events.spend.noRate') : money(row.amount)}
                   {row.returned !== '0' && (
                     <span className="theme-muted block">{t('events.spend.held', { sum: money(row.returned) })}</span>

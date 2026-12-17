@@ -263,6 +263,45 @@ describe("a running contest", () => {
     expect(text()).not.toContain(ru.events.spend.registered);
   });
 
+  it("shows each weighted payment threshold and closes the card on the server clock", async () => {
+    const item = contest({
+      entered: true, manualDraw: true, poolTickets: 100,
+      tickets: { perPurchase: 0, perReferral: 0, max: null, mine: 1,
+        spend: { mode: "TOTAL", entry: 0, purchases: ["RENEW","ADDITIONAL"], weights: { RENEW: 200, ADDITIONAL: 50 },
+          tiers: [{ from: 1, priceMinor: 10000 }], currency: "RUB", total: "10000", count: 1,
+          spend: 1, referrals: 0, next: 10000, progress: 0, unpriced: false,
+          history: [{at: new Date().toISOString(),kind:"RENEW",base:"5000",amount:"10000",returned:"0",tickets:1,unpriced:false}] },
+      },
+    });
+    await show([item]);
+    expect(text()).toContain("50\u00a0₽");
+    expect(text()).toContain("200\u00a0₽");
+    expect(text()).toContain("≈ 1%");
+    expect(text()).not.toContain("Розыгрыш через");
+    act(() => { queryClient.setQueryData(["contests"], [{...item,serverTime:item.endAt,closed:"ENDED"}]); });
+    await settle();
+    expect(text()).toContain(ru.events.spend.waiting);
+    expect(text()).not.toContain(ru.events.spend.ways);
+    expect(text()).not.toContain(ru.events.spend.weighted);
+    expect(container?.querySelector('[data-testid="contest-live-dot"]')).toBeNull();
+    act(() => { queryClient.setQueryData(["contests"], [{...item, status:"DRAWN", winningTicket:42,
+      myResult:{place:1,prizeTitle:{ru:"Год"},status:"PENDING",held:true,prize:null,ticketId:null}}]); });
+    await settle();
+    expect(text()).toContain("№ 0042");
+    expect(text()).toContain(ru.events.spend.finalTickets);
+    expect(text()).not.toContain(ru.events.spend.waiting);
+  });
+
+  it("closes on deadline without waiting for another response", async () => {
+    const item = contest({ manualDraw:true,endAt:new Date(Date.now()+250).toISOString() });
+    await show([item]);
+    expect(button(ru.events.enter)).toBeDefined();
+    await act(async () => { await new Promise(resolve=>setTimeout(resolve,300)) });
+    await settle();
+    expect(text()).toContain(ru.events.spend.waiting);
+    expect(text()).not.toContain(ru.events.enter);
+  });
+
   it("links to the channel a contest asks for", async () => {
     await show([contest({ channel: { joinUrl: "https://t.me/contest_news" } })]);
 

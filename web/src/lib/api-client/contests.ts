@@ -50,6 +50,7 @@ export interface ContestPrizeView {
 }
 
 export interface SpendProgress {
+  weights?: Partial<Record<"NEW" | "RENEW" | "UPGRADE" | "ADDITIONAL", number>>;
   purchases: ("NEW" | "RENEW" | "UPGRADE" | "ADDITIONAL")[];
   mode: "TOTAL" | "PAYMENT";
   entry: 0 | 1;
@@ -62,10 +63,14 @@ export interface SpendProgress {
   next: number | null;
   progress: number;
   unpriced: boolean;
-  history: { at: string; amount: string; returned: string; tickets: number; unpriced: boolean }[];
+  history: { base?: string; kind?: SpendProgress['purchases'][number]; at: string; amount: string; returned: string; tickets: number; unpriced: boolean }[];
 }
 
 export interface ContestView {
+  manualDraw?: boolean;
+  poolTickets?: number | null;
+  winningTicket?: number | null;
+  serverTime?: string;
   id: string;
   title: WheelLocalizedText;
   description: WheelLocalizedText;

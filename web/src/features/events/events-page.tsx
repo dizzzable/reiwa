@@ -60,7 +60,7 @@ export default function EventsPage() {
   const contests = useQuery({
     queryKey: ['contests'],
     queryFn: getContests,
-    refetchInterval: query => query.state.data?.some(item => item.status === 'ACTIVE' && item.tickets?.spend) ? 45_000 : false,
+    refetchInterval: query => query.state.data?.some(item => item.status === 'ACTIVE' && (item.tickets?.spend || item.manualDraw || item.poolTickets != null || item.closed === 'ENDED')) ? 45_000 : false,
     refetchIntervalInBackground: false,
   })
 
@@ -114,6 +114,7 @@ export default function EventsPage() {
             <ContestCard
               key={contest.id}
               contest={contest}
+              receivedAt={contests.dataUpdatedAt}
               order={index}
               // Only the card whose button was pressed waits; the others stay usable.
               entering={enter.isPending && enter.variables === contest.id}
@@ -177,14 +178,42 @@ function relativeFrom(target: Date, now: number): string {
   return format.format(Math.max(1, Math.ceil(seconds / 60)), 'minute')
 }
 
+function DrawOdds({ contest }: { contest: ContestView }) {
+  const { t, i18n } = useTranslation()
+  const total = contest.poolTickets
+  const mine = contest.tickets?.mine ?? 1
+  const finished = contest.status === 'DRAWN'
+  if (!contest.entered || contest.kind === 'LEADERBOARD' || contest.status === 'CANCELLED') return null
+  const show = total != null && total >= mine && total > 0
+  if (!show && !(finished && contest.tickets)) return null
+  const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 })
+  const share = show ? mine * 100 / total : 0
+  const percent = share > 0 && share < .01 ? '<' + format.format(.01) : share > 99.99 && share < 100 ? '>' + format.format(99.99) : format.format(share)
+  return (
+    <dl className="theme-muted space-y-1 text-sm tabular-nums">
+      {finished && contest.tickets && (
+        <div className="flex justify-between gap-2"><dt>{t('events.spend.finalTickets')}</dt><dd>{format.format(mine)}</dd></div>
+      )}
+      {show && <>
+        <div className="flex justify-between gap-2"><dt>{t('events.spend.pool')}</dt><dd>{format.format(total)}</dd></div>
+        <div className="flex justify-between gap-2"><dt>{t('events.spend.odds')}</dt>
+          <dd className="theme-title font-medium">{!finished && share > 0 ? '≈ ' : ''}{percent}%</dd>
+        </div>
+      </>}
+    </dl>
+  )
+}
+
 function ContestCard({
   contest,
+  receivedAt,
   order,
   entering,
   joinUrl,
   onEnter,
 }: {
   readonly contest: ContestView
+  readonly receivedAt?: number
   /** Where the card stands on the page, so the cards rise in one after another. */
   readonly order: number
   readonly entering: boolean
@@ -196,8 +225,26 @@ function ContestCard({
   const reduceMotion = useReducedMotion() === true
   const title = pickLocalized(contest.title, i18n.language, t('events.unnamed'))
   const description = pickLocalized(contest.description, i18n.language, '')
-  // The render is pure against the moment the list arrived, not the clock.
-  const [now] = useState(() => Date.now())
+  // Use the server clock even when the device is fast or slow. Close locally if refresh fails.
+  const queryClient = useQueryClient()
+  const [boundary, setBoundary] = useState(0)
+  const [mounted] = useState(() => Date.now())
+  const reference = receivedAt || mounted
+  const server = contest.serverTime ? Date.parse(contest.serverTime) : reference
+  const now = Math.max(server, boundary)
+  const start = Date.parse(contest.startAt)
+  const end = Date.parse(contest.endAt)
+  useEffect(() => {
+    if (contest.status !== 'ACTIVE') return
+    const next = now < start ? start : end
+    if (now >= next) return
+    const delay = Math.max(0, next - server - (Date.now() - reference))
+    const timer = window.setTimeout(() => {
+      if (delay <= 2_147_480_000) setBoundary(next)
+      void queryClient.invalidateQueries({ queryKey: ['contests'] })
+    }, Math.min(delay, 2_147_480_000))
+    return () => window.clearTimeout(timer)
+  }, [contest.status, now, server, reference, start, end, queryClient])
   const starts = new Date(contest.startAt)
   const ends = new Date(contest.endAt)
   const live = contest.status === 'ACTIVE'
@@ -205,7 +252,7 @@ function ContestCard({
   const needsTicket = spend?.count === 0
   const ended = ends.getTime() <= now || contest.closed === 'ENDED'
   // A ticket preview can look like an invitation to pay even when entry is unavailable.
-  const showConditions = !spend || contest.entered || contest.closed === null || contest.closed === 'CHANNEL_REQUIRED'
+  const showConditions = contest.entered || (!ended && (!spend || contest.closed === null || contest.closed === 'CHANNEL_REQUIRED'))
   const channelUrl = contest.channel?.joinUrl ?? joinUrl
   const board = contest.kind === 'LEADERBOARD' ? (contest.leaderboard ?? null) : null
 
@@ -229,7 +276,7 @@ function ContestCard({
             <h3 className="theme-title flex items-center gap-2 font-semibold">
               <span className="min-w-0 break-words">{title}</span>
               {/* Running, not merely ACTIVE: an ended contest stays ACTIVE until its draw. */}
-              {live && starts.getTime() <= now && ends.getTime() > now ? <LiveDot /> : null}
+              {live && starts.getTime() <= now && !ended ? <LiveDot /> : null}
             </h3>
             {description ? (
               <p className="theme-muted mt-1 whitespace-pre-line text-sm">{description}</p>
@@ -243,8 +290,8 @@ function ContestCard({
           ) : null}
           {live ? (
             <span>
-              {t('events.until', { time: formatDateTime(ends) })}
-              {ends.getTime() > now
+              {t(contest.manualDraw && !ended ? 'events.spend.untilClose' : 'events.until', { time: formatDateTime(ends) })}
+              {!ended && !contest.manualDraw
                 ? ` · ${t(board === null ? 'events.drawIn' : 'events.board.resultsIn', { when: relativeFrom(ends, now) })}`
                 : ''}
             </span>
@@ -279,6 +326,8 @@ function ContestCard({
           <Conditions contest={contest} channelUrl={channelUrl} ended={ended} />
         ) : null}
 
+        <DrawOdds contest={contest} />
+
         {contest.status === 'CANCELLED' ? (
           <p className="theme-muted text-sm">{t('events.cancelled')}</p>
         ) : contest.status === 'DRAWN' ? (
@@ -292,6 +341,10 @@ function ContestCard({
           ) : null
         ) : contest.entered && needsTicket && ended ? (
           <p className="theme-muted text-sm">{t('events.spend.noTickets')}</p>
+        ) : ended ? (
+          <p role="status" className="theme-muted text-sm">
+            {t(contest.manualDraw ? 'events.spend.waiting' : 'events.spend.pending')}
+          </p>
         ) : contest.entered ? (
           // Springs in where the button was, so the tap visibly lands.
           <motion.p
@@ -464,7 +517,7 @@ function Result({ contest }: { readonly contest: ContestView }) {
     // A leaderboard says this person's place on the board itself; «не
     // повезло» is a draw's word, not a ranking's.
     if (contest.kind === 'LEADERBOARD') return null
-    return <p className="theme-muted text-sm">{t('events.result.notThisTime')}</p>
+    return <p className="theme-muted text-sm">{t(contest.tickets?.mine === 0 ? 'events.spend.noTickets' : 'events.result.notThisTime')}</p>
   }
   const secret = result.prize?.key ?? result.prize?.promoCode ?? null
   return (
@@ -482,6 +535,9 @@ function Result({ contest }: { readonly contest: ContestView }) {
         })}
       </p>
       {secret ? <p className="theme-title break-all font-mono">{secret}</p> : null}
+      {contest.winningTicket != null && (
+        <p className="theme-title text-sm">{t('events.spend.winnerTicket', { number: String(contest.winningTicket).padStart(4,'0') })}</p>
+      )}
       {result.status === 'PENDING' && result.held === true && result.ticketId === null ? (
         <p className={cn('text-xs', AMBER_TEXT)}>{t('events.result.held')}</p>
       ) : result.status === 'PENDING' ? (
