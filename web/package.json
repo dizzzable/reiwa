@@ -1,6 +1,6 @@
 {
   "name": "reiwa-web",
-  "version": "0.9.7.71",
+  "version": "0.9.7.72",
   "private": true,
   "type": "module",
   "engines": {
@@ -33,7 +33,7 @@
     "@react-three/fiber": "^9.6.1",
     "@react-three/postprocessing": "^3.0.4",
     "@tanstack/react-query": "^5.100.9",
-    "axios": "^1.18.1",
+    "axios": "^1.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "d3-geo": "^3.1.1",

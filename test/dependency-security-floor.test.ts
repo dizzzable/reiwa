@@ -40,6 +40,9 @@ type Floor = {
 };
 
 const FLOORS: readonly Floor[] = [
+  { package: 'axios', major: 1, min: '1.22.0', advisory: 'CVE-2026-139876 and CVE-2026-144616' },
+  { package: 'semver', major: 6, min: '6.3.2', advisory: 'CVE-2026-137201' },
+  { package: 'semver', major: 7, min: '7.8.6', advisory: 'CVE-2026-137201' },
   {
     package: 'ip-address',
     major: 10,
