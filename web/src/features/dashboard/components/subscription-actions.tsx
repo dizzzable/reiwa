@@ -13,7 +13,8 @@
  */
 
 import { ArrowUpDown, Link2, Plus, RotateCcw } from "lucide-react";
-import { useId } from "react";
+import { lazy, Suspense, useContext, useId, useState } from "react";
+import { HomeActionLayout } from "@/features/extensions/home-actions";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -27,6 +28,10 @@ import {
   invokeRenewSubscriptionAction,
   renewalReasonKey,
 } from "./subscription-action-policy";
+
+const StudioView = lazy(() => import('@/features/extensions/studio-view').catch(() => ({
+  default: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+})));
 
 interface SubscriptionActionsProps {
   subscription: Subscription | null;
@@ -66,7 +71,12 @@ export function SubscriptionActions({
   disabled = false,
   connectHighlighted = false,
 }: SubscriptionActionsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const layout = useContext(HomeActionLayout);
+  // A slow response must never move a control under a finger or keyboard focus.
+  const [locked, setLocked] = useState<{ value: typeof layout }>();
+  const current = locked && (!locked.value?.studio || locked.value.studio.key === layout?.studio?.key) ? locked.value : layout;
+  const freeze = () => setLocked(previous => previous ?? { value: layout });
   const navigate = useNavigate();
   const renewalReasonId = useId();
   const sub = subscription;
@@ -97,7 +107,7 @@ export function SubscriptionActions({
   const renewalNoteClass =
     reasonKey === "renewal.reason.lifetime"
       ? LIFETIME_NOTE
-      : "col-span-4 px-1 pt-1 text-xs leading-relaxed text-[color:var(--brand-muted-foreground)]";
+      : "col-span-full px-1 pt-1 text-xs leading-relaxed text-[color:var(--brand-muted-foreground)]";
 
   // Top-up (докупка) is only meaningful when the subscription actually has
   // eligible add-on options. Query the SAME v2 subscription-scoped eligibility
@@ -114,9 +124,9 @@ export function SubscriptionActions({
   });
   const noAddOnsAvailable = eligibility !== undefined && eligibility.addOns.length === 0;
 
-  return (
-    <div className="mt-5 grid grid-cols-4 gap-2 px-5">
-      <ActionButton
+  const actions = {
+    connect: (
+      <ActionButton key="connect"
         icon={<Link2 className="h-5 w-5" />}
         label={t("card.actions.connect")}
         disabled={disabled || !hasUrl}
@@ -132,7 +142,9 @@ export function SubscriptionActions({
         connectAction
         highlighted={connectHighlighted}
       />
-      <ActionButton
+    ),
+    upgrade: (
+      <ActionButton key="upgrade"
         icon={<ArrowUpDown className="h-5 w-5" />}
         label={t("card.actions.upgrade")}
         disabled={disabled || !canRenewOrUpgrade || purchasesBlocked || upgradeClosed}
@@ -143,7 +155,9 @@ export function SubscriptionActions({
           if (!upgradeClosed) onUpgrade();
         }}
       />
-      <ActionButton
+    ),
+    renew: (
+      <ActionButton key="renew"
         icon={<RotateCcw className="h-5 w-5" />}
         label={t("card.actions.renew")}
         disabled={disabled || !canRenew}
@@ -157,7 +171,9 @@ export function SubscriptionActions({
           });
         }}
       />
-      <ActionButton
+    ),
+    topUp: (
+      <ActionButton key="topUp"
         icon={<Plus className="h-5 w-5" />}
         label={t("card.actions.topUp")}
         disabled={
@@ -167,6 +183,13 @@ export function SubscriptionActions({
           navigate(sub?.id ? `/addons?subscriptionId=${encodeURIComponent(sub.id)}` : "/addons")
         }
       />
+    ),
+  };
+  const order = current?.order ?? ['connect', 'upgrade', 'renew', 'topUp'] as const;
+  const controls = (
+    <div className={cn("mt-5 grid gap-2 px-5", current?.columns === 2 ? "grid-cols-2" : "grid-cols-4")}
+      onPointerDownCapture={freeze} onFocusCapture={freeze}>
+      {order.map(key => actions[key])}
       {renewalReason ? (
         <p
           id={renewalReasonId}
@@ -187,6 +210,13 @@ export function SubscriptionActions({
       ) : null}
     </div>
   );
+  if (!current?.studio || restricted || disabled) return controls;
+  return <div className="mx-3 mt-4">
+    <Suspense fallback={controls}>
+      <StudioView app={current.studio.app} key={current.studio.key} side="cabinet"
+        locale={i18n.language.startsWith('ru') ? 'ru' : 'en'}>{controls}</StudioView>
+    </Suspense>
+  </div>;
 }
 
 function ActionButton({

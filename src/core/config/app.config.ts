@@ -105,6 +105,9 @@ const schema = z.object({
    * when configured on that side.
    */
   REZEIS_INTERNAL_SHARED_SECRET: z.string().trim().min(32).optional(),
+  NEIX_CONNECT_ENABLED: z.enum(['true', 'false']).optional(),
+  NEIX_CONNECT_ISSUER: optionalString,
+  NEIX_CONNECT_REDIRECTS: optionalString,
 
   REMNAWAVE_BASE_URL: optionalUrl,
   REMNAWAVE_TOKEN: z.string().trim().min(1).optional(),

@@ -1,0 +1,90 @@
+.rzx-studio {
+  --sdk-bg: var(--card);
+  --sdk-fg: var(--card-foreground, var(--foreground));
+  --sdk-line: var(--border);
+  --sdk-color: var(--primary);
+  --sdk-round: var(--radius, 1rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--sdk-fg);
+  background-color: var(--sdk-bg);
+  padding: clamp(14px, 4%, 24px);
+  border: 1px solid var(--sdk-line);
+  border-radius: var(--sdk-radius, var(--sdk-round));
+  font-size: .9rem;
+  container-type: inline-size;
+  isolation: isolate;
+  overflow: clip;
+}
+.rzx-studio[data-side=cabinet]:not([data-preview=true]) {
+  --sdk-bg: var(--brand-surface, var(--brand-bg-primary));
+  --sdk-fg: var(--brand-foreground);
+  --sdk-line: var(--color-border-soft);
+  --sdk-color: var(--brand-primary);
+  --sdk-round: var(--radius-card);
+}
+.rzx-studio .rzx-node { min-width: 0; border-radius: var(--sdk-radius, var(--sdk-round)); }
+.rzx-studio .rzx-node[data-surface] { padding: var(--sdk-gap, 12px); }
+.rzx-studio[data-surface=tint], .rzx-studio .rzx-node[data-surface=tint] {
+  background-color: color-mix(in srgb, var(--sdk-accent, var(--sdk-color)) 9%, var(--sdk-bg));
+}
+.rzx-studio[data-surface=gradient], .rzx-studio .rzx-node[data-surface=gradient] {
+  background-image: linear-gradient(var(--sdk-angle, 125deg),
+    color-mix(in srgb, var(--sdk-accent, var(--sdk-color)) 14%, var(--sdk-bg)),
+    color-mix(in srgb, var(--sdk-stop, var(--sdk-color)) 5%, var(--sdk-bg)));
+}
+.rzx-studio dialog {
+  margin: auto;
+  padding: 1.25rem;
+  background: var(--sdk-bg);
+  color: var(--sdk-fg);
+  width: min(90vw, 26rem);
+  max-height: 80vh;
+  overflow-y: auto;
+  border-radius: var(--sdk-radius, var(--sdk-round));
+  border: 1px solid var(--sdk-line);
+}
+.rzx-studio dialog::backdrop { background: color-mix(in srgb, var(--sdk-fg) 26%, transparent); }
+.rzx-studio .rzx-head { display:flex; flex-wrap:wrap; align-items:center; gap: .75rem; margin-bottom: var(--sdk-gap, 12px); }
+.rzx-studio .rzx-head h3, .rzx-studio [data-style=heading] { font-size: 1.15rem; line-height: 1.3; font-weight: 650; flex: 1 1 8rem; }
+.rzx-studio [data-style=note] { font-size: .8rem; }
+.rzx-studio .rzx-grid { display:grid; gap: var(--sdk-gap, 12px); align-items:center; }
+.rzx-studio .rzx-node[data-wide=true] { grid-column: 1 / -1; }
+.rzx-studio .rzx-caption { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; }
+.rzx-studio .rzx-caption svg { flex: none; color: color-mix(in srgb, var(--sdk-accent, var(--sdk-color)) 70%, var(--sdk-fg)); }
+.rzx-studio .rzx-node progress { appearance: none; border: 0; height: 8px; border-radius: 999px; overflow: hidden; background: var(--sdk-line); }
+.rzx-studio .rzx-node progress::-webkit-progress-bar { background: var(--sdk-line); }
+.rzx-studio .rzx-node progress::-webkit-progress-value { background: var(--sdk-accent, var(--sdk-color)); }
+.rzx-studio .rzx-node progress::-moz-progress-bar { background: var(--sdk-accent, var(--sdk-color)); }
+@container (min-width: 240px) {
+  .rzx-studio .rzx-grid[data-columns="2"] { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@container (max-width: 340px) {
+  .rzx-studio .rzx-grid > .rzx-node:has(> a, > .rzx-preview) { grid-column: 1 / -1; }
+}
+.rzx-studio .rzx-node strong { display:block; font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.rzx-studio .rzx-node :is(button, a, .rzx-preview, select) {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  max-width:100%;
+  width:100%;
+  padding:.55rem .8rem;
+  border-radius: var(--sdk-radius, var(--sdk-round));
+  border:1px solid var(--sdk-line);
+  border-color: color-mix(in srgb, var(--sdk-accent, var(--sdk-color)) 35%, var(--sdk-line));
+  color: var(--sdk-fg);
+  background: var(--sdk-bg);
+  font-size: .9rem;
+  font-weight: 550;
+  text-align:center;
+}
+.rzx-studio .rzx-node button { background: color-mix(in srgb, var(--sdk-accent, var(--sdk-color)) 12%, var(--sdk-bg)); }
+.rzx-studio .rzx-node :is(button,a):hover { border-color:var(--sdk-accent, var(--sdk-color)); }
+.rzx-studio .rzx-node button:disabled { opacity:.65; }
+.rzx-studio .rzx-head button { width:auto; }
+.rzx-studio .rzx-node :focus-visible { outline: 2px solid currentColor; outline-offset:2px; }
+.rzx-studio .rzx-node :is(input,progress) { display:block; width:100%; accent-color: var(--sdk-accent, var(--sdk-color)); }
+.rzx-studio .rzx-node input { height:44px; }
+.rzx-studio .rzx-node :is(select,progress) { margin-top:.4rem; }

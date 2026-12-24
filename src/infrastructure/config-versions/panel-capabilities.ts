@@ -54,6 +54,7 @@ export const PANEL_CAPABILITY = {
    * login, so the cabinet keeps the screen that asks for one.
    */
   loginRecovery: 'panel.login-recovery',
+  extensionPlacements: 'panel.extension-placements',
   extensionCards: 'panel.extension-cards',
 } as const;
 

@@ -14,6 +14,8 @@ const card = {
 };
 
 function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
+  const getExtensionTabs = vi.fn<() => Promise<unknown>>();
+  const getExtensionPlacement = vi.fn<() => Promise<unknown>>();
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
   const getExtensionCompute = vi.fn<() => Promise<unknown>>();
@@ -25,7 +27,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
+    adminClient: { user: { getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
     sessionStore: null,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -33,6 +35,10 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     }) } as never,
   }));
   return {
+    getExtensionPlacement,
+    placement: (url: string) => sendSocketless(app, { method: 'GET', url }),
+    getExtensionTabs,
+    tabs: (body?: unknown) => sendSocketless(app, { method: body ? 'POST' : 'GET', url: '/me/extension-tabs', body }),
     getProfileNotices, getExtensionPoints,
     getExtensionCompute,
     compute: (body: unknown) => sendSocketless(app, { method: 'POST', url: '/me/extension-compute', body }),
@@ -47,6 +53,49 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
 
 describe('subscriber notice projection', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('pins answers to the session, projects one step and never relays the solution', async () => {
+    const { tabs, getExtensionTabs } = fixture(true, ['panel.extension-placements']);
+    const answer = { id: card.id, accountId: 'user-a', revision: 3, step: 0, choice: 1 };
+    const screen = { ...card, revision: 3, icon: 'game', total: 1, step: 0,
+      prompt: { label: card.title, choices: [card.title, card.title] } };
+    expect((await tabs({ ...answer, accountId: 'user-b' })).status).toBe(400);
+    expect((await tabs({ ...answer, score: 1 })).status).toBe(400);
+    expect(getExtensionTabs).not.toHaveBeenCalled();
+    getExtensionTabs.mockResolvedValueOnce({ accountId: 'user-a', cards: [{ ...screen, correct: 0, audience: {} }] });
+    expect((await tabs()).body).toEqual({ accountId: 'user-a', cards: [screen] });
+    getExtensionTabs.mockResolvedValueOnce({ accountId: 'user-b', cards: [screen] });
+    expect((await tabs(answer)).status).toBe(409);
+    expect(getExtensionTabs).toHaveBeenLastCalledWith({ userId: 'user-a' }, answer);
+    expect((await fixture(false).tabs()).status).toBe(401);
+  });
+
+  it('only serves a projected sign-in layout to guests, never a private section', async () => {
+    const { getExtensionPlacement, placement } = fixture(false, ['panel.extension-placements']);
+    const auth = { layout: 'providers-first', buttons: 'rows', order: ['YANDEX'], collapse: true };
+    const path = '/extension-entry/cabinet.login';
+    getExtensionPlacement.mockResolvedValueOnce([{ ...card, auth, settings: { internal: true } }]);
+    expect((await placement(path)).body).toEqual([{ title: card.title, message: card.message, auth }]);
+    expect((await placement('/extension-entry/cabinet.renew')).body).toEqual([]);
+    expect((await placement('/me/extension-placements/cabinet.renew')).status).toBe(401);
+    expect(getExtensionPlacement).toHaveBeenCalledTimes(1);
+    getExtensionPlacement.mockResolvedValueOnce([{ ...card, auth: { ...auth, url: 'untrusted' } }]);
+    expect((await placement(path)).body).toEqual([]);
+    getExtensionPlacement.mockRejectedValueOnce(new Error('offline'));
+    expect((await placement(path)).body).toEqual([]);
+    const old = fixture(true);
+    expect((await old.placement(path)).body).toEqual([]);
+    expect(old.getExtensionPlacement).not.toHaveBeenCalled();
+  });
+
+  it('projects only section cards for subscribers', async () => {
+    const { getExtensionPlacement, placement } = fixture(true, ['panel.extension-placements']);
+    const ordered = { ...card, placement: { position: 'after', order: 20 } };
+    getExtensionPlacement.mockResolvedValueOnce([{ ...ordered, raw: true, actions: ['plans'] }]);
+    expect((await placement('/me/extension-placements/cabinet.renew')).body).toEqual([ordered]);
+    expect((await placement('/me/extension-placements/admin.plans')).body).toEqual([]);
+    expect(getExtensionPlacement).toHaveBeenCalledTimes(1);
+  });
 
   it('forwards only bounded inputs and projects the public formula fields and matching revision', async () => {
     const { getProfileNotices, read, compute, getExtensionCompute } = fixture();
@@ -207,4 +256,23 @@ describe('subscriber notice projection', () => {
     expect(await read()).toEqual([card]);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+});
+
+it('projects only granted SDK 2 facts and accepts events only for the current subscriber', async () => {
+  const { tabs, getExtensionTabs } = fixture(true, ['panel.extension-placements']);
+  const screen = { ...card, revision: 3, icon: 'game', total: 0, step: 0,
+    app: { initial: [0], persist: true, pages: [{ title: card.title, items: [
+      { type: 'metric', source: 'points', label: card.title },
+      { type: 'button', label: card.title, run: [{ op: 'add', target: 0, value: 1 }] },
+    ] }] }, facts: { points: 15 }, state: { sequence: 0, values: [0] } };
+  const event = { page: 0, item: 1, sequence: 0 };
+  const request = { id: card.id, revision: 3, event, accountId: 'user-a' };
+  expect((await tabs({ ...request, accountId: 'user-b' })).status).toBe(400);
+  expect((await tabs({ ...request, event: { ...event, values: [2] } })).status).toBe(400);
+  expect(getExtensionTabs).not.toHaveBeenCalled();
+  getExtensionTabs.mockResolvedValueOnce({ accountId: 'user-a', cards: [{ ...screen, settings: {} }] });
+  expect((await tabs(request)).body).toEqual({ accountId: 'user-a', cards: [screen] });
+  expect(getExtensionTabs).toHaveBeenLastCalledWith({ userId: 'user-a' }, request);
+  getExtensionTabs.mockResolvedValueOnce({ accountId: 'user-a', cards: [{ ...screen, facts: { subscriptions: 1 } }] });
+  expect((await tabs(request)).status).toBe(409);
 });

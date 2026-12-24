@@ -15,6 +15,8 @@ import { useAccessMode } from '@/lib/use-access-mode'
 import { useLegalDocuments } from '@/lib/use-legal-documents'
 import { LegalDocumentDialog } from '@/components/legal-document-dialog'
 import type { LegalDocument } from '@/lib/api-client'
+import { useEntryLayout } from './use-entry-layout'
+import { EntryFormToggle } from './entry-form-toggle'
 import { ExternalAuthButtons } from './external-auth-buttons'
 import { EntryVisualPane } from './entry-visual'
 import { SaveCredentialsScreen, type SavedCredentials } from './save-credentials'
@@ -74,7 +76,8 @@ export default function RegisterPage() {
   const { branding } = brandingContext
   // Defensive, as on the sign-in screen: a partial branding context renders the
   // shipped composition instead of crashing on the first switch read.
-  const entry = brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS
+  const layout = useEntryLayout('register', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS)
+  const { entry } = layout
   const {
     registrationBlocked,
     restricted,
@@ -380,6 +383,9 @@ export default function RegisterPage() {
     setInviteAccepted(true)
   }
 
+  const canFold = layout.fold && !blockedByMode && !needsInviteCode && !serverError && !submitting
+  const folded = canFold && !layout.expanded
+
   if (saved !== null) {
     return (
       <SaveCredentialsScreen
@@ -459,20 +465,27 @@ export default function RegisterPage() {
           )}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
+          data-sdk-entry={layout.skin ? '' : undefined}
+          style={layout.skin}
         >
           <div className="mb-5 text-center">
             {/* The operator's own heading and line, exactly as on /sign-in: the
                 panel's «Экран входа» promises its texts on the sign-in AND the
                 registration screen, and this one used to ignore both. */}
             <h1 className="text-2xl font-bold text-[color:var(--brand-foreground)]">
-              {entryTitle(entry, t('register.title'))}
+              {layout.title ?? entryTitle(entry, t('register.title'))}
             </h1>
             {entry.showSubtitle && (
               <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
-                {entrySubtitle(entry, t('register.subtitle'))}
+                {layout.subtitle ?? entrySubtitle(entry, t('register.subtitle'))}
               </p>
             )}
           </div>
+
+          {entry.showProviders && layout.first && (
+            <ExternalAuthButtons className="mt-5" layout={layout.auth} onLinks={layout.setLinks} compact={!folded} />
+          )}
+          {canFold && <EntryFormToggle register expanded={!folded} toggle={() => layout.setExpanded(folded)} />}
 
           {/* Mode-aware body: blocked banner / invite gate / registration form */}
         {blockedByMode ? (
@@ -528,7 +541,17 @@ export default function RegisterPage() {
         ) : (
           // Opacity-only entrance: wraps glass (backdrop-filter) inputs — a
           // y-slide re-blurs their backdrop every frame on WebKit.
+          <div id={layout.auth?.buttons === 'adaptive' ? 'entry-credentials' : undefined} className={layout.auth?.buttons === 'adaptive' ? 'grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200' : 'contents'}
+            style={layout.auth?.buttons === 'adaptive' ? { gridTemplateRows: folded ? '0fr' : '1fr', opacity: folded ? 0 : 1 } : undefined}
+            inert={folded}>
+          <div className={layout.auth?.buttons === 'adaptive' ? 'min-h-0 overflow-clip' : 'contents'}>
           <motion.form
+            id={layout.auth?.buttons !== 'adaptive' ? 'entry-credentials' : undefined}
+            hidden={folded && layout.auth?.buttons !== 'adaptive'}
+            style={folded && layout.auth?.buttons !== 'adaptive' ? { display: 'none' } : undefined}
+            onInput={() => layout.setExpanded(true)}
+            onPointerDown={() => layout.setExpanded(true)}
+            onKeyDown={() => layout.setExpanded(true)}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.1 }}
@@ -757,6 +780,7 @@ export default function RegisterPage() {
               </StadiumButton>
             </PressPlate>
           </motion.form>
+          </div></div>
         )}
 
           {/* ONE TILE, as on sign-in (owner, 04.12.2026): the providers, the way
@@ -765,12 +789,12 @@ export default function RegisterPage() {
               when its feature is off — a wrapper's margin would then leave a gap
               where the operator has no providers or no guest chat. The branding
               section can switch either of them out of the screens entirely. */}
-          {entry.showProviders && <ExternalAuthButtons className="mt-5" />}
+          {entry.showProviders && !layout.first && <ExternalAuthButtons className="mt-5" layout={layout.auth} />}
 
           <div className="mt-5 flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-[color:var(--brand-muted-foreground)]">
               {t('register.hasAccount')}{' '}
-              <Link to="/login" className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
+              <Link to="/sign-in" className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
                 {t('register.signIn')}
               </Link>
             </p>

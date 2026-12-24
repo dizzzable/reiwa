@@ -76,6 +76,9 @@ import {
   relayBrandingClip,
 } from "./branding-pwa.js";
 import { relayBroadcastMedia } from "./lib/broadcast-media-relay.js";
+import { createNeixWebhookRouter } from "./routes/neix-webhook.js";
+import { createNeixSessionRouter } from "./routes/neix-session.js";
+import { connectCabinet, createNeixAuthorizeRouter, type NeixStand } from "./routes/neix-authorize.js";
 import { createProfileRouter } from "./routes/profile.js";
 import { createChannelGateRouter } from "./routes/channel-gate.js";
 import { createPlansRouter } from "./routes/plans.js";
@@ -115,6 +118,8 @@ import { PUBLIC_CONFIG_WARMUP, warmPublicConfig } from "./public-config-warmup.j
 import { applyUploadRelayHeaders } from "./lib/upload-relay-headers.js";
 
 export interface CreateAppDeps {
+  /** Loopback stand override is ignored in production. */
+  neixStand?: NeixStand;
   adminClient: AdminClient | null;
   sessionStore: SessionStore | null;
   webSessionStore: WebSessionStore | null;
@@ -172,6 +177,8 @@ export function createApp(deps: CreateAppDeps) {
       : NOOP_CONNECT_PAGE_SNAPSHOT,
   );
   const reiwaPublicUrl = resolveReiwaPublicUrl(config);
+  const connect = (config.NODE_ENV !== "production" && deps.neixStand) || connectCabinet(config, reiwaPublicUrl);
+  if (connect && !deps.adminClient) throw new Error("NEIX Connect requires the internal panel client");
   const app = express();
 
   // ── Security ──────────────────────────────────────────────────────────────
@@ -296,6 +303,8 @@ export function createApp(deps: CreateAppDeps) {
   }
 
   // ── Parsers ───────────────────────────────────────────────────────────────
+  const adminBaseUrl = resolveRezeisAdminUrl(deps.config);
+  if (connect && adminBaseUrl) app.use(createNeixWebhookRouter(adminBaseUrl));
   // Guest attachment uploads relay the file as base64 JSON, so this single
   // endpoint needs a larger body budget than the global 1 MB cap. It is
   // mounted BEFORE the global parser: body-parser sets `req._body`, so the
@@ -340,6 +349,10 @@ export function createApp(deps: CreateAppDeps) {
     }),
   );
   app.use(cookieParser());
+  if (connect && deps.adminClient) {
+    app.use("/connect", apiLimiter);
+    app.use(createNeixSessionRouter(deps.adminClient.user, connect.cabinetOrigin));
+  }
 
   // ── Compression ───────────────────────────────────────────────────────────
   //
@@ -418,6 +431,10 @@ export function createApp(deps: CreateAppDeps) {
       allowedOrigin: config.REIWA_CORS_ORIGIN ?? reiwaPublicUrl ?? null,
     }),
   );
+
+  if (connect && deps.adminClient) {
+    app.use(createNeixAuthorizeRouter(deps.adminClient, connect));
+  }
 
   // ── Health / liveness / readiness ─────────────────────────────────────────
   // `/health` keeps its unconditional 200 for existing callers (the panel's
@@ -608,7 +625,6 @@ export function createApp(deps: CreateAppDeps) {
   // proxy it through reiwa-api (which reaches admin over the internal network)
   // so the browser uses a same-origin relative URL. Read-only, public assets;
   // the filename pattern is constrained to avoid traversal/SSRF.
-  const adminBaseUrl = resolveRezeisAdminUrl(deps.config);
   app.get("/uploads/icons/:file", async (req: Request, res: Response) => {
     const file = String(req.params["file"] ?? "");
     if (!adminBaseUrl || !/^[A-Za-z0-9._-]+$/.test(file) || file.includes("..")) {

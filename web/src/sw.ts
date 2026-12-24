@@ -153,7 +153,8 @@ precache(self.__WB_MANIFEST)
 // (the "fix deployed but user still sees the old UI" bug). Network-first fetches
 // the fresh shell when online and falls back to the cached copy only offline.
 const navigationRoute = new Route(
-  ({ request }) => request.mode === 'navigate',
+  // Workbox may cache a 200 even with no-store. Neither consent nor session landing is an offline page.
+  ({ request, url }) => request.mode === 'navigate' && !/^\/connect(?:\/authorize)?\/?$/i.test(url.pathname),
   new NetworkFirst({
     cacheName: NAV_CACHE,
     networkTimeoutSeconds: 5,

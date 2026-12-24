@@ -132,6 +132,15 @@ describe("service worker navigation precedence", () => {
     expect(navigation?.match?.(root)).toBe(true);
   });
 
+  it("never caches the Connect approval form or its session-bound fields", () => {
+    const navigation = registrations[navigationRouteIndex()];
+    for (const path of ["/connect", "/connect?attemptId=example", "/connect/authorize?attemptId=example", "/Connect/Authorize/"]) {
+      expect(navigation?.match?.({
+        request: { mode: "navigate" }, url: new URL(path, self.location.origin),
+      })).toBe(false);
+    }
+  });
+
   it("leaves subresources to the routes registered after it", () => {
     const navigation = registrations[navigationRouteIndex()];
     const bundle = {

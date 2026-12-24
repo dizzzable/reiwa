@@ -12,6 +12,7 @@
  * checking on its own.
  */
 
+import { Placements } from '@/features/extensions/placements';
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -464,7 +465,7 @@ export default function StealthLayout() {
             <div className="mx-auto w-full max-w-[46rem] px-2">
               <PageTransition>
                 <RouteContentBoundary>
-                  <Outlet />
+                  <Placements path={location.pathname}><Outlet /></Placements>
                 </RouteContentBoundary>
               </PageTransition>
             </div>
@@ -548,7 +549,7 @@ export default function StealthLayout() {
             <PageRail colour={backdrop?.rail ?? null} />
             <PageTransition>
               <RouteContentBoundary>
-                <Outlet />
+                <Placements path={location.pathname}><Outlet /></Placements>
               </RouteContentBoundary>
               {/* The pill's room, a SECOND time, and not a duplicate of the
                   scroller's padding above — the other half of the same

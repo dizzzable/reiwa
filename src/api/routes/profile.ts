@@ -3,7 +3,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
-import { extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
+import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
 import type { AuthRequest } from "../middleware/session.js";
@@ -44,6 +44,55 @@ export function createProfileRouter(deps: {
   // out a moment ago must not get its last minute in (`fresh-session-check.ts`).
   const requireFreshSession = createFreshSessionCheck(adminClient?.webAuth ?? null);
   const router = Router();
+
+  const placements = new Map<string, ReturnType<typeof placementReader>>();
+  for (const [slots, guest] of [[entrySlots, true], [sectionSlots, false]] as const) {
+    for (const slot of slots) {
+      placements.set(slot, placementReader(async () => {
+        if (!adminClient) return [];
+        return adminClient.user.getExtensionPlacement(slot);
+      }, guest));
+    }
+  }
+  router.get("/extension-entry/:slot", async (req, res) => {
+    const slot = entrySlots.find(name => name === req.params.slot);
+    const allowed = slot && await panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements);
+    res.set("Cache-Control", "no-store").json(allowed ? await placements.get(slot)?.() : []);
+  });
+  router.get("/me/extension-placements/:slot", requireSession, async (req, res) => {
+    const slot = sectionSlots.find(name => name === req.params.slot);
+    res.set("Cache-Control", "private, no-store");
+    if (!await panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements)) {
+      res.set("X-Reiwa-Placements", "off").json([]);
+      return;
+    }
+    res.json(slot ? await placements.get(slot)?.() : []);
+  });
+
+  router.get("/me/extension-tabs", requireSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const identity = resolveUserIdentity(req);
+    if (!identity.userId || !adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements)) {
+      return res.json(null);
+    }
+    try {
+      return res.json(await readTabs(adminClient.user.getExtensionTabs(identity), identity.userId));
+    } catch { return res.status(503).json(null); }
+  });
+
+  router.post("/me/extension-tabs", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const identity = resolveUserIdentity(req);
+    const parsed = tabAnswer.safeParse(req.body);
+    if (!parsed.success || !identity.userId || parsed.data.accountId !== identity.userId ||
+        !adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements)) {
+      return res.status(400).json(null);
+    }
+    try {
+      const result = await readTabs(adminClient.user.getExtensionTabs(identity, parsed.data), identity.userId);
+      return result ? res.json(result) : res.status(409).json(null);
+    } catch { return res.status(503).json(null); }
+  });
 
   const notices = profileNoticeReader(async () => {
     if (!adminClient || !(await panelCapabilities.can(PANEL_CAPABILITY.extensionCards))) return [];

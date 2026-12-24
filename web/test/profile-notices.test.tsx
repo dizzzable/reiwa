@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { Placements } from '@/features/extensions/placements';
 import { ProfileNotices } from "@/features/settings/profile-notices";
 import { apiClient } from "@/lib/api-client/transport";
 
@@ -381,6 +382,39 @@ it("opens a calculation tab, requests a result on submit and drops it on revisio
     get.mockResolvedValue({ data: [] });
     await tick();
     expect(container.querySelector("form")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
+it("places blocks around the native screen, removes them on route changes and backs off on an old panel", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const title = { ru: "Срок", en: "Duration" };
+  const make = (position: string) => ({
+    id: position, title, component: "notice", tone: "info", placement: { position, order: 10 },
+    message: { ru: position, en: position },
+  });
+  const get = vi.spyOn(apiClient, "get").mockResolvedValueOnce({ data: [make("before"), make("after")] })
+    .mockResolvedValue({ data: [], headers: { "x-reiwa-placements": "off" } });
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  async function render(path: string) {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path={path}><p>Native</p></Placements>
+    </QueryClientProvider>));
+    for (let i = 0; i < 6; i++) await act(async () => { await new Promise(done => setTimeout(done, 10)); });
+  }
+  try {
+    await render("/renew");
+    expect(container.textContent).toMatch(/before.*Native.*after/);
+    const native = container.children[1];
+    await render("/plans");
+    expect(container.textContent).toBe("Native");
+    expect(container.firstElementChild).toBe(native);
+    await render("/dashboard");
+    expect(get).toHaveBeenCalledTimes(2);
   } finally {
     act(() => root.unmount());
     client.clear();

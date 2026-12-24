@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react'
-import { useNavigate, useLocation, useSearchParams } from 'react-router'
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +11,8 @@ import { StadiumButton } from '@/components/ui/stadium-button'
 import { login } from '@/lib/api-client'
 import { hashPassword } from '@/lib/crypto'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
+import { useEntryLayout } from './use-entry-layout'
+import { EntryFormToggle } from './entry-form-toggle'
 import { ExternalAuthButtons } from './external-auth-buttons'
 import { EntryVisualPane } from './entry-visual'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
@@ -69,7 +71,8 @@ export default function SignInPage() {
   // crash on the first switch it reads.
   const brandingContext = useBranding()
   const { botUsername, branding } = brandingContext
-  const entry = brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS
+  const layout = useEntryLayout('login', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS)
+  const { entry } = layout
   // With e-mail registration on, an address signs in through this same field —
   // the panel takes it as the login. The field, its name and what is sent stay
   // one: only the words say that both identifiers work.
@@ -212,6 +215,8 @@ export default function SignInPage() {
     [username, password, rateLimitSeconds, navigate, queryClient, t],
   )
 
+  const canFold = layout.fold && !prefilledLogin && !error && !passwordNotSet && !isSubmitting
+  const folded = canFold && !layout.expanded
   const isFormDisabled = isSubmitting || rateLimitSeconds > 0
 
   return (
@@ -270,20 +275,37 @@ export default function SignInPage() {
           )}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
+          data-sdk-entry={layout.skin ? '' : undefined}
+          style={layout.skin}
         >
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
-              {entryTitle(entry, t('auth.signInTitle'))}
+              {layout.title ?? entryTitle(entry, t('auth.signInTitle'))}
             </h1>
             {entry.showSubtitle && (
               <p className="mt-1 text-sm text-[color:var(--brand-muted-foreground)]">
-                {entrySubtitle(entry, t('auth.signInDescription'))}
+                {layout.subtitle ?? entrySubtitle(entry, t('auth.signInDescription'))}
               </p>
             )}
           </div>
 
+          {entry.showProviders && layout.first && (
+            <ExternalAuthButtons className="mt-5" layout={layout.auth} onLinks={layout.setLinks} compact={!folded} />
+          )}
+          {canFold && <EntryFormToggle expanded={!folded} toggle={() => layout.setExpanded(folded)} />}
+
           {/* Form. Opacity-only entrance, same reason as the sheet above. */}
+          <div id={layout.auth?.buttons === 'adaptive' ? 'entry-credentials' : undefined} className={layout.auth?.buttons === 'adaptive' ? 'grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200' : 'contents'}
+            style={layout.auth?.buttons === 'adaptive' ? { gridTemplateRows: folded ? '0fr' : '1fr', opacity: folded ? 0 : 1 } : undefined}
+            inert={folded}>
+          <div className={layout.auth?.buttons === 'adaptive' ? 'min-h-0 overflow-clip' : 'contents'}>
           <motion.form
+            id={layout.auth?.buttons !== 'adaptive' ? 'entry-credentials' : undefined}
+            hidden={folded && layout.auth?.buttons !== 'adaptive'}
+            style={folded && layout.auth?.buttons !== 'adaptive' ? { display: 'none' } : undefined}
+            onInput={() => layout.setExpanded(true)}
+            onPointerDown={() => layout.setExpanded(true)}
+            onKeyDown={() => layout.setExpanded(true)}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.25 }}
@@ -312,9 +334,14 @@ export default function SignInPage() {
 
           {/* Password field */}
           <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
             <label htmlFor="signin-password" className="text-sm font-medium text-[color:var(--brand-muted-foreground)]">
               {t('auth.password')}
             </label>
+            {layout.auth?.accountButton === 'accent' && (
+              <Link to={keepQuery('/recover')} className="text-sm text-(--brand-ink-text) underline">{t('auth.forgotPasswordButton')}</Link>
+            )}
+            </div>
             <input
               id="signin-password"
               name="password"
@@ -400,7 +427,7 @@ export default function SignInPage() {
               break outright (`whitespace-nowrap` in `stadiumClasses`): 13 px of
               «Создать аккаунт» plus this padding is ~124 px, so even a 320 px
               screen keeps one line. English and German measure shorter. */}
-          <div className={cn('grid gap-3', showCreateAccount ? 'grid-cols-2' : 'grid-cols-1')}>
+          {layout.auth?.accountButton !== 'accent' && <div className={cn('grid gap-3', showCreateAccount ? 'grid-cols-2' : 'grid-cols-1')}>
             <PressPlate className="min-w-0">
               <PressLink
                 to={keepQuery('/recover')}
@@ -425,8 +452,21 @@ export default function SignInPage() {
                 </PressLink>
               </PressPlate>
             )}
-          </div>
+          </div>}
           </motion.form>
+          </div></div>
+          {showCreateAccount && layout.auth?.accountButton === 'accent' && (
+            <Link to={keepQuery('/register')} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-[var(--radius-pill)] border border-(--brand-primary) bg-(--brand-primary)/15 px-3 text-center text-sm font-semibold text-(--brand-foreground) transition-colors hover:bg-(--brand-primary)/25">
+              {t('auth.createAccount')}
+            </Link>
+          )}
+          {folded && showCreateAccount && layout.auth?.accountButton !== 'accent' && (
+            <PressPlate className="mt-4 w-full">
+              <PressLink to={keepQuery('/register')} variant="secondary" size="md" watermark={branding.brandName}>
+                {t('auth.createAccount')}
+              </PressLink>
+            </PressPlate>
+          )}
 
           {/* EVERYTHING THE VISITOR CAN PRESS IS ON THE ONE SHEET (owner,
               04.12.2026): the divider, the providers and the way out used to
@@ -440,7 +480,7 @@ export default function SignInPage() {
               gap) where the operator has no providers and no guest chat. The
               operator can also switch either of them out of the screen
               altogether («Экран входа» → «Провайдеры» / «Поддержка»). */}
-          {entry.showProviders && <ExternalAuthButtons className="mt-5" />}
+          {entry.showProviders && !layout.first && <ExternalAuthButtons className="mt-5" layout={layout.auth} />}
 
           {/* The capsule owns the operator's `entry.showSupport` switch itself
               (`guest-support-link.tsx`) — no second condition here, or the two

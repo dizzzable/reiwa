@@ -186,6 +186,21 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     implementedBy: 'web/src/features/settings/profile-notices.tsx',
   },
   {
+    id: 'web.extension-studio-v2',
+    since: '0.9.7.72',
+    implementedBy: 'web/src/features/extensions/studio-view.tsx',
+  },
+  {
+    id: 'web.extension-tabs',
+    since: '0.9.7.72',
+    implementedBy: 'web/src/features/extensions/tabs.tsx',
+  },
+  {
+    id: 'web.extension-placements',
+    since: '0.9.7.72',
+    implementedBy: 'web/src/features/extensions/placements.tsx',
+  },
+  {
     id: 'web.extension-cards',
     since: '0.9.7.69',
     implementedBy: 'web/src/features/settings/profile-notices.tsx',

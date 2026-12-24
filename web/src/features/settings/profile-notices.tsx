@@ -82,6 +82,16 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
   return (
     <>
       {tabs}
+      <NoticeList notices={notices} locale={locale} />
+    </>
+  );
+}
+
+export function NoticeList({ notices, locale, inline }: {
+  notices: ProfileNotice[]; locale: "ru" | "en"; inline?: boolean
+}) {
+  const { t } = useTranslation();
+  return (
       <section aria-label={t("settings.serviceNotices")}
         className="mb-6 grid min-w-0 gap-3 @2xl:grid-cols-2">
         {notices.map(card => {
@@ -104,18 +114,25 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
                 {card.pointsGoal && <PointsGoal id={card.id} goal={card.pointsGoal} locale={locale} />}
                 {card.blocks && <NoticeBlocks blocks={card.blocks} locale={locale} />}
                 {card.actions && <ProfileActions actions={card.actions} />}
-                {card.page && (
+                {card.page && (inline ? (
+                  <details className="pt-2">
+                    <summary className="cursor-pointer py-2 font-semibold">{card.page.label[locale]}</summary>
+                    <h3 className="font-semibold">{card.page.title[locale]}</h3>
+                    <p className="whitespace-pre-wrap">{card.page.message[locale]}</p>
+                    {card.page.blocks && <NoticeBlocks blocks={card.page.blocks} locale={locale} />}
+                    {card.page.code && <VisibleCode key={card.page.code} code={card.page.code} />}
+                  </details>
+                ) : (
                   <Link to={"/settings?extensionPage=" + encodeURIComponent(card.id)}
                     className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 font-medium text-(--brand-primary-fg)">
                     <bdi>{card.page.label[locale]}</bdi><ArrowRight aria-hidden className="size-4 shrink-0" />
                   </Link>
-                )}
+                ))}
               </div>
             </article>
           );
         })}
       </section>
-    </>
   );
 }
 

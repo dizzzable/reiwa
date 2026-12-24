@@ -196,13 +196,19 @@ it.each([true, false])("keeps dynamic destinations named while scrolling (collap
     main.scrollTop = top;
     main.dispatchEvent(new Event("scroll"));
   });
-  expect(primaryNav().textContent).toBe("Подписки");
+  const labels = Array.from(primaryNav().querySelectorAll<HTMLElement>("[data-nav-label]"));
+  expect(labels.map(node => node.textContent)).toEqual(tabs.map(tab => tab.label));
+  const opacity = () => labels.map(node => node.parentElement?.style.opacity);
+  expect(opacity()).toEqual(["1", "0", "0"]);
   scroll(120);
-  expect(primaryNav().textContent).toBe(collapse ? "" : "Подписки");
+  expect(opacity()).toEqual([collapse ? "0" : "1", "0", "0"]);
   expect([...primaryNav().querySelectorAll("a")].map(link => link.getAttribute("aria-label")))
     .toEqual(tabs.map(tab => tab.label));
+  scroll(115);
+  expect(opacity()[0]).toBe(collapse ? "0" : "1");
   scroll(60);
-  expect(primaryNav().textContent).toBe("Подписки");
+  expect(opacity()).toEqual(["1", "0", "0"]);
+  expect(primaryNav().querySelector("[data-nav-label]")).toBe(labels[0]);
 });
 
 /** A length in px, or 0 for every keyword / absent value jsdom can answer with. */

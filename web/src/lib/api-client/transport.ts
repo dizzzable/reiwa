@@ -98,6 +98,8 @@ const BENIGN_401_PATHS = [
   // doing. The route's own "failures are silent" contract is enforced in the
   // handler; a 401 never reaches it.
   "/hints/",
+  "/me/extension-placements/",
+  "/me/extension-tabs",
   // The Telegram Mini App's channel gate (`GET /channel-gate`,
   // `POST /channel-gate/check`), and not for the hints' reason. A bounce from
   // here lands a Mini App user on a password form they have never had, and this

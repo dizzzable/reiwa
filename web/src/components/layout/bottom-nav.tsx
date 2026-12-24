@@ -28,7 +28,7 @@
  */
 
 import { domMax, LazyMotion, m, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 import { cn } from "@/lib/utils";
@@ -176,14 +176,40 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
   collapsed: boolean;
 }) {
   const reduced = useReducedMotion();
-  const glide = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 410, damping: 36 };
-  // Leave room for four 44px targets, the longest translated label and
-  // the outer gutters before giving the operator's gap any remaining width.
-  const gapBudget = 44 * (tabs.length - 1) + 158;
+  const list = useRef<HTMLUListElement>(null);
+  const [available, setAvailable] = useState(0);
+  const [widths, setWidths] = useState<number[]>([]);
+  const labels = JSON.stringify(tabs.map(tab => tab.label));
+  useLayoutEffect(() => {
+    const nodes = list.current?.querySelectorAll<HTMLElement>("[data-nav-label]");
+    const container = list.current?.parentElement?.parentElement;
+    if (!nodes || !container) return;
+    function measure() {
+      setAvailable(Math.max(0, (container?.clientWidth ?? 0) - 26));
+      const next = Array.from(nodes ?? [], node => node.offsetWidth + 1);
+      setWidths(old => old.length === next.length && old.every((width, i) => width === next[i]) ? old : next);
+    }
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    nodes.forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, [labels]);
+
+  // One coordinate system. Never scale the capsule, label or icon. Both
+  // widths and the travelling highlight can reverse mid-transition.
+  const index = tabs.findIndex(tab => tab.to === activeTo);
+  const count = Math.max(1, tabs.length - 1);
+  const extra = Math.max(0, available - 44 * tabs.length);
+  const gapPx = Math.max(0, Math.min(gap, Math.floor((extra - 96) / count)));
+  const space = gapPx + "px";
+  const duration = reduced || !widths.length ? "0s" : "240ms";
+  const timing = duration + " cubic-bezier(.22,.75,.22,1)";
+  const width = (i: number) => i === index && !collapsed
+    ? 44 + Math.min(extra - gapPx * count, widths[i] ?? 0) : 44;
   return (
-    <m.div
-      layout
-      transition={glide}
+    <div
       data-tour="bottom-nav"
       data-nav-mode="dynamic"
       data-collapsed={collapsed}
@@ -194,14 +220,22 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
         backdropFilter: "blur(var(--glass-blur, 0px))",
       }}
     >
-      <ul className="relative flex" style={{ gap: `clamp(0px, (100vw - ${gapBudget}px) / ${Math.max(1, tabs.length - 1)}, ${gap}px)` }}>
-        {tabs.map((tab) => {
+      <ul ref={list} className="relative isolate flex overflow-x-auto [scrollbar-width:none]" style={{ gap: space }}>
+        {index >= 0 && (
+          <li aria-hidden className="pointer-events-none absolute inset-y-0 left-0 -z-10 bg-(--brand-ink)"
+            style={{
+              borderRadius: "var(--radius-pill)", width: width(index),
+              transform: `translateX(${(44 + gapPx) * index}px)`,
+              transition: "width " + timing + ", transform " + timing,
+            }} />
+        )}
+        {tabs.map((tab, i) => {
           const active = tab.to === activeTo;
           const expanded = active && !collapsed;
           const Icon = tab.icon;
           const badge = tab.badge ?? 0;
           return (
-            <m.li key={tab.to} layout="position" transition={glide} className="relative min-w-0">
+            <li key={tab.to} className="relative shrink-0" style={{ width: width(i), transition: "width " + timing }}>
               <NavLink
                 to={tab.to}
                 {...navIntent(tab.to, active)}
@@ -210,41 +244,32 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "relative isolate flex h-11 min-w-11 items-center justify-center rounded-[var(--radius-pill)] font-semibold select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--brand-ink)",
-                  expanded ? "gap-1.5 px-3 max-[350px]:gap-1 max-[350px]:px-2" : "w-11",
+                  "w-full px-3 motion-safe:transition-colors",
                   active ? "text-(--brand-primary-fg)" : "text-[color:var(--brand-muted-foreground)] hover:text-[color:var(--brand-foreground)]",
                 )}
               >
-                {active && (
-                  <m.span
-                    layoutId="bottom-nav-active-pill"
-                    transition={glide}
-                    aria-hidden
-                    className="absolute inset-0 -z-10 bg-(--brand-ink)"
-                    style={{ borderRadius: "var(--radius-pill)" }}
-                  />
-                )}
                 <span className="relative inline-flex shrink-0" aria-hidden>
                   <Icon className="size-5" strokeWidth={active ? 2.2 : 1.75} />
                   {badge > 0 && (
                     <span className={cn(
                       "absolute -top-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-none text-black ring-2 ring-[var(--color-surface-high)]",
-                      expanded ? "-left-2" : "-right-2",
+                      "-left-2",
                     )}>
                       {badge > 99 ? "99+" : badge}
                     </span>
                   )}
                 </span>
-                {expanded && (
-                  <m.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? 0 : 0.16 }}
-                    className="whitespace-nowrap text-[clamp(11px,3vw,13px)] leading-tight tracking-tight">
+                <span aria-hidden className="min-w-0 overflow-hidden"
+                  style={{ opacity: expanded ? 1 : 0, transition: "opacity " + timing }}>
+                  <span data-nav-label className="block w-max whitespace-nowrap pl-1.5 text-[clamp(11px,3vw,13px)] leading-tight tracking-tight">
                     {tab.label}
-                  </m.span>
-                )}
+                  </span>
+                </span>
               </NavLink>
-            </m.li>
+            </li>
           );
         })}
       </ul>
-    </m.div>
+    </div>
   );
 }

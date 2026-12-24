@@ -144,6 +144,7 @@ const NotificationsPrefsPage = lazy(() => import("@/features/settings/notificati
 const TransactionsPage = lazy(() => import("@/features/settings/transactions-page"));
 const PaymentMethodsPage = lazy(() => import("@/features/settings/payment-methods-page"));
 const MyAddOnsPage = lazy(() => import("@/features/settings/my-addons-page"));
+const ExtensionTabs = lazy(() => import("@/features/extensions/tabs"));
 const FaqPage = lazy(navLoaders["/settings/faq"]);
 const PromocodesSettingsPage = lazy(() => import("@/features/settings/promocodes-page"));
 const SupportPage = lazy(navLoaders["/support"]);
@@ -235,6 +236,7 @@ export default function App() {
 
           {/* Protected shell */}
           <Route element={<StealthLayout />}>
+            <Route path="/extensions/:tabId" element={<ExtensionTabs page />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             {/* «Кабинет» in the bot: signed in and past «Канал обязателен»
                 like every Mini App page, then out to the phone's browser. */}

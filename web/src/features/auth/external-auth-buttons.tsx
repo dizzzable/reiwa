@@ -9,6 +9,7 @@ import {
   getExternalProviders,
   type PublicExternalProvider,
 } from '@/lib/api-client'
+import type { AuthLayout } from './use-entry-layout'
 import { ProviderIcon } from './provider-icons'
 import { cn } from '@/lib/utils'
 
@@ -26,7 +27,9 @@ const OAUTH_PROVIDERS = new Set(['GOOGLE', 'YANDEX', 'MAILRU'])
  *
  * Renders nothing when no providers are enabled.
  */
-export function ExternalAuthButtons({ className }: { className?: string } = {}) {
+export function ExternalAuthButtons({ className, layout, onLinks, compact }: {
+  className?: string; layout?: AuthLayout; compact?: boolean; onLinks?: (available: boolean) => void
+} = {}) {
   const { t } = useTranslation()
   const { botUsername } = useBranding()
 
@@ -43,40 +46,49 @@ export function ExternalAuthButtons({ className }: { className?: string } = {}) 
   // Widget needs the bot username; OIDC does not (it redirects to Telegram).
   const telegramWidget = Boolean(telegram) && !telegramOidc && Boolean(botUsername)
 
+  const hasLinks = oauth.length > 0 || telegramOidc
+  useEffect(() => { onLinks?.(hasLinks) }, [hasLinks, onLinks])
+
   if (oauth.length === 0 && !telegramOidc && !telegramWidget) return null
 
+  const adaptive = layout?.buttons === 'adaptive'
+  const rows = layout?.buttons === 'rows' || (adaptive && !compact)
+  const count = oauth.length + Number(telegramOidc)
   return (
     <div className={cn('flex w-full flex-col gap-3', className)}>
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-[color:var(--color-border-soft)]" />
-        <span className="text-xs text-[color:var(--brand-muted-foreground)]">{t('auth.orContinueWith')}</span>
-        <span className="h-px flex-1 bg-[color:var(--color-border-soft)]" />
-      </div>
-
-      {/* Compact row of round brand-icon buttons under the sign-in button. */}
-      {(oauth.length > 0 || telegramOidc) && (
-        <div className="flex items-center justify-center gap-3">
-          {oauth.map((p) => (
-            <a
-              key={p.provider}
-              href={externalStartPath(p.provider)}
-              title={t('auth.continueWith', { provider: p.displayName })}
-              aria-label={t('auth.continueWith', { provider: p.displayName })}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] transition-colors hover:border-(--brand-ink)/50 hover:bg-[color:var(--color-surface)]"
-            >
-              <ProviderIcon provider={p.provider} className="h-5 w-5 shrink-0" />
-            </a>
-          ))}
-          {telegramOidc && telegram && (
-            <a
-              href={externalStartPath('TELEGRAM')}
-              title={t('auth.continueWith', { provider: telegram.displayName })}
-              aria-label={t('auth.continueWith', { provider: telegram.displayName })}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] transition-colors hover:border-(--brand-ink)/50 hover:bg-[color:var(--color-surface)]"
-            >
-              <ProviderIcon provider="TELEGRAM" className="h-5 w-5 shrink-0" />
-            </a>
-          )}
+      {layout?.layout !== 'providers-first' && (
+        <div className="flex items-center gap-3">
+          <span className="h-px flex-1 bg-[color:var(--color-border-soft)]" />
+          <span className="text-xs text-[color:var(--brand-muted-foreground)]">{t('auth.orContinueWith')}</span>
+          <span className="h-px flex-1 bg-[color:var(--color-border-soft)]" />
+        </div>
+      )}
+      {hasLinks && (
+        <div className={cn('flex items-center justify-center', adaptive ? '@container flex-col' : rows ? 'flex-col gap-3' : 'flex-wrap gap-3')}>
+          {[...oauth, ...(telegramOidc && telegram ? [telegram] : [])].sort((a, b) => {
+            const rank = (id: string) => {
+              const i = layout?.order.indexOf(id) ?? -1
+              return i < 0 ? 99 : i
+            }
+            return rank(a.provider) - rank(b.provider)
+          }).map((p, index) => {
+            const label = t('auth.continueWith', { provider: p.displayName })
+            return (
+              <a key={p.provider} href={externalStartPath(p.provider)} title={label} aria-label={label}
+                data-sdk-provider={adaptive ? '' : undefined}
+                style={adaptive ? {
+                  width: rows ? '100%' : '44px',
+                  marginTop: index === 0 ? 0 : rows ? 10 : -44,
+                  transform: 'translateX(' + (rows ? 0 : (index - (count - 1) / 2) * 52) + 'px)',
+                } : undefined}
+                className={cn('flex min-h-11 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] text-(--brand-foreground) transition-colors hover:border-(--brand-ink)/50 hover:bg-[color:var(--color-surface)]',
+                  adaptive && 'h-auto overflow-hidden motion-safe:transition-[width,margin-top,transform,background-color] motion-safe:duration-200 motion-reduce:transition-none',
+                  rows ? 'w-full gap-2 px-4 py-2 text-sm font-semibold' : 'w-11')}>
+                <ProviderIcon provider={p.provider} className="h-5 w-5 shrink-0" />
+                {(rows || adaptive) && <span className={cn('text-center [overflow-wrap:anywhere]', rows ? (adaptive ? 'w-[calc(100cqw-62px)] shrink-0 motion-safe:animate-in motion-safe:fade-in' : 'flex-1') : 'sr-only')}>{label}</span>}
+              </a>
+            )
+          })}
         </div>
       )}
 

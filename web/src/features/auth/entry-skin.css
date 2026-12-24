@@ -1,0 +1,13 @@
+[data-entry-card][data-sdk-entry] {
+  border-radius: var(--entry-radius);
+  border-color: color-mix(in srgb, var(--entry-accent) 42%, var(--color-border-soft));
+  background-image: linear-gradient(125deg,
+    color-mix(in srgb, var(--entry-accent) 13%, transparent),
+    color-mix(in srgb, var(--entry-stop) 6%, transparent));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-sdk-entry] :is(#entry-credentials, [data-sdk-provider]) {
+    transition-duration: var(--entry-duration);
+    transition-timing-function: var(--entry-easing);
+  }
+}

@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
 }));
 
+import { HomeActionLayout } from '../src/features/extensions/home-actions';
 import { SubscriptionActions } from "../src/features/dashboard/components/subscription-actions";
 import type { Subscription } from "../src/types/api";
 
@@ -91,6 +92,21 @@ function renderActionsIntoDom(
   });
   return container;
 }
+
+it('reorders only the controls and preserves renewal gates in a two-column layout', () => {
+  const view = document.createElement('div');
+  view.innerHTML = renderToStaticMarkup(
+    <HomeActionLayout.Provider value={{ columns: 2, order: ['renew', 'topUp', 'connect', 'upgrade'] }}>
+      <SubscriptionActions subscription={subscription({ id: 'one' })} policyCanRenew={false}
+        onConnect={vi.fn()} onUpgrade={vi.fn()} onRenew={vi.fn()} />
+    </HomeActionLayout.Provider>,
+  );
+  expect(view.firstElementChild?.classList.contains('grid-cols-2')).toBe(true);
+  const buttons = Array.from(view.querySelectorAll('button'));
+  expect(buttons.map(b => b.textContent)).toEqual(['card.actions.renew','card.actions.topUp','card.actions.connect','card.actions.upgrade']);
+  expect(buttons[0].disabled).toBe(true);
+  expect(buttons[2].hasAttribute('data-connect-action')).toBe(true);
+});
 
 function renewButton(markup: string): string {
   return (

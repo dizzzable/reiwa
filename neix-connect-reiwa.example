@@ -1,0 +1,11 @@
+# Reiwa API / Кабинет Reiwa
+# Append to existing cabinet settings. No NEIX credentials here.
+# Добавьте к настройкам кабинета. Ключей NEIX в этом файле нет.
+NEIX_CONNECT_ENABLED=false
+NEIX_CONNECT_ISSUER=https://api.example.test
+# Existing settings to check / Сверьте существующие настройки
+# REIWA_DOMAIN=https://portal.example.test
+# REZEIS_HOST and REZEIS_PORT must resolve to Rezeis.
+# REZEIS_HOST и REZEIS_PORT должны указывать на Rezeis.
+# Use the existing REZEIS_TOKEN and matching REZEIS_INTERNAL_SHARED_SECRET (32+ characters).
+# Используйте действующий REZEIS_TOKEN и общий REZEIS_INTERNAL_SHARED_SECRET (от 32 символов).

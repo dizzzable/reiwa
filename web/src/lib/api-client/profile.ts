@@ -136,6 +136,25 @@ export async function getExtensionFlow({ id, revision }: ProfileModule, path: nu
   return null;
 }
 
+import type { StudioApp } from '../../features/extensions/studio'
+export type HomeActions = { studio?: { app: StudioApp; key: string }; order: ('connect' | 'upgrade' | 'renew' | 'topUp')[]; columns: 2 | 4 }
+export type PlacementNotice = ProfileNotice & { app?: StudioApp; revision?: number; home?: { cabinet?: HomeActions }; placement?: { position: 'before' | 'after'; order: number } };
+
+// Only remember feature absence. Never cache the previous subscriber's cards.
+let placementsOffUntil = 0;
+export function placementRequestsEnabled() {
+  return Date.now() >= placementsOffUntil;
+}
+export async function getPlacementNotices(slot: string, signal: AbortSignal): Promise<PlacementNotice[]> {
+  if (Date.now() < placementsOffUntil) return [];
+  const { data, headers } = await apiClient.get<unknown>('/me/extension-placements/' + encodeURIComponent(slot), { signal, timeout: 3500 });
+  if (headers?.['x-reiwa-placements'] === 'off') placementsOffUntil = Date.now() + 60_000;
+  if (!Array.isArray(data) || data.length > 4) return [];
+  return data.filter((card): card is PlacementNotice => card?.component === 'notice' && typeof card.id === 'string' &&
+    localized(card.title) && localized(card.message) && ['info', 'success', 'warning'].includes(card.tone) &&
+    !card.actions && !card.pointsGoal && displayBlocks(card.blocks) && (card.page === undefined || displayPage(card.page)));
+}
+
 export async function getProfileNotices(signal: AbortSignal): Promise<(ProfileNotice | ProfileModule | ProfileTool)[]> {
   const { data } = await apiClient.get<unknown>("/me/extension-cards", { signal, timeout: 5000 });
   if (!Array.isArray(data) || data.length > 4) return [];

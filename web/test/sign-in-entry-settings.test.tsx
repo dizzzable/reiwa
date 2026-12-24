@@ -159,6 +159,7 @@ afterEach(() => {
   root = null;
   state.entry = undefined;
   state.registrationBlocked = false;
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -302,4 +303,46 @@ it("plays a clip the panel uploaded itself, not only an https link", async () =>
   const pane = container?.querySelector("[data-entry-visual='media']");
   expect(pane, "the media pane is gone").not.toBeNull();
   expect(pane?.querySelector("video")?.getAttribute("src")).toBe("/uploads/branding/a1b2c3.mp4");
+});
+
+const customEntry = {
+  title: { ru: 'Мой кабинет', en: 'My account' },
+  message: { ru: 'Способ входа', en: 'Sign in' },
+  auth: { layout: 'providers-first', buttons: 'rows', order: ['TELEGRAM'], collapse: true },
+};
+
+it("applies operator order, keeps enabled providers and reveals the original form", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([customEntry])));
+  mount();
+  await settle();
+  expect(container?.querySelector("h1")?.textContent).toBe(customEntry.title.ru);
+  const external = links().filter(link => link.href.includes("/auth/ext/"));
+  expect(external.map(link => link.textContent)).toEqual([expect.stringContaining("Telegram"), expect.stringContaining("Google")]);
+  const form = container?.querySelector<HTMLFormElement>("form");
+  expect(form?.hidden).toBe(true);
+  expect(links().some(link => link.href.includes("/register") && !link.closest("[hidden]"))).toBe(true);
+  act(() => container?.querySelector<HTMLButtonElement>('button[aria-controls="entry-credentials"]')?.click());
+  expect(form?.hidden).toBe(false);
+  expect(container?.querySelector("form")).toBe(form);
+});
+
+it("does not collapse without providers or after interaction while the layout is loading", async () => {
+  api.getExternalProviders.mockResolvedValueOnce([]);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([customEntry])));
+  mount();
+  await settle();
+  expect(container?.querySelector("form")?.hidden).toBe(false);
+  expect(container?.querySelector('[aria-controls="entry-credentials"]')).toBeNull();
+});
+
+it("keeps the form open if the user started typing before the response", async () => {
+  let resolve!: (response: Response) => void;
+  const request = new Promise<Response>(done => { resolve = done; });
+  vi.stubGlobal("fetch", () => request);
+  mount();
+  act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })); });
+  resolve(Response.json([customEntry]));
+  await settle();
+  expect(container?.querySelector("form")?.hidden).toBe(false);
+  expect(container?.querySelector("h1")?.textContent).toBe(ru.auth.signInTitle);
 });
