@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { addRoute as addPrecacheRoute, cleanupOutdatedCaches, precache } from 'workbox-precaching'
+import { addRoute as addPrecacheRoute, cleanupOutdatedCaches, matchPrecache, precache } from 'workbox-precaching'
 import { registerRoute, Route, setCatchHandler } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
@@ -343,10 +343,8 @@ setCatchHandler(async ({ request }) => {
     const navCache = await caches.open(NAV_CACHE)
     const navHit = await navCache.match(request)
     if (navHit) return navHit
-    const precache = await caches.open(
-      'workbox-precache-v2-' + self.location.origin + '/',
-    )
-    const shell = await precache.match(new Request('/index.html'))
+    // Workbox stores index.html under its revisioned cache key.
+    const shell = await matchPrecache('/index.html')
     if (shell) return shell
     return new Response(offlinePage(), {
       headers: { 'Content-Type': 'text/html; charset=utf-8' },

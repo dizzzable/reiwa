@@ -6,7 +6,8 @@
 
 <p align="center">
   <strong>Subscriber cabinet and Telegram bot for Rezeis.</strong><br>
-  Choose a plan, renew your subscription and connect devices.
+  Choose a plan, renew your subscription and connect devices.<br>
+  <a href="docs/neix-connect.md">NEIX Connect · sign-in, notifications and devices</a>
 </p>
 
 <p align="center">

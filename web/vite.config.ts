@@ -10,6 +10,16 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       strategies: 'injectManifest',
+      integration: {
+        // Keep the worker in one file using Vite 8's output option.
+        configureCustomSWViteBuild({ build }) {
+          const output = build?.rollupOptions?.output
+          if (output && !Array.isArray(output) && output.inlineDynamicImports === true) {
+            delete output.inlineDynamicImports
+            output.codeSplitting = false
+          }
+        },
+      },
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'autoUpdate',
@@ -52,7 +62,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
   server: {
@@ -102,7 +112,7 @@ export default defineConfig({
     // the intentional lazy payload is quiet while real regressions still warn.
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: resolve(__dirname, 'index.html'),
+      input: resolve(import.meta.dirname, 'index.html'),
       output: {
         // Pull stable third-party libraries out of the main entry into their
         // own long-lived, cacheable vendor chunks. This shrinks the app

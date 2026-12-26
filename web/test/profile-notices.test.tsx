@@ -358,7 +358,7 @@ it("opens a calculation tab, requests a result on submit and drops it on revisio
   const client = new QueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
-  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(30_010); });
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(5_010); });
   try {
     await act(async () => {
       root.render(<MemoryRouter><QueryClientProvider client={client}>

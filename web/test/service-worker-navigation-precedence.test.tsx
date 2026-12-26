@@ -35,11 +35,17 @@ interface Registration {
   readonly cacheName?: string;
 }
 
-const captured = vi.hoisted(() => ({ registrations: [] as Registration[] }));
+type CatchHandler = (event: { request: { mode: string } }) => Promise<Response>;
+const captured = vi.hoisted(() => ({
+  registrations: [] as Registration[],
+  shell: vi.fn<(url: string) => Promise<Response | undefined>>(),
+  fallback: undefined as CatchHandler | undefined,
+}));
 
 vi.mock("workbox-precaching", () => ({
   // Installing the shell is untouched; only the route registration moved.
   precache: () => undefined,
+  matchPrecache: captured.shell,
   addRoute: () => {
     captured.registrations.push({ kind: "precache" });
   },
@@ -71,7 +77,7 @@ vi.mock("workbox-routing", () => ({
       cacheName: registered.handler.cacheName,
     });
   },
-  setCatchHandler: () => undefined,
+  setCatchHandler: (handler: CatchHandler) => { captured.fallback = handler; },
 }));
 
 vi.mock("workbox-strategies", () => {
@@ -138,6 +144,19 @@ describe("service worker navigation precedence", () => {
       expect(navigation?.match?.({
         request: { mode: "navigate" }, url: new URL(path, self.location.origin),
       })).toBe(false);
+    }
+  });
+
+  it("finds the revisioned offline shell when a navigation has never been cached", async () => {
+    const shell = new Response("<html></html>");
+    captured.shell.mockResolvedValueOnce(shell);
+    vi.stubGlobal("caches", { open: async () => ({ match: async () => undefined }) });
+    try {
+      const result = await captured.fallback!({ request: { mode: "navigate" } });
+      expect(captured.shell).toHaveBeenCalledWith("/index.html");
+      expect(result).toBe(shell);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

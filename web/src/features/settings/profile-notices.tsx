@@ -48,7 +48,10 @@ function LiveNotices({ pageId, locale }: { pageId: string | undefined; locale: "
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    refetchInterval: 30_000,
+    // An open calculator is revision-bound. Unmount its pending request and
+    // output quickly on update or removal, without polling inactive profiles.
+    refetchInterval: state => pageId && state.state.data?.some(card =>
+      card.id === pageId && card.component === "compute") ? 5_000 : 30_000,
     refetchOnWindowFocus: true,
   });
   const cards = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;

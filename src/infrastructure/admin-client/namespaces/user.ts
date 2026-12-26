@@ -60,22 +60,6 @@ function identityBody(identity: UserIdentity): Record<string, string> {
 export class UserNamespace {
   constructor(private readonly transport: AdminTransport) {}
 
-  neixConnectSession(input: { code: string } | { session: string; command?:
-    | { kind: 'logout' | 'disconnect' }
-    | { kind: 'quote'; days: number; gateway: string }
-    | { kind: 'checkout'; days: number; gateway: string; amount: string; currency: string; planId: string }
-  }): Promise<unknown> {
-    return this.transport.request('POST', '/api/internal/neix-connect/session', input);
-  }
-
-  neixConnectAttempt(input: {
-    userId: string; sessionRef: string; attemptId: string;
-  } & ({ action: 'inspect' } | {
-    action: 'confirm'; approved: true; comparisonCode: string; subscriptionIds: string[];
-  })): Promise<unknown> {
-    return this.transport.request('POST', '/api/internal/neix-connect/attempt', input);
-  }
-
   getExtensionTabs(identity: UserIdentity, answer?: {
     id: string; accountId: string; revision: number; step: number; choice: number;
   } | {
