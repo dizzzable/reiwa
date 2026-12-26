@@ -39,6 +39,13 @@ jobs:
         id: repo
         run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
+      # Accept only the reviewed binary for this exact public host tree.
+      # Never expose private source, private build cache or publisher credentials here.
+      - name: Verify the official runtime and prepare the release Dockerfile
+        run: |
+          node --test .github/official/runtime.test.mjs
+          node .github/official/runtime.mjs "$RUNNER_TEMP/Dockerfile.official"
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
@@ -100,7 +107,7 @@ jobs:
           DOCKER_BUILD_SUMMARY: 'false'
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ runner.temp }}/Dockerfile.official
           pull: true
           push: false
           outputs: type=cacheonly
@@ -119,7 +126,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ runner.temp }}/Dockerfile.official
           push: true
           # Re-resolve `node:26-alpine` instead of reusing whatever digest the
           # runner last saw. Without it the OS-patch layer is keyed to a stale
