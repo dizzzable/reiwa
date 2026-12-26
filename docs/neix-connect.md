@@ -2,7 +2,7 @@
 
 [Rezeis](https://github.com/dizzzable/rezeis)
 
-В базовых образах следующего выпуска нет адаптера NEIX. Для официального каталога поставьте совместимый комплект оператора с Plugin SDK 3.2. В версиях Rezeis 0.9.7.90 и Reiwa 0.9.7.72 работал встроенный пилот. Его параметры нельзя считать инструкцией для новой установки.
+В базовых образах Rezeis 0.9.7.91 и Reiwa 0.9.7.73 нет адаптера NEIX. Для официального каталога поставьте совместимый комплект оператора с Plugin SDK 3.2. В версиях Rezeis 0.9.7.90 и Reiwa 0.9.7.72 работал встроенный пилот. Его параметры нельзя считать инструкцией для новой установки.
 
 ## Перед обновлением
 
@@ -25,7 +25,7 @@
 
 ## English
 
-The next base images contain no NEIX adapter. The operator distribution includes Plugin SDK 3.2 and the official catalog. Rezeis 0.9.7.90 with Reiwa 0.9.7.72 used a built-in pilot with different setup instructions.
+The public Rezeis 0.9.7.91 and Reiwa 0.9.7.73 images contain no NEIX adapter. The operator distribution includes Plugin SDK 3.2 and the official catalog. Rezeis 0.9.7.90 with Reiwa 0.9.7.72 used a built-in pilot with different setup instructions.
 
 1. Back up PostgreSQL, the encryption key, images and deployment configuration. Test recovery separately. Finish pairing and pause legacy jobs. Update the Rezeis API and worker together. Verify migrations through `20261226050000_extension_source_envelope`, then update Reiwa and its bot. Retain the cabinet HTTPS origin and signed internal requests.
 2. As the DEV owner with settings edit permission, open **Extensions → Official extensions → NEIX Premium**. Review the publisher, version and permissions, then confirm installation. The third-party preview switch is independent.
