@@ -27,6 +27,7 @@
  *     unregistered name is written by the server, parsed by the browser and
  *     then dropped on the floor — which is what used to happen to this one.
  */
+import { setSupportStream } from '@/lib/support-connection';
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -75,7 +76,8 @@ const ALWAYS_INVALIDATE: readonly UserRealtimeQueryKey[] = [
 const DEBOUNCE_MS = 400;
 
 export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
-  const { isAuthenticated } = useSession();
+  const { isAuthenticated, session } = useSession();
+  const account = session?.id;
   const queryClient = useQueryClient();
   // Through a ref, not a dependency. `t` is a new function on every language
   // change, and putting it in the effect's deps would tear down and rebuild the
@@ -119,6 +121,22 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
 
     let firstReady = true;
     function handle(event: UserRealtimeEvent): void {
+      if (terminal) return;
+      if (event.type === "realtime.ready") {
+        setSupportStream(eventSource, event.metadata?.supportChanges === true);
+        if (!firstReady) {
+          scheduleInvalidate(["tickets"]);
+          scheduleInvalidate(["ticket"]);
+        }
+      }
+      if (event.type === "support.changed") {
+        scheduleInvalidate(["tickets"]);
+        scheduleInvalidate(["ticket"]);
+        scheduleInvalidate(["notifications"]);
+        scheduleInvalidate(["activity", "notifications"]);
+        scheduleInvalidate(["activity", "notifications-unread-count"]);
+        return;
+      }
       // Initial reads already run on mount. Reconcile again after reconnect.
       if (event.type === "realtime.ready" && firstReady) {
         firstReady = false;
@@ -173,6 +191,7 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
     function onUserDeleted(): void {
       if (terminal) return;
       terminal = true;
+      setSupportStream(eventSource, false);
       void terminateDeletedUserSession({
         closeRealtime: () => eventSource.close(),
         clearPendingInvalidations,
@@ -194,6 +213,8 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
     // from us either: reiwa closes the stream, and the browser reconnects
     // after the `retry:` interval reiwa sent with the frame.
     function onUnavailable(messageEvent: MessageEvent): void {
+      setSupportStream(eventSource, false);
+      firstReady = false;
       const event = parse(messageEvent.data);
       if (event) onEventRef.current?.(event);
     }
@@ -210,6 +231,7 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
     // not invoked for typed events.
     const knownTypes = [
       "realtime.ready",
+      "support.changed",
       ...Object.keys(userRealtimeQueryKeysByType),
     ];
     for (const type of knownTypes) {
@@ -217,6 +239,7 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
     }
 
     eventSource.onerror = () => {
+      setSupportStream(eventSource, false);
       firstReady = false;
       // Browser auto-reconnects on transient errors. We deliberately
       // don't close the source here — closing kills the auto-reconnect
@@ -225,8 +248,9 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
 
     return () => {
       terminal = true;
+      setSupportStream(eventSource, false);
       eventSource.close();
       clearPendingInvalidations();
     };
-  }, [isAuthenticated, queryClient, showToasts]);
+  }, [isAuthenticated, account, queryClient, showToasts]);
 }

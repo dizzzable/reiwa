@@ -748,3 +748,22 @@ describe("subscription creation timeline", () => {
     ).toBeNull();
   });
 });
+
+describe("automatic text on HTML and SVG subscription backgrounds", () => {
+  for (const effect of ["asciiFlame", "lineRipple", "pulseLines", "floatingIcons", "textWave", "prismGrid"]) {
+    it(effect + " uses its backing instead of the brightest animated stroke", () => {
+      const base = { cardEffect: effect, cardEffectProps: {}, cardEffectOpacity: 0.9,
+        cardGradient: "linear-gradient(115deg,#231637,#154044)" };
+      expect(resolveSubscriptionCardVisual(branding(base)).contrast.foregroundTone).toBe("light");
+      expect(resolveSubscriptionCardVisual(branding({
+        ...base, cardEffectProps: { backgroundColor: "#f8fafc" },
+      })).contrast.foregroundTone).toBe("dark");
+      expect(resolveSubscriptionCardVisual(branding({
+        ...base, cardEffectOpacity: 0, cardEffectProps: { backgroundColor: "#f8fafc" },
+      })).contrast.foregroundTone).toBe("light");
+      expect(resolveSubscriptionCardVisual(branding({
+        ...base, subscriptionCardText: { mode: "custom", color: "#cc99ee" },
+      })).contrast.foreground).toBe("#cc99ee");
+    });
+  }
+});

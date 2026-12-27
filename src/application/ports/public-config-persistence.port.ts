@@ -1,4 +1,4 @@
-import { isMotionStudio } from './motion-studio.js';
+import { isMotionStudio, isInterfaceMotion } from './motion-studio.js';
 
 /**
  * Durable last-known-good storage for the public SPA bootstrap payload.
@@ -517,6 +517,7 @@ function publicConfigChecks(value: Record<string, unknown>): readonly PublicConf
               branding["themeVariants"],
             ),
     },
+    inBranding("interfaceMotion", "not-an-allowed-value", () => branding["interfaceMotion"] === undefined || isInterfaceMotion(branding["interfaceMotion"])),
     inBranding("motionStudio", "not-an-allowed-value", () => branding["motionStudio"] === undefined || isMotionStudio(branding["motionStudio"])),
     inBranding("subscriptionCardGlass", "not-a-valid-glass-layer", () => hasOptionalSubscriptionCardGlass(branding, "subscriptionCardGlass")),
     // `brandLogo` and `cardLogoStyle` are deliberately absent from this list.

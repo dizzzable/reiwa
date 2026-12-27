@@ -35,7 +35,7 @@ export function SubscriptionListLoading({ onRefresh, onRetry }: Props) {
       {phase !== "pending" && (
         <div
           role="status"
-          className="flex items-center gap-2 text-sm text-(--brand-muted-foreground) motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+          className="flex items-center gap-2 rounded-[var(--radius-pill)] border border-(--color-border-soft) bg-(--color-surface-high) px-4 py-2 text-sm text-(--brand-muted-foreground) motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
         >
           {phase !== "timeout" && (
             <LoaderCircle aria-hidden className="size-4 shrink-0 text-(--brand-primary) motion-safe:animate-spin" />

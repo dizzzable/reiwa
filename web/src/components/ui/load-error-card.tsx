@@ -13,7 +13,7 @@
  * (`lib/query-client.ts`) — this component adds none.
  */
 import { useTranslation } from "react-i18next";
-import { AlertTriangle } from "lucide-react";
+import { LoaderCircle, AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,7 @@ export function LoadErrorCard({
           disabled={pending}
           className="ml-auto min-h-10 rounded-[var(--radius-item)] border-(--color-border-soft) bg-(--brand-primary) text-(--brand-primary-fg) hover:bg-(--brand-primary) hover:text-(--brand-primary-fg) hover:brightness-110"
         >
+          {pending && <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />}
           {retryLabel}
         </Button>
       </div>

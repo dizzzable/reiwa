@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { useSupportStream } from '../src/lib/support-connection';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -116,4 +117,29 @@ describe("realtime action-policy invalidation", () => {
 
     expect(queryClient.getQueryState(trialPolicyKey)?.isInvalidated).toBe(true);
   });
+});
+
+it("uses slow ticket polling only with an advertised live stream and coalesces support events", () => {
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  function SupportProbe() {
+    return <span>{useSupportStream() ? "live" : "fallback"}</span>;
+  }
+  container = document.createElement("div");
+  root = createRoot(container);
+  act(() => root?.render(<QueryClientProvider client={client}><RealtimeProbe /><SupportProbe /></QueryClientProvider>));
+  const emit = (type: string, metadata = {}) => act(() => FakeEventSource.latest?.emit(type, {type,metadata}));
+  emit("realtime.ready");
+  expect(container.textContent).toBe("fallback");
+  emit("realtime.ready", {supportChanges: true});
+  expect(container.textContent).toBe("live");
+  emit("support.changed");
+  emit("support.changed");
+  act(() => vi.advanceTimersByTime(401));
+  expect(invalidate.mock.calls.filter(([args]) => args?.queryKey?.[0] === 'ticket')).toHaveLength(1);
+  emit('realtime.unavailable');
+  expect(container.textContent).toBe('fallback');
+  emit('realtime.ready',{supportChanges:true});
+  act(() => FakeEventSource.latest?.onerror?.(new Event('error')));
+  expect(container.textContent).toBe('fallback');
 });

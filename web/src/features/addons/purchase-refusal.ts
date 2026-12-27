@@ -31,6 +31,9 @@ export const ADD_ON_PURCHASE_REFUSAL_CODES = [
   "ADDON_TARGET_PART_UNAVAILABLE",
   "IDEMPOTENCY_KEY_CONFLICT",
   "PROVIDER_OUTCOME_UNKNOWN",
+  "GATEWAY_AMOUNT_BELOW_MIN",
+  "GATEWAY_AMOUNT_ABOVE_MAX",
+  "GATEWAY_LIMITS_CURRENCY_CHANGED",
   "PAYMENT_GATEWAY_NOT_ACTIVE",
   "PAYMENT_GATEWAY_NOT_CONFIGURED",
   "PAYMENT_GATEWAY_CHANNEL_UNSUPPORTED",
@@ -94,6 +97,9 @@ const ANSWERS: Readonly<Record<AddOnPurchaseRefusalCode, AddOnPurchaseFailureAns
   // The confirmation mints a fresh key on the next «Перейти к оплате».
   IDEMPOTENCY_KEY_CONFLICT: { messageKey: "addons.refusal.attemptOutdated", step: "review", reread: [] },
   PROVIDER_OUTCOME_UNKNOWN: { messageKey: "addons.refusal.providerNoAnswer", step: "review", reread: [] },
+  GATEWAY_AMOUNT_BELOW_MIN: {messageKey:"purchase.gateway.amountChanged", step:"gateway", reread:["gateways"]},
+  GATEWAY_AMOUNT_ABOVE_MAX: {messageKey:"purchase.gateway.amountChanged", step:"gateway", reread:["gateways"]},
+  GATEWAY_LIMITS_CURRENCY_CHANGED: {messageKey:"purchase.gateway.amountChanged", step:"gateway", reread:["gateways"]},
   PAYMENT_GATEWAY_NOT_ACTIVE: { messageKey: "addons.refusal.paymentMethod", step: "gateway", reread: ["gateways"] },
   PAYMENT_GATEWAY_NOT_CONFIGURED: { messageKey: "addons.refusal.paymentMethod", step: "gateway", reread: ["gateways"] },
   PAYMENT_GATEWAY_CURRENCY_UNSUPPORTED: {

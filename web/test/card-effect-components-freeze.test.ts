@@ -88,7 +88,7 @@ const frozen = Object.keys(manifest.files).sort();
  * side's digest and that side's CI goes red.
  */
 const CARD_EFFECT_COMPONENTS_DIGEST =
-  "d2ea6b8d59f24301844f5f3a9e143d2a03d0e44e557cc4cbfba743907f88602a";
+  "1d14bccbb7f272a50259c57a004ec0bc8ca1a815639af418e61e700e1ee0d797";
 
 describe("frozen card-effect components", () => {
   it("carries a manifest that names its source", () => {
@@ -139,7 +139,7 @@ describe("frozen card-effect components", () => {
     // THE ANSWER, restated — so silencing a failure by editing the constant
     // above has to be done twice, in two places that read differently.
     expect(CARD_EFFECT_COMPONENTS_DIGEST).toBe(
-      "d2ea6b8d59f24301844f5f3a9e143d2a03d0e44e557cc4cbfba743907f88602a",
+      "1d14bccbb7f272a50259c57a004ec0bc8ca1a815639af418e61e700e1ee0d797",
     );
     for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
       expect(CARD_EFFECT_COMPONENTS_DIGEST).not.toBe(vacuous);

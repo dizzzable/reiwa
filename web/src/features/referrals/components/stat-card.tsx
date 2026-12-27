@@ -46,7 +46,7 @@ export function StatCard({
         <Icon className="h-4 w-4" style={{ color: iconColor }} />
       </div>
       <div className="w-full min-w-0">
-        <p className="truncate text-lg font-bold text-[var(--brand-foreground)]">{value}</p>
+        <p className="truncate text-lg font-bold text-[var(--brand-foreground)]"><span key={value} className="inline-block max-w-full truncate align-bottom tabular-nums" data-number-change="">{value}</span></p>
         <p className="text-[11px] leading-tight text-[var(--brand-muted-foreground)]">
           {label}
         </p>

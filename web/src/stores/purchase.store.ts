@@ -16,6 +16,7 @@ type PurchaseStep =
   | "polling";
 
 export type GatewayOption = {
+  amountLimits?: import("@/lib/gateway-amount").GatewayLimits;
   id: string;
   label: string;
   icon: string;

@@ -1,3 +1,4 @@
+import { interfaceParts } from "./motion-studio";
 import {
   DEFAULT_SURFACE_THEME,
   type Branding,
@@ -71,6 +72,12 @@ export function clearBootstrapAppBackground(): void {
  */
 export function applyBrandingToDocument(branding: Branding): void {
   const root = document.documentElement;
+  for (const part of interfaceParts) {
+    const value = branding.interfaceMotion?.[part];
+    const key = 'data-motion-' + part;
+    if (value === 'soft' || value === 'expressive' || value === 'off') root.setAttribute(key, value);
+    else root.removeAttribute(key);
+  }
   const surface = branding.surfaceTheme ?? DEFAULT_SURFACE_THEME;
   const legacyRadii =
     RADIUS_TOKENS[branding.borderRadius] ?? RADIUS_TOKENS["rounded-2xl"];

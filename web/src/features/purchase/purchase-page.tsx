@@ -1,3 +1,4 @@
+import { gatewayRefusal, isGatewayAmountRefusal } from "@/lib/gateway-amount";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -493,6 +494,7 @@ function QuoteView({
     );
   }
 
+  const amountProblem = gatewayRefusal(t, selectedGateway?.amountLimits, quote.finalPrice, quote.currency);
   // Two facts about the plan being paid for that the review never said: how its
   // traffic is counted, and what its second part carries. Both are read off the
   // catalog plan the buyer picked (`features/plans/plan-traffic-facts`).
@@ -585,6 +587,7 @@ function QuoteView({
       {/* The panel already refused exactly this quote and did not say why, yet
           prices it again: not a withdrawn plan, and not something another press
           of Pay would change. Say so instead of offering that press. */}
+      {amountProblem && <TipCard tone="danger" role="alert">{amountProblem}</TipCard>}
       {refused && <TipCard tone="danger">{t("purchase.checkout.notAccepted")}</TipCard>}
       {/* One purchase, one payment. The balance pays in place with this quote
           still on screen, and Pay stayed live beside it: while that payment was
@@ -602,7 +605,7 @@ function QuoteView({
           onClick={() => setQuote(quote)}
           glow
           icon={<Check className="h-5 w-5" />}
-          disabled={!isCurrentStep || balanceMutation.isPending || balanceMutation.isSuccess}
+          disabled={!!amountProblem || !isCurrentStep || balanceMutation.isPending || balanceMutation.isSuccess}
         >
           {t("purchase.quote.pay")}
         </StadiumButton>
@@ -764,6 +767,12 @@ function CheckoutStep({
       });
     },
     onError: (err) => {
+      if (isGatewayAmountRefusal(err)) {
+        toast.error(t("purchase.gateway.amountChanged"));
+        void queryClient.invalidateQueries({ queryKey: ["gateways"] });
+        goBack(); goBack();
+        return;
+      }
       if (isTrialConversionRequiredRefusal(err)) {
         // Back to the quote, which the re-read list turns into the conversion.
         noticeTrialConversion();

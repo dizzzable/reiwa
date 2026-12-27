@@ -141,3 +141,15 @@ export function isMotionStudio(v: unknown): v is MotionStudio {
       validTrack(r['track'], r['kind']),
   );
 }
+
+/** Optional and separate from Studio v1 so older clients retain their original effects. */
+export const interfaceParts = ['buttons', 'routes', 'dialogs', 'navigation', 'numbers', 'confirmation'] as const;
+export type InterfacePart = (typeof interfaceParts)[number];
+export type InterfaceMotion = Record<InterfacePart, 'theme' | 'soft' | 'expressive' | 'off'>;
+export function defaultInterfaceMotion(): InterfaceMotion {
+  return { buttons: 'theme', routes: 'theme', dialogs: 'theme', navigation: 'theme', numbers: 'theme', confirmation: 'theme' };
+}
+export function isInterfaceMotion(v: unknown): v is InterfaceMotion {
+  if (!record(v, [...interfaceParts])) return false;
+  return interfaceParts.every(key => v[key] === 'theme' || v[key] === 'soft' || v[key] === 'expressive' || v[key] === 'off');
+}

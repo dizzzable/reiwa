@@ -1,3 +1,4 @@
+import { domBackdrop } from "../../../lib/card-dom-artwork";
 import { brandAuroraStops } from "../../../lib/brand-colors";
 import {
   resolveCardContrast,
@@ -185,6 +186,9 @@ export function resolveSubscriptionCardVisual(
    * An effect that cannot be drawn contributes no overlay, exactly like `NONE`.
    */
   const drawsOverlay = cardEffect !== "NONE" && isKnownCardEffect(cardEffect);
+  const backing = drawsOverlay && subscriptionCardText.mode === "auto"
+    ? domBackdrop(cardEffect, cardEffectProps)
+    : undefined;
   const effectArtwork = drawsOverlay
     ? resolveCardEffectOutputColors(cardEffect, cardEffectProps).join(" ")
     : null;
@@ -203,7 +207,8 @@ export function resolveSubscriptionCardVisual(
       // because an effect exists: light concepts otherwise receive a white
       // full-card film which visibly drains the shader colours.
       minimumVeilOpacity: 0.12,
-      overlayArtwork: effectArtwork,
+      overlayArtwork: backing ?? effectArtwork,
+      continuousOverlay: backing !== undefined,
       overlayOpacity: drawsOverlay ? cardEffectOpacity : 0,
     }),
     cardGradient,

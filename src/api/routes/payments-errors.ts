@@ -94,6 +94,9 @@ export function extractSubscriptionLimitCode(body: string): string | undefined {
  * which is how the original report started.
  */
 const CHECKOUT_ERROR_CODES = new Set([
+  "GATEWAY_AMOUNT_BELOW_MIN",
+  "GATEWAY_AMOUNT_ABOVE_MAX",
+  "GATEWAY_LIMITS_CURRENCY_CHANGED",
   "TRIAL_ALREADY_USED",
   "TRIAL_PENDING_CHECKOUT_STALE",
   // The panel will not turn the quote into a draft; nothing was charged. As a
@@ -242,6 +245,9 @@ const RENEWAL_ERROR_MESSAGES: Record<string, { status: number; message: string }
   // create renewal checkout", a server fault for a state change. Answered as a
   // conflict, like QUOTE_CHANGED, and handled the same way by the renewal
   // page: it re-prices the review and sends the buyer back to it.
+  GATEWAY_AMOUNT_BELOW_MIN: {status:400, message:"Gateway amount limit changed"},
+  GATEWAY_AMOUNT_ABOVE_MAX: {status:400, message:"Gateway amount limit changed"},
+  GATEWAY_LIMITS_CURRENCY_CHANGED: {status:400, message:"Gateway amount limit changed"},
   RENEWAL_ITEM_NOT_PRICEABLE: {
     status: 409,
     message: "A subscription can no longer be renewed on these terms. Review the renewal again.",

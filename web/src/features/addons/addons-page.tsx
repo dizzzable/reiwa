@@ -10,6 +10,7 @@
  *   4. Checkout → provider redirect, or instant success for free add-ons and
  *      for a purchase paid from the partner balance.
  */
+import { gatewayRefusal } from "@/lib/gateway-amount";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
@@ -685,9 +686,14 @@ function SelectGateway() {
     [gateways, isTma, selectedAddOn],
   );
 
+  const refusalFor = (gw: (typeof offerable)[number]) => {
+    const row = selectedAddOn?.prices.find((p) => p.currency === gw.currency);
+    return row ? gatewayRefusal(t,gw.amountLimits,row.price,gw.currency) : null;
+  };
+
   // One gateway and no balance to offer beside it: nothing to choose.
   useEffect(() => {
-    if (!isLoading && !partnerLoading && balancePrice === null && offerable.length === 1) choose(offerable[0]!);
+    if (!isLoading && !partnerLoading && balancePrice === null && offerable.length === 1 && !refusalFor(offerable[0]!)) choose(offerable[0]!);
   }, [isLoading, partnerLoading, balancePrice, offerable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const priceFor = (currency: string): string | null => {
@@ -750,9 +756,11 @@ function SelectGateway() {
         )}
         {offerable.map((gw) => {
           const price = priceFor(gw.currency);
+          const amountProblem = refusalFor(gw);
           return (
             <button
               key={gw.type}
+              disabled={!!amountProblem}
               onClick={() => choose(gw)}
               className="w-full glass-card p-4 flex items-center gap-4 hover:border-(--brand-ink)/30 active:scale-[0.98] transition-all"
             >
@@ -760,6 +768,7 @@ function SelectGateway() {
               <div className="min-w-0 flex-1 text-left">
                 <p className="font-medium text-[color:var(--brand-foreground)]">{gatewayLabel(gw.type, gw.displayName)}</p>
                 <p className="whitespace-pre-line text-xs text-[color:var(--brand-muted-foreground)]">{gatewayCaption(gw)}</p>
+                {amountProblem && <p className="text-xs text-[color:var(--brand-foreground)]">{amountProblem}</p>}
               </div>
               {price && (
                 <span className="shrink-0 text-sm font-semibold text-(--brand-ink-text)">{price}</span>

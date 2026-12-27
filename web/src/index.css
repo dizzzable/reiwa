@@ -577,7 +577,11 @@ body {
 
 .card-effect-layer__css-fallback-blob {
   position: absolute;
-  animation: 18s ease-in-out infinite;
+  /* A shorthand with no name is folded to "none" during minification.
+     The individual artwork layers supply their own animation-name below. */
+  animation-duration: 18s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
 }
 /* was: layer 1, background-size 170%, position 0% 50% → 28% 42% */
 .card-effect-layer__css-fallback-blob--a {

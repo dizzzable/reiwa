@@ -1,3 +1,4 @@
+import { motionAttributes } from "./motion-attributes.js";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
@@ -818,6 +819,7 @@ function applyRuntimeTheme(branding: Branding, mode: BrandingThemeMode) {
   };
   vi.stubGlobal("document", {
     documentElement: {
+      ...motionAttributes(),
       style,
       dataset,
       classList: {

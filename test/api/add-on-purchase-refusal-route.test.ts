@@ -160,6 +160,15 @@ const REFUSALS: readonly RefusalCase[] = [
     panelWords: 'cannot be applied to the requested part',
     answer: { status: 400, code: 'ADDON_TARGET_PART_UNAVAILABLE' },
   },
+  ...(['GATEWAY_AMOUNT_BELOW_MIN', 'GATEWAY_AMOUNT_ABOVE_MAX', 'GATEWAY_LIMITS_CURRENCY_CHANGED'] as const).map(
+    (code): RefusalCase => ({
+      name: 'gateway limit ' + code,
+      status: 400,
+      body: panelBody(400, 'Internal limits', {code}),
+      panelWords: 'Internal limits',
+      answer: { status: 400, code },
+    }),
+  ),
   {
     name: 'retry key used for another composition (code allowlisted)',
     status: 409,

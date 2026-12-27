@@ -8,6 +8,7 @@
  * payment alone before). Each page keeps its own store; this takes what it
  * shows and says what was chosen.
  */
+import { gatewayRange, type GatewayLimits } from "@/lib/gateway-amount";
 import { Fragment, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, CreditCard } from "lucide-react";
@@ -121,6 +122,7 @@ export function GatewayPicker({
   );
   const option = (gw: {
     type: string;
+    amountLimits?: GatewayLimits;
     displayName?: string | null;
     displayIconSvg?: string | null;
     currency: string;
@@ -130,6 +132,7 @@ export function GatewayPicker({
     icon: GATEWAY_ICONS[gw.type] ?? "💳",
     ...(gw.displayIconSvg ? { iconSvg: gw.displayIconSvg } : {}),
     currency: gw.currency,
+    ...(gw.amountLimits ? { amountLimits: gw.amountLimits } : {}),
   });
 
   // A lone gateway is chosen for the customer — and never over a saved card:
@@ -229,6 +232,7 @@ export function GatewayPicker({
               <div className="min-w-0 text-left">
                 <p className="font-medium text-foreground">{gatewayLabel(gw.type, gw.displayName)}</p>
                 <p className="whitespace-pre-line text-xs text-muted-foreground">{gatewayCaption(gw)}</p>
+                {gw.amountLimits && <p className="text-xs text-[color:var(--brand-muted-foreground)]">{gatewayRange(t, gw.amountLimits)}</p>}
               </div>
             </button>
             {autopayOffered(gw) &&

@@ -117,6 +117,12 @@ const CHANGED: Omit<Expected, "step" | "reread"> = {
   ru: "Опция изменилась, пока вы её выбирали. Список обновлён — проверьте условия и цену и выберите снова.",
   en: "The add-on changed while you were choosing it. The list has been refreshed — check the terms and price and choose again.",
 };
+const AMOUNT_CHANGED: Expected = {
+  ru: "Способ оплаты не подходит для этой суммы. Выберите другой способ или измените заказ.",
+  en: "This payment method cannot accept that amount. Choose another method or change your order.",
+  step: "gateway",
+  reread: [GATEWAYS],
+};
 const PAYMENT_METHOD: Omit<Expected, "step" | "reread"> = {
   ru: "Этот способ оплаты сейчас недоступен. Выберите другой или напишите в поддержку.",
   en: "This payment method is unavailable right now. Choose another one or contact support.",
@@ -164,6 +170,9 @@ const EXPECTED: Readonly<Record<AddOnPurchaseRefusalCode, Expected>> = {
     step: "review",
     reread: [],
   },
+  GATEWAY_AMOUNT_BELOW_MIN: AMOUNT_CHANGED,
+  GATEWAY_AMOUNT_ABOVE_MAX: AMOUNT_CHANGED,
+  GATEWAY_LIMITS_CURRENCY_CHANGED: AMOUNT_CHANGED,
   PAYMENT_GATEWAY_NOT_ACTIVE: { ...PAYMENT_METHOD, step: "gateway", reread: [GATEWAYS] },
   PAYMENT_GATEWAY_NOT_CONFIGURED: { ...PAYMENT_METHOD, step: "gateway", reread: [GATEWAYS] },
   PAYMENT_GATEWAY_CURRENCY_UNSUPPORTED: { ...PAYMENT_METHOD, step: "gateway", reread: [GATEWAYS] },

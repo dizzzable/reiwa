@@ -55,6 +55,8 @@ export interface CardContrastOptions {
   readonly overlayArtwork?: string | null;
   /** Effective opacity of that animated layer. */
   readonly overlayOpacity?: number;
+  /** A continuous backing covers the entire base, unlike individual particles. */
+  readonly continuousOverlay?: boolean;
 }
 
 export function resolveCardContrast(
@@ -84,7 +86,7 @@ export function resolveCardContrast(
   const samples =
     overlaySamples.length > 0 && overlayOpacity > 0
       ? [
-          ...baseSamples,
+          ...(options.continuousOverlay ? [] : baseSamples),
           ...baseSamples.flatMap((base) =>
             overlaySamples.map((overlay) =>
               compositeRgb(

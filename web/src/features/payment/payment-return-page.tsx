@@ -30,6 +30,7 @@ import { firstChargeIsLater, resolvePaymentResult } from "./payment-result-polic
 import type { AutopaySignUpStatus } from "@/types/api";
 import { PaymentNumber } from "./payment-number";
 import { Button } from "@/components/ui/button";
+import { useMotionPreference } from '@/lib/motion/use-motion-preference';
 import { useBranding } from "@/lib/branding-provider";
 import { formatDate, openExternalUrl } from "@/lib/utils";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
@@ -86,6 +87,8 @@ export default function PaymentReturnPage() {
   const [searchParams] = useSearchParams();
   const { t } = useTranslation();
   const { branding } = useBranding();
+  const reduced = useMotionPreference();
+  const confirmation = reduced ? "off" : branding.interfaceMotion?.confirmation ?? "theme";
 
   const paymentId = searchParams.get("paymentId") ?? "";
   const [state, setState] = useState<PaymentState>("processing");
@@ -387,6 +390,7 @@ export default function PaymentReturnPage() {
             <SuccessState
               key="success"
               primary={branding.primary}
+              mode={confirmation}
               label={purchaseLabel}
               cashbackPoints={cashbackPoints}
               onExchange={handleExchangeCashback}
@@ -518,11 +522,13 @@ function ProcessingState({
 // ─── Success ────────────────────────────────────────────────────────────────
 
 function SuccessState({
+  mode,
   primary,
   label,
   cashbackPoints,
   onExchange,
 }: {
+  mode: "off" | "soft" | "expressive" | "theme";
   primary: string;
   label?: string | null;
   /** Points credited by this payment, or `null` to say nothing about them. */
@@ -530,24 +536,27 @@ function SuccessState({
   onExchange: () => void;
 }) {
   const { t } = useTranslation();
+  const still = mode === "off";
+  const festive = mode === "theme" || mode === "expressive";
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.8 }}
+      data-confirmation={mode}
+      initial={still ? false : { opacity: 0, scale: festive ? 0.8 : 1 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8 }}
-      transition={{ type: "spring", damping: 15, stiffness: 200 }}
+      exit={{ opacity: 0, scale: festive ? 0.8 : 1 }}
+      transition={festive ? { type: "spring", damping: 15, stiffness: 200 } : {duration: still ? 0 : .18}}
       className="relative z-10 flex flex-col items-center gap-6"
     >
       {/* Glow circle + checkmark */}
       <div className="relative">
         {/* Outer glow pulse */}
-        <motion.div
+        {festive && <motion.div
           className="absolute inset-0 rounded-full"
           style={{ backgroundColor: primary }}
           initial={{ scale: 1, opacity: 0.3 }}
           animate={{ scale: 1.6, opacity: 0 }}
           transition={{ duration: 1.2, repeat: 2, ease: "easeOut" }}
-        />
+        />}
         <div
           className="relative flex h-24 w-24 items-center justify-center rounded-full"
           style={{
@@ -564,16 +573,16 @@ function SuccessState({
               strokeWidth="4"
               strokeLinecap="round"
               strokeLinejoin="round"
-              initial={{ pathLength: 0 }}
+              initial={still ? false : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
+              transition={{ duration: still ? 0 : festive ? 0.5 : .25, delay: festive ? .2 : 0, ease: "easeOut" }}
             />
           </svg>
         </div>
       </div>
 
       {/* Confetti particles */}
-      <ConfettiParticles color={primary} />
+      {festive && <ConfettiParticles color={primary} count={mode === "expressive" ? 20 : 12} />}
 
       <div role="status" aria-live="polite">
         <h2 className="text-xl font-semibold" style={{ color: primary }}>
@@ -769,9 +778,9 @@ function FailedState({
 
 // ─── Confetti Particles ─────────────────────────────────────────────────────
 
-function ConfettiParticles({ color }: { color: string }) {
-  const particles = Array.from({ length: 12 }, (_, i) => {
-    const angle = (i / 12) * 360;
+function ConfettiParticles({ color, count }: { color: string; count: number }) {
+  const particles = Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * 360;
     const distance = 60 + Math.random() * 40;
     const x = Math.cos((angle * Math.PI) / 180) * distance;
     const y = Math.sin((angle * Math.PI) / 180) * distance;
@@ -789,7 +798,7 @@ function ConfettiParticles({ color }: { color: string }) {
           style={{
             width: p.size,
             height: p.size,
-            backgroundColor: i % 3 === 0 ? color : i % 3 === 1 ? "#fbbf24" : "#a78bfa",
+            backgroundColor: i % 3 === 0 ? color : i % 3 === 1 ? "var(--brand-foreground)" : "var(--brand-ink)",
           }}
           initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
           animate={{ x: p.x, y: p.y, opacity: 0, scale: 0.5 }}

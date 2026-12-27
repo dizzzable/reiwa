@@ -212,6 +212,7 @@ function DitheredWaves({
   composerRef
 }: DitheredWavesProps) {
   const mesh = useRef<THREE.Mesh>(null);
+  const material = useRef<THREE.ShaderMaterial>(null);
   const mouseRef = useRef(new THREE.Vector2());
   const { viewport, size, gl } = useThree();
 
@@ -245,7 +246,9 @@ function DitheredWaves({
 
   const prevColor = useRef([...waveColor]);
   useFrame(({ clock }) => {
-    const u = waveUniformsRef.current;
+    // Fiber reconciles the supplied uniforms into the live material. The
+    // original scalar wrapper may no longer be the one read by WebGL.
+    const u = (material.current?.uniforms as WaveUniforms | undefined) ?? waveUniformsRef.current;
 
     if (!disableAnimation) {
       u.time.value = clock.getElapsedTime();
@@ -280,6 +283,7 @@ function DitheredWaves({
       <mesh ref={mesh} scale={[viewport.width, viewport.height, 1]}>
         <planeGeometry args={[1, 1]} />
         <shaderMaterial
+          ref={material}
           vertexShader={waveVertexShader}
           fragmentShader={waveFragmentShader}
           uniforms={waveUniformsRef.current}

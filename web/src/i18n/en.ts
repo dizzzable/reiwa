@@ -462,6 +462,12 @@ export const en: RuDict = {
       cashback_other: '+{{count}} points',
     },
     gateway: {
+      amountChanged: 'This payment method cannot accept that amount. Choose another method or change your order.',
+      minimum: 'From {{min}} {{currency}}',
+      maximum: 'Up to {{max}} {{currency}}',
+      range: '{{min}}–{{max}} {{currency}}',
+      low: 'This payment method accepts at least {{min}} {{currency}}. Choose another method or change your order.',
+      high: 'This payment method accepts up to {{max}} {{currency}}. Choose another method or change your order.',
       title: 'Payment method',
       empty: 'Payment methods are temporarily unavailable',
       savedTitle: 'Saved cards',

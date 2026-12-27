@@ -1159,6 +1159,7 @@ export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
     "branding.iconColorMode",
     "branding.iconColors",
     "branding.iconDecor",
+    "branding.interfaceMotion",
     "branding.logoUrl",
     "branding.motionStudio",
     "branding.navCollapseOnScroll",

@@ -224,6 +224,10 @@ describe("DashboardPage first visit with motion enabled", () => {
     expect(text()).toContain("readFailure.load");
     expect(container?.querySelector("[data-subscriptions-pending]")).toBeNull();
     expect(container?.querySelector("[data-empty-subscription-buy]")).toBeNull();
+    // The failed read is already visible. The optional module mounts
+    // after a paint and its own import, before the 800ms fallback.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 160)); });
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(container?.querySelector("[data-quests-icon]")).toBeTruthy();
     expect(api.getAllSubscriptions).toHaveBeenCalledTimes(1);
     act(() => container?.querySelector<HTMLButtonElement>('[role="status"] button')?.click());

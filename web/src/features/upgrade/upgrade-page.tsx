@@ -1,3 +1,4 @@
+import { gatewayRefusal, isGatewayAmountRefusal } from "@/lib/gateway-amount";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -632,6 +633,7 @@ export function UpgradeReview({ refused }: { readonly refused: boolean }) {
   }
 
   const symbol = CURRENCY_SYMBOLS[quote.currency] ?? "";
+  const amountProblem = gatewayRefusal(t, selectedGateway?.amountLimits, quote.finalPrice, quote.currency);
   const carriedLine = describeCarriedAbovePlan(quote.carriedAbovePlan, selectedPlan, t);
   // The live add-ons, each until its own date (never past the new end), on the
   // operator's calendar. Kept apart from «Сверх тарифа», which the panel sends
@@ -742,6 +744,7 @@ export function UpgradeReview({ refused }: { readonly refused: boolean }) {
       />
       {/* Refused at checkout without a reason, yet priced again: not a
           withdrawn target, and not something another press of Pay changes. */}
+      {amountProblem && <TipCard tone="danger" role="alert">{amountProblem}</TipCard>}
       {refused && <TipCard tone="danger">{t("purchase.checkout.notAccepted")}</TipCard>}
       {!refused && (
         <StadiumButton
@@ -749,7 +752,7 @@ export function UpgradeReview({ refused }: { readonly refused: boolean }) {
           size="lg"
           glow
           icon={<Check className="h-5 w-5" />}
-          disabled={balanceMutation.isPending || balanceMutation.isSuccess}
+          disabled={!!amountProblem || balanceMutation.isPending || balanceMutation.isSuccess}
           onClick={() => setStep("checkout")}
         >
           {t("upgrade.pay")}
@@ -859,6 +862,12 @@ function CheckoutStep({ onQuoteRefused }: { readonly onQuoteRefused: () => void 
       navigate(`/payment-return?paymentId=${result.paymentId}`, { replace: true });
     },
     onError: (err) => {
+      if (isGatewayAmountRefusal(err)) {
+        toast.error(t("purchase.gateway.amountChanged"));
+        void queryClient.invalidateQueries({ queryKey: ["gateways"] });
+        setStep("gateway");
+        return;
+      }
       if (isLifetimeRenewalRefusal(err)) {
         // The subscription has no end date (since the list loaded, or the list
         // showed the VPN panel's date), so no purchase changes its plan;

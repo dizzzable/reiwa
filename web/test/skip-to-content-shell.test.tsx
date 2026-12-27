@@ -198,3 +198,18 @@ describe.each([
     expect(document.activeElement).toBe(host.querySelector("main"));
   });
 });
+
+it("keeps the active route and its in-flight animation when a tablet crosses the sidebar breakpoint", () => {
+  viewport.isDesktop = false;
+  const host = mount();
+  const content = host.querySelector('[data-testid="route-content"]');
+  const scroller = host.querySelector("main");
+  expect(content).not.toBeNull();
+  for (const wide of [true, false]) {
+    viewport.isDesktop = wide;
+    act(() => root?.render(<StealthLayout />));
+    expect(Boolean(host.querySelector('[data-testid="side-nav"]'))).toBe(wide);
+    expect(host.querySelector('[data-testid="route-content"]')).toBe(content);
+    expect(host.querySelector("main")).toBe(scroller);
+  }
+});

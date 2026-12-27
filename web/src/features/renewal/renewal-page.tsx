@@ -1,3 +1,4 @@
+import { gatewayRange, type GatewayLimits, gatewayRefusal, isGatewayAmountRefusal } from "@/lib/gateway-amount";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -924,7 +925,7 @@ function SelectGateway() {
   const savedMethodsUnknown = yookassaEnabled && paymentMethodsPending;
 
   const choose = (
-    gw: { type: string; displayName?: string | null; displayIconSvg?: string | null; currency: string },
+    gw: { type: string; amountLimits?: GatewayLimits; displayName?: string | null; displayIconSvg?: string | null; currency: string },
     savedPaymentMethodId: string | null = null,
     autopay = false,
     autopayMethod: AutopayMethod | null = null,
@@ -938,6 +939,7 @@ function SelectGateway() {
       icon: GATEWAY_ICONS[gw.type] ?? "💳",
       ...(gw.displayIconSvg ? { iconSvg: gw.displayIconSvg } : {}),
       currency: gw.currency,
+      ...(gw.amountLimits ? { amountLimits: gw.amountLimits } : {}),
       ...(autopay ? { autopay: true } : {}),
       ...(autopay && autopayMethod !== null ? { autopayMethod } : {}),
       ...(autopay && autopayDelay !== null ? { autopayDelay } : {}),
@@ -1038,6 +1040,7 @@ function SelectGateway() {
               <div className="min-w-0 text-left">
                 <p className="font-medium text-[color:var(--brand-foreground)]">{gatewayLabel(gw.type, gw.displayName)}</p>
                 <p className="whitespace-pre-line text-xs text-[color:var(--brand-muted-foreground)]">{gatewayCaption(gw)}</p>
+                {gw.amountLimits && <p className="text-xs text-[color:var(--brand-muted-foreground)]">{gatewayRange(t, gw.amountLimits)}</p>}
               </div>
             </button>
             {autopayOffered(gw) &&
@@ -1287,6 +1290,7 @@ function RenewalReview() {
   }
 
   const confirmedCurrency = data!.currency!;
+  const amountProblem = gatewayRefusal(t, selectedGateway?.amountLimits, confirmedAmount!, confirmedCurrency);
   // Points this renewal earns, summed over its lines — the exact number the
   // panel will credit, not a summary: each line is read at its own term.
   const expectedPoints = items.reduce(
@@ -1384,12 +1388,13 @@ function RenewalReview() {
           done; a failed one gives it back. Neither button takes one once this
           review is not the step on screen: it stays mounted for its exit, and a
           review leaving for checkout still paid from the balance. */}
+      {amountProblem && <TipCard tone="danger" role="alert">{amountProblem}</TipCard>}
       <StadiumButton
         fullWidth
         size="lg"
         glow
         icon={<Check className="h-5 w-5" />}
-        disabled={!isCurrentStep || balanceMutation.isPending || balanceMutation.isSuccess}
+        disabled={!!amountProblem || !isCurrentStep || balanceMutation.isPending || balanceMutation.isSuccess}
         onClick={() => {
           setReviewQuote({ amount: confirmedAmount, currency: confirmedCurrency });
           setStep("checkout");
@@ -1520,6 +1525,12 @@ function CheckoutStep() {
       navigate(`/payment-return?paymentId=${result.paymentId}`, { replace: true });
     },
     onError: (err) => {
+      if (isGatewayAmountRefusal(err)) {
+        toast.error(t("purchase.gateway.amountChanged"));
+        void queryClient.invalidateQueries({ queryKey: ["gateways"] });
+        goBack("gateway");
+        return;
+      }
       if (isAutopayNotAvailableRefusal(err)) {
         // Nothing was created, and paying again the same way changes nothing:
         // back to choosing the payment, where the ordinary one is. An approval

@@ -457,21 +457,24 @@ export default function StealthLayout() {
           {/* No z-index, deliberately — see the note on the mobile `<main>`
               below: it made `<main>` a stacking context that every route
               overlay lost to the floating navigation from. */}
-          <main
-            className="scroll-area relative flex-1 overflow-x-hidden overflow-y-auto"
-            id={MAIN_CONTENT_ID}
-            tabIndex={-1}
-            style={backdropStyle}
-          >
-            <PageRail colour={backdrop?.rail ?? null} />
-            <div className="mx-auto w-full max-w-[46rem] px-2">
-              <PageTransition>
+          {/* Keep the same keyed route containers as the narrow layout.
+              Changing navigation must not remount an in-flight subscription
+              or replay a creation when a tablet rotates. */}
+          <div key="route-shell" className="contents">
+            <main
+              className="scroll-area relative flex-1 overflow-x-hidden overflow-y-auto"
+              id={MAIN_CONTENT_ID}
+              tabIndex={-1}
+              style={backdropStyle}
+            >
+              <PageRail colour={backdrop?.rail ?? null} />
+              <PageTransition path={location.pathname} wide>
                 <RouteContentBoundary>
                   <Placements path={location.pathname}><Outlet /></Placements>
                 </RouteContentBoundary>
               </PageTransition>
-            </div>
-          </main>
+            </main>
+          </div>
         </div>
         <HintController audience={hintAudience} />
       </OnboardingTourProvider>
@@ -490,7 +493,7 @@ export default function StealthLayout() {
         <SkipToContentLink />
         {hasAppBackground ? <AppBackground /> : <NetworkBg />}
 
-        <div className="app-shell z-10 flex flex-col overflow-hidden">
+        <div key="route-shell" className="app-shell z-10 flex flex-col overflow-hidden">
           {/* Scrollable main content; route changes render synchronously.
 
               The bottom padding is the room the floating navigation would
@@ -549,7 +552,7 @@ export default function StealthLayout() {
             }}
           >
             <PageRail colour={backdrop?.rail ?? null} />
-            <PageTransition>
+            <PageTransition path={location.pathname}>
               <RouteContentBoundary>
                 <Placements path={location.pathname}><Outlet /></Placements>
               </RouteContentBoundary>

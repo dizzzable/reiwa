@@ -16,6 +16,7 @@ import type { CheckoutResult, PaymentPurchaseType, PaymentStatus } from "@/types
 export type CreationPurchaseType = Extract<PaymentPurchaseType, "NEW" | "ADDITIONAL">;
 
 export interface GatewayOption {
+  amountLimits?: import("@/lib/gateway-amount").GatewayLimits;
   type: string;
   /**
    * The operator's name for the gateway («Карта или СБП»), the line under it in

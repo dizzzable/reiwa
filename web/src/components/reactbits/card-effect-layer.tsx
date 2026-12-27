@@ -1,3 +1,4 @@
+import { domArtwork } from '../../lib/card-dom-artwork';
 /**
  * CardEffectLayer
  * ───────────────
@@ -742,6 +743,16 @@ export function CardEffectLayer({
     const root = ref.current;
     if (root === null) return;
 
+    // These effects intentionally render HTML or SVG. Looking for a canvas
+    // replaced healthy artwork with the fallback after the readiness timeout.
+    const element = domArtwork(runtimeId);
+    if (element) {
+      if (!presentationReady) return;
+      const timer = window.setTimeout(() => {
+        if (!root.querySelector(`[data-card-effect-renderer] ${element}`)) markRuntimeFailed();
+      }, CARD_EFFECT_RENDERER_READY_TIMEOUT_MS);
+      return () => window.clearTimeout(timer);
+    }
     return observeCardEffectCanvases(
       root,
       markRuntimeFailed,

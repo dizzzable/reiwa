@@ -2,7 +2,7 @@ const CURRENCY_SCALE_DIGITS = 8;
 const CURRENCY_SCALE = 100_000_000n;
 const MAX_CURRENCY_SCALED = 10n ** 20n - 1n;
 
-function parseCurrencyAmount(value: string): bigint | null {
+export function parseCurrencyAmount(value: string): bigint | null {
   const match = /^(\d+)(?:\.(\d{1,8}))?$/.exec(value);
   if (!match) return null;
   const fraction = (match[2] ?? '').padEnd(CURRENCY_SCALE_DIGITS, '0');

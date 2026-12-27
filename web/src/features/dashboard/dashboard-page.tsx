@@ -11,7 +11,7 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -47,9 +47,6 @@ import { DevicesList } from "./components/devices-list";
 import { resolveDevicesViewState } from "@/lib/devices-view-state";
 import { NotificationBell } from "./components/notification-bell";
 import { useIconDecor } from "@/lib/icon-decor";
-import { QuestsIcon } from "./components/quests-icon";
-import { ContestsIcon } from "./components/contests-icon";
-import { WheelIcon } from "./components/wheel-icon";
 import { EmptySubscriptionCta } from "./components/empty-subscription-cta";
 import { TrialCta } from "./components/trial-cta";
 import {
@@ -64,6 +61,10 @@ import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { readSubscriptionParts } from "@/lib/subscription-parts";
 import type { Subscription } from "@/types/api";
 
+// Fetch optional shortcuts only after the subscription surface gets a paint.
+const ActivityShortcuts = lazy(() => import('./components/activity-shortcuts').catch(() => ({
+  default: () => <></>,
+})));
 const noSubscriptions: readonly Subscription[] = [];
 
 export default function DashboardPage() {
@@ -100,12 +101,22 @@ export default function DashboardPage() {
   const allSubsData = denied ? undefined : list.data;
   // Three secondary requests no longer compete with a cold card read.
   // A slow subscription service must not block these independent sections.
-  const [extrasReady, setExtrasReady] = useState(Boolean(allSubsData));
+  const [extrasReady, setExtrasReady] = useState(false);
+  const surfaceReady = Boolean(allSubsData || list.isError);
   useEffect(() => {
-    if (extrasReady || allSubsData) return;
-    const timeout = window.setTimeout(() => setExtrasReady(true), 800);
-    return () => window.clearTimeout(timeout);
-  }, [extrasReady, allSubsData]);
+    if (extrasReady) return;
+    let timer: number | undefined;
+    let frame = 0;
+    const reveal = () => setExtrasReady(true);
+    if (!surfaceReady) timer = window.setTimeout(reveal, 800);
+    else if (typeof requestAnimationFrame === "function") {
+      frame = requestAnimationFrame(() => { timer = window.setTimeout(reveal, 70); });
+    } else timer = window.setTimeout(reveal, 70);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [extrasReady, surfaceReady]);
 
   // What «Подключить» means — the operator's door switch, read in one place
   // (`connect-door.ts`) for this page's button, the banner under the card and
@@ -454,16 +465,13 @@ export default function DashboardPage() {
               "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
               promoDecor.effectClass,
             )}
+            data-motion-action=""
             aria-label={t("card.actions.promo")}
           >
             <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
           </button>
-          {(extrasReady || allSubsData || list.isError) && (
-            <>
-              <QuestsIcon />
-              <WheelIcon />
-              <ContestsIcon />
-            </>
+          {extrasReady && (
+            <Suspense fallback={null}><ActivityShortcuts /></Suspense>
           )}
           <NotificationBell />
         </div>

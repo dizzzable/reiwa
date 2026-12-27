@@ -1,3 +1,4 @@
+import { motionAttributes } from "./motion-attributes.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { applyBrandingToDocument } from "../../web/src/lib/branding-document.js";
@@ -291,6 +292,25 @@ describe("BrandingProvider document tokens", () => {
     vi.unstubAllGlobals();
   });
 
+  it("sets only explicit motion choices and removes them on return to a legacy theme", () => {
+    const attributes = motionAttributes();
+    vi.stubGlobal("document", { documentElement: {
+      ...attributes, dataset: {}, classList: { toggle: () => undefined },
+      style: { colorScheme: "", setProperty: vi.fn(), removeProperty: vi.fn() },
+    } });
+    applyBrandingToDocument({ ...DEFAULT_PUBLIC_CONFIG.branding, interfaceMotion: {
+      routes: "soft", buttons: "theme", dialogs: "off", navigation: "theme", numbers: "expressive", confirmation: "theme",
+    } });
+    expect(attributes.getAttribute("data-motion-routes")).toBe("soft");
+    expect(attributes.getAttribute("data-motion-buttons")).toBeNull();
+    expect(attributes.getAttribute("data-motion-dialogs")).toBe("off");
+    expect(attributes.getAttribute("data-motion-numbers")).toBe("expressive");
+    applyBrandingToDocument(DEFAULT_PUBLIC_CONFIG.branding);
+    expect(attributes.getAttribute("data-motion-routes")).toBeNull();
+    expect(attributes.getAttribute("data-motion-dialogs")).toBeNull();
+    expect(attributes.getAttribute("data-motion-numbers")).toBeNull();
+  });
+
   it("applies preset metadata, semantic surfaces and radius tokens", () => {
     const properties = new Map<string, string>();
     const dataset: Record<string, string> = {};
@@ -302,6 +322,7 @@ describe("BrandingProvider document tokens", () => {
     };
     vi.stubGlobal("document", {
       documentElement: {
+        ...motionAttributes(),
         style,
         dataset,
         classList: {
@@ -361,6 +382,7 @@ describe("BrandingProvider document tokens", () => {
     };
     vi.stubGlobal("document", {
       documentElement: {
+        ...motionAttributes(),
         style: {
           colorScheme: "",
           setProperty: (name: string, value: string) =>
@@ -402,6 +424,7 @@ describe("BrandingProvider document tokens", () => {
     };
     vi.stubGlobal("document", {
       documentElement: {
+        ...motionAttributes(),
         style: {
           colorScheme: "",
           setProperty: (name: string, value: string) =>

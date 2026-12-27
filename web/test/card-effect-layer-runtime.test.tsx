@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/components/reactbits/card-effect-manifest", () => {
   const components = {
+    asciiFlame: () => <pre>fire</pre>,
+    lineRipple: () => <svg />,
+    pulseLines: () => <svg />,
+    textWave: () => <div><div><div>text</div></div></div>,
+    prismGrid: () => <div><div><div /></div></div>,
+    floatingIcons: () => <span>icon</span>,
     paperWarp: () => <canvas data-test-native-card-effect />,
     threads: () => <canvas data-test-native-card-effect />,
     aurora: () => <canvas data-test-aurora-card-effect />,
@@ -145,6 +151,14 @@ describe("CardEffectLayer reduced-motion renderer ownership", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it.each(["asciiFlame","lineRipple","pulseLines","textWave","prismGrid","floatingIcons"])("preserves %s without requiring a canvas", (effect) => {
+    vi.useFakeTimers({ toFake: ["setTimeout","clearTimeout"] });
+    const container = renderIntoDom(<CardEffectLayer effect={effect} active />);
+    act(() => vi.advanceTimersByTime(1800));
+    expect(container.querySelector("[data-card-effect-renderer]")?.firstElementChild).toBeTruthy();
+    expect(container.querySelector("[data-card-effect-runtime]")?.getAttribute("data-card-effect-runtime")).toBe("native");
   });
 
   it("keeps the operator-selected artwork live when the OS requests reduced motion", () => {

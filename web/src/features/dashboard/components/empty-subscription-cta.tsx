@@ -9,6 +9,7 @@ import { ShoppingCart } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 
+import { useMotionPreference } from '@/lib/motion/use-motion-preference';
 import { Button } from "@/components/ui/button";
 
 interface EmptySubscriptionCtaProps {
@@ -17,10 +18,11 @@ interface EmptySubscriptionCtaProps {
 
 export function EmptySubscriptionCta({ onBuy }: EmptySubscriptionCtaProps) {
   const { t } = useTranslation();
+  const reduced = useMotionPreference();
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
+      initial={reduced ? false : { opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", damping: 20 }}
       className="mx-5 flex flex-col items-center rounded-[var(--radius-card)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] p-8 text-center"
@@ -29,7 +31,7 @@ export function EmptySubscriptionCta({ onBuy }: EmptySubscriptionCtaProps) {
         className="mb-4 flex h-16 w-16 items-center justify-center rounded-full"
         style={{ backgroundColor: "color-mix(in oklab, var(--brand-ink) 15%, transparent)" }}
       >
-        <ShoppingCart className="h-7 w-7" style={{ color: "var(--brand-ink)" }} />
+        <ShoppingCart aria-hidden className="h-7 w-7" style={{ color: "var(--brand-ink)" }} />
       </div>
       <h2 className="text-lg font-semibold text-[color:var(--brand-foreground)]">
         {t("subscription.noSubscription")}

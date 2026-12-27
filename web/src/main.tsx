@@ -14,6 +14,7 @@ import { ConfigVersionWatcherMount } from '@/lib/config-version-watcher-mount'
 import { resolveTelegramLaunchParams } from '@/lib/telegram-launch-params'
 import App from './App'
 import '@/index.css'
+import '@/interface-motion.css'
 import '@/i18n/i18n'
 
 // Capture Telegram's launch parameters — here, at module scope, before React

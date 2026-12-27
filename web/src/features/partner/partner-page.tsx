@@ -302,7 +302,7 @@ export default function PartnerPage() {
           </SheetHeader>
           <div className="space-y-4 py-4">
             <div className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-4 text-center">
-              <p className="text-3xl font-bold text-emerald-400">{money(balance)}</p>
+              <p className="text-3xl font-bold text-emerald-400"><span key={balance} className="inline-block tabular-nums" data-number-change="">{money(balance)}</span></p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {t("partner.totalEarned")}: {money(totalEarned)}
               </p>

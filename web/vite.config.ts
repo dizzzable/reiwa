@@ -5,7 +5,22 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { resolve } from 'path'
 
 export default defineConfig({
+  optimizeDeps: { exclude: ['@paper-design/shaders-react'] },
   plugins: [
+    {
+      // Paper 0.0.77 passes a freshly created Image directly to WebGL.
+      // WebKit can still be decoding it. Pass the same embedded data URL
+      // through Paper's own async image loader, without any remote fetch.
+      name: 'paper-wait-for-noise-texture',
+      enforce: 'pre',
+      transform(code, id) {
+        const file = id.replaceAll('\\', '/').split('?')[0]
+        if (!/\/@paper-design\/shaders-react\/dist\/shaders\/(warp|grain-gradient|metaballs)\.js$/.test(file)) return
+        const direct = 'u_noiseTexture: getShaderNoiseTexture()'
+        if (!code.includes(direct)) return
+        return { code: code.replace(direct, direct + '?.src'), map: null }
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -166,6 +181,9 @@ export default defineConfig({
               priority: 90,
             },
             { name: 'qrcode-vendor', test: /[\\/]node_modules[\\/]qrcode[\\/]/, priority: 90 },
+            // Keep the extension validator and globe projection off ordinary routes.
+            { name: 'extension-schema', test: /[\\/]node_modules[\\/]zod[\\/]/, priority: 90 },
+            { name: 'globe-geo', test: /[\\/]node_modules[\\/](d3-geo|d3-array|internmap)[\\/]/, priority: 90 },
             // Everything else, except the WebGL effects left to split
             // naturally (see the note above).
             {

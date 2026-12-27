@@ -1,0 +1,47 @@
+/* New behaviours are opt-in. Avoid transform on route containers and
+   preserve the theme's own focus treatment and icon keyframes. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-motion-buttons="soft"],[data-motion-buttons="expressive"]) :is([data-slot="button"],[data-motion-action]) {
+    transition-property: color, background-color, border-color, box-shadow, scale;
+    transition-duration: 150ms;
+  }
+  :root[data-motion-buttons="soft"] :is([data-slot="button"],[data-motion-action]):enabled:active { scale: .98; }
+  :root[data-motion-buttons="expressive"] :is([data-slot="button"],[data-motion-action]):enabled:active { scale: .95; }
+  :root[data-motion-dialogs="soft"] :is([data-slot="dialog-content"],[data-slot="sheet-content"]) {
+    animation-duration: 150ms; --tw-enter-scale: .99; --tw-exit-scale: .99;
+  }
+  :root[data-motion-dialogs="expressive"] :is([data-slot="dialog-content"],[data-slot="sheet-content"]) {
+    animation-duration: 265ms; animation-timing-function: cubic-bezier(.2,.8,.25,1);
+  }
+  :root[data-motion-numbers="soft"] [data-number-change] { animation: reiwa-value 200ms ease-out; }
+  :root[data-motion-numbers="expressive"] [data-number-change] { animation: reiwa-value 320ms ease-out; --rise: .25em; }
+  [data-slot="skeleton"] { animation: reiwa-breathe 1.65s ease-in-out infinite; }
+}
+@keyframes reiwa-value {
+  from { opacity: .58; translate: 0 var(--rise, 0); color: var(--brand-ink-text); }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes reiwa-breathe { 50% { opacity: .55; } }
+:root[data-motion-dialogs="off"] :is([data-slot="dialog-content"],[data-slot="sheet-content"],[data-slot="dialog-overlay"],[data-slot="sheet-overlay"]),
+:root[data-motion-buttons="off"] :is([data-slot="button"],[data-motion-action]),
+:root[data-motion-navigation="off"] [data-tour="bottom-nav"] a {
+  animation: none; transition: none;
+}
+:root[data-motion-buttons="off"] [data-slot="button"]:active { translate: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="skeleton"],[data-slot="dialog-content"],[data-slot="sheet-content"],[data-slot="dialog-overlay"],[data-slot="sheet-overlay"],[data-slot="button"] {
+    animation: none; transition: none;
+  }
+}
+[data-sonner-toast][data-styled="true"].cabinet-toast {
+  background: color-mix(in srgb, var(--color-surface-high) 97%, var(--brand-ink));
+  color: var(--brand-foreground);
+  border-color: var(--color-border-soft);
+  border-radius: var(--radius-card);
+}
+[data-sonner-toast].cabinet-toast [data-description] { color: var(--brand-foreground); }
+[data-sonner-toast].cabinet-toast [data-button] {
+  background: var(--brand-primary);
+  color: var(--brand-primary-fg);
+  border-radius: var(--radius-pill);
+}

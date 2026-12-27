@@ -39,6 +39,7 @@ export interface BrandingPayload {
     readonly color: string | null;
   };
   readonly motionStudio?: import('../../../application/ports/motion-studio.js').MotionStudio;
+  readonly interfaceMotion?: import('../../../application/ports/motion-studio.js').InterfaceMotion;
   readonly subscriptionCardGlass?: {
     readonly enabled: boolean;
     readonly tint: string;

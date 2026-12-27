@@ -97,3 +97,47 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Check browser workload, themed screenshots and motion
+        working-directory: quality
+        timeout-minutes: 5
+        run: |
+          npm ci --prefer-offline --ignore-scripts
+          npm test
+
+  # Full WebKit matrix on demand. Do not add minutes of macOS-runner
+  # overhead to routine builds, and never rely on live customer sessions.
+  webkit:
+    if: github.event_name == 'workflow_dispatch'
+    name: WebKit motion (phone, tablet, desktop)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: |
+            web/package-lock.json
+            quality/package-lock.json
+      - run: npm --prefix web ci --prefer-offline
+      - run: npm --prefix web run build
+      - run: npm --prefix quality ci --ignore-scripts --prefer-offline
+      - run: node quality/node_modules/playwright-core/cli.js install webkit
+      - run: npm --prefix quality test:webkit
+        env:
+          WEBKIT_PROFILES: phone,tablet,desktop
+      - name: Check continuous card artwork on WebKit
+        run: npm --prefix quality run test:backgrounds
+        env:
+          WEBKIT_PROFILES: phone,tablet,desktop
+          RESUME_ALL: '1'
+      - name: Check animated fallback without WebGL
+        run: npm --prefix quality run test:backgrounds
+        env:
+          WEBKIT_PROFILES: phone
+          WEBKIT_EFFECTS: aurora,dither,paperWarp,paperGrain,paperMetaballs,asciiFlame,pulseLines
+          DISABLE_GL: '1'
+          QUALITY_REPORT: report/no-gl

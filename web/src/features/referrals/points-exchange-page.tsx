@@ -199,7 +199,7 @@ export default function PointsExchangePage() {
           </div>
           <div className="min-w-0">
             <p className="text-[10px] text-[var(--brand-muted-foreground)] uppercase tracking-wide">{t('pointsExchange.yourPoints')}</p>
-            <p className="text-xl font-bold text-[var(--brand-foreground)] truncate">{options.pointsBalance}</p>
+            <p className="text-xl font-bold text-[var(--brand-foreground)] truncate"><span key={options.pointsBalance} className="inline-block tabular-nums" data-number-change="">{options.pointsBalance}</span></p>
           </div>
         </motion.div>
         <motion.button

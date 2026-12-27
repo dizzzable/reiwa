@@ -58,7 +58,7 @@ export function StatRow({
       {/* Value */}
       {value !== undefined && value !== "" && (
         <p className="shrink-0 text-lg font-bold text-[var(--brand-foreground)] tabular-nums">
-          {value}
+          <span key={value} className="inline-block max-w-full truncate align-bottom tabular-nums" data-number-change="">{value}</span>
         </p>
       )}
       <ChevronRight className="h-4 w-4 shrink-0 text-[var(--brand-muted-foreground)]" />

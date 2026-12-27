@@ -333,6 +333,13 @@ describe("animation paint contract", () => {
       "the single background-position drift keyframe is back; the fallback must move three oversized blob layers by transform instead",
     ).not.toMatch(/@keyframes\s+card-effect-fallback-drift\s*\{/);
 
+    // The global timing rule and its nested reduced-motion override
+    // deliberately share this selector. Inspect both, with their own scopes.
+    const timings = [...INDEX_CSS.matchAll(/\.card-effect-layer__css-fallback-blob\s*\{([^}]*)\}/g)];
+    expect(timings).toHaveLength(2);
+    const timing = timings.find(([, body]) => body.includes("animation-duration:"))?.[1];
+    expect(timing).toContain("animation-duration: 18s;");
+    expect(timing).toContain("animation-iteration-count: infinite;");
     for (const suffix of ["a", "b", "c"]) {
       expect(keyframesBody(`card-effect-fallback-drift-${suffix}`)).toContain(
         "translate3d",

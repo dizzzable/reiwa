@@ -161,8 +161,8 @@ export default function NotificationsFeedPage({ embedded = false }: { embedded?:
             <div key={i} className="theme-skeleton h-16 animate-pulse rounded-2xl" />
           ))
         ) : !items.length ? (
-          <div className="theme-muted flex flex-col items-center gap-3 py-16">
-            <Bell className="h-10 w-10 opacity-30" />
+          <div className="theme-muted flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface-high) py-16">
+            <Bell aria-hidden className="h-10 w-10 text-(--brand-ink-text)" />
             <p className="text-sm">{t("activity.emptyNotifications")}</p>
           </div>
         ) : (
@@ -173,7 +173,7 @@ export default function NotificationsFeedPage({ embedded = false }: { embedded?:
               {...historyMotion(i, reduced)}
               onClick={() => openNotification(n)}
               className={cn(
-                "glass-card w-full p-4 text-left cursor-pointer transition-all",
+                "glass-card w-full p-4 text-left cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-(--brand-ink-text)",
                 !n.isRead && "border-(--brand-ink)/20 bg-(--brand-ink)/3",
               )}
             >

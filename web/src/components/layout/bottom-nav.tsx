@@ -27,7 +27,8 @@
  *   are pulled in; we already had `motion` from the previous SPA work.
  */
 
-import { domMax, LazyMotion, m, useReducedMotion } from "motion/react";
+import { useMotionPreference } from '@/lib/motion/use-motion-preference';
+import { domMax, LazyMotion, m } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
@@ -69,6 +70,8 @@ export function BottomNav() {
   const tabs = useNavTabs();
   const activeTo = resolveActiveTabTo(tabs, location.pathname);
   const { branding } = useBranding();
+  const preference = useMotionPreference();
+  const navigation = preference ? "off" : branding.interfaceMotion?.navigation;
   const navGap = branding.navGap ?? 2;
   const dynamic = branding.navMode === "dynamic";
   const collapsed = useCollapsedLabel(dynamic && branding.navCollapseOnScroll !== false, location.pathname);
@@ -133,9 +136,9 @@ export function BottomNav() {
                       layoutId="bottom-nav-active-pill"
                       className="absolute inset-0 -z-10 rounded-2xl"
                       style={{ backgroundColor: "var(--brand-ink)" }}
-                      transition={{
+                      transition={navigation === 'off' ? { duration: 0 } : navigation === 'soft' ? {duration:.17, ease:'easeOut'} : {
                         type: "spring",
-                        stiffness: 380,
+                        stiffness: navigation === 'expressive' ? 510 : 380,
                         damping: 30,
                       }}
                     />
@@ -175,7 +178,8 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
   gap: number;
   collapsed: boolean;
 }) {
-  const reduced = useReducedMotion();
+  const mode = useBranding().branding.interfaceMotion?.navigation;
+  const reduced = useMotionPreference() || mode === 'off';
   const list = useRef<HTMLUListElement>(null);
   const [available, setAvailable] = useState(0);
   const [widths, setWidths] = useState<number[]>([]);
@@ -204,7 +208,7 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
   const extra = Math.max(0, available - 44 * tabs.length);
   const gapPx = Math.max(0, Math.min(gap, Math.floor((extra - 96) / count)));
   const space = gapPx + "px";
-  const duration = reduced || !widths.length ? "0s" : "240ms";
+  const duration = reduced || !widths.length ? "0s" : mode === "soft" ? "160ms" : mode === "expressive" ? "300ms" : "240ms";
   const timing = duration + " cubic-bezier(.22,.75,.22,1)";
   const width = (i: number) => i === index && !collapsed
     ? 44 + Math.min(extra - gapPx * count, widths[i] ?? 0) : 44;

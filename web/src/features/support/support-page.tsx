@@ -1,3 +1,4 @@
+import { useSupportStream } from '@/lib/support-connection'
 import { ReadFailure } from '@/components/ui/load-error-card'
 import { isReadDenied } from '@/lib/read-failure'
 import { useState, useRef, useEffect } from 'react'
@@ -133,11 +134,12 @@ function TicketList({ onSelect, onCreate }: { onSelect: (id: string) => void; on
   const { supportUsername } = useBranding()
   // Only keep the list observer while the list is visible. Chat has its
   // own read / acknowledgement cycle and invalidates this cache on return.
+  const live = useSupportStream()
   const list = useQuery({
     queryKey: ['tickets'],
     queryFn: getTickets,
     refetchOnWindowFocus: 'always',
-    refetchInterval: 10_000,
+    refetchInterval: live ? 45_000 : 10_000,
     refetchOnMount: 'always',
   })
   const tickets = isReadDenied(list.error) ? [] : list.data ?? []
@@ -149,7 +151,7 @@ function TicketList({ onSelect, onCreate }: { onSelect: (id: string) => void; on
     enabled: !isReadDenied(list.error) && list.data?.length !== 0,
     staleTime: 0,
     refetchOnWindowFocus: 'always',
-    refetchInterval: 10_000,
+    refetchInterval: live ? 45_000 : 10_000,
     refetchOnMount: 'always',
   })
   const unread = supportUnreadByTicket(isReadDenied(feedError) || isReadDenied(list.error) ? undefined : feed)
@@ -287,12 +289,13 @@ function TicketChat({
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const live = useSupportStream()
   const chat = useQuery({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicket(ticketId),
     refetchOnWindowFocus: 'always',
     refetchOnMount: 'always',
-    refetchInterval: 5000,
+    refetchInterval: live ? 20_000 : 5000,
   })
 
   const { isLoading, dataUpdatedAt, isFetchedAfterMount, isSuccess } = chat

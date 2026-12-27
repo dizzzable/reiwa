@@ -1,0 +1,12 @@
+{
+  "name": "reiwa-browser-quality",
+  "private": true,
+  "scripts": {
+    "test": "node browser.cjs",
+    "test:webkit": "node webkit.cjs",
+    "test:backgrounds": "node backgrounds.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
