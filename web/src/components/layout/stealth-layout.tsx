@@ -12,6 +12,7 @@
  * checking on its own.
  */
 
+import { SessionUnavailable } from "@/features/auth/session-unavailable";
 import { Placements } from '@/features/extensions/placements';
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
@@ -151,7 +152,7 @@ function ShellLoading({ policyWait = false }: { readonly policyWait?: boolean } 
 }
 
 export default function StealthLayout() {
-  const { session, isLoading } = useSession();
+  const { session, isLoading, error: sessionError } = useSession();
   // The number on the home-screen icon, kept in step while the app is open.
   // Mounted HERE rather than on the dashboard: the subscriber reads their
   // notifications from wherever they happen to be, and an icon that only
@@ -330,6 +331,7 @@ export default function StealthLayout() {
   // shell is what every push destination renders inside.
   useServiceWorkerNavigate();
 
+  if (sessionError) return <SessionUnavailable />;
   if (isLoading) {
     return <ShellLoading />;
   }

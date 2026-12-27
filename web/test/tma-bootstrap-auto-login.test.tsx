@@ -15,13 +15,11 @@
  * `window.Telegram` NOWHERE, and (except where elapsing time is the point)
  * holds the clock at zero — anything that passes was decided from the URL.
  *
- * The last two cases are the entry-probe guard, executing rather than grepped:
- * `fetchSessionOrNull` converts a failed `/api/v1/session` into a successful
- * `null`, so the probe cannot tell "no session" from "could not ask". On this
- * page that must stay harmless, because both answers mean "bootstrap" — which
- * is the sign-in. A probe failure must never become an error screen or a form.
+ * The entry probe distinguishes confirmed guests from an outage. A local
+ * cancellation is the separate case where the launch can still proceed.
  */
 
+import { CancelledError } from "@tanstack/react-query";
 import { act, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,7 +37,8 @@ const queryClient = vi.hoisted(() => ({
 
 vi.mock("@/lib/api-client", () => api);
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-query")>(),
   useQueryClient: () => queryClient,
   useQuery: vi.fn(),
 }));
@@ -187,10 +186,7 @@ describe("TmaBootstrapPage — auto-login with no Telegram SDK", () => {
 
   // ── Entry-probe guard, executing ───────────────────────────────────────────
 
-  it("still signs in when the session probe RESOLVES null because it failed", async () => {
-    // `fetchSessionOrNull` swallows the network error and returns null, so this
-    // is indistinguishable from "no session" — and must stay that way, because
-    // on this page both answers mean "bootstrap".
+  it("still signs in after a confirmed missing cookie", async () => {
     withLaunchHash();
     queryClient.fetchQuery.mockResolvedValue(null);
 
@@ -201,11 +197,21 @@ describe("TmaBootstrapPage — auto-login with no Telegram SDK", () => {
     expect(navigate).toHaveBeenCalledWith("/dashboard", { replace: true });
   });
 
-  it("still signs in when the session probe REJECTS outright", async () => {
+  it("does not overwrite a session on a server outage", async () => {
+    withLaunchHash();
+    queryClient.fetchQuery.mockRejectedValue({ response: { status: 503 } });
+    mount(<BootstrapPage />);
+    await settleWithoutTime();
+    expect(api.bootstrapTelegram).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(container?.textContent).toContain("readFailure.session");
+  });
+
+  it("still signs in when a concurrent probe was cancelled", async () => {
     // A `cancelQueries` elsewhere rejects `fetchQuery` with a CancelledError.
     // That must reach the bootstrap, not the outer catch's error screen.
     withLaunchHash();
-    queryClient.fetchQuery.mockRejectedValue(new Error("CancelledError"));
+    queryClient.fetchQuery.mockRejectedValue(new CancelledError());
 
     mount(<BootstrapPage />);
     await settleWithoutTime();

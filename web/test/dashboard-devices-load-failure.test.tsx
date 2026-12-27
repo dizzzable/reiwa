@@ -76,7 +76,7 @@ vi.mock("../src/features/dashboard/components/notification-bell", () => ({
   NotificationBell: () => null,
 }));
 vi.mock("../src/features/dashboard/components/quests-icon", () => ({
-  QuestsIcon: () => null,
+  QuestsIcon: () => <span data-quests-icon="" />,
 }));
 // Stubbed like every other header widget: this file is about the device
 // card, and a real wheel icon would need `getWheel` on the api mock.
@@ -215,6 +215,33 @@ afterEach(() => {
 });
 
 describe("DashboardPage first visit with motion enabled", () => {
+  it("fails promptly and allows retry after a refused read without waiting for the slow path", async () => {
+    api.getAllSubscriptions.mockRejectedValueOnce({ response: { status: 503 } });
+    api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });
+    render();
+    expect(container?.querySelector("[data-quests-icon]")).toBeNull();
+    await settle();
+    expect(text()).toContain("readFailure.load");
+    expect(container?.querySelector("[data-subscriptions-pending]")).toBeNull();
+    expect(container?.querySelector("[data-empty-subscription-buy]")).toBeNull();
+    expect(container?.querySelector("[data-quests-icon]")).toBeTruthy();
+    expect(api.getAllSubscriptions).toHaveBeenCalledTimes(1);
+    act(() => container?.querySelector<HTMLButtonElement>('[role="status"] button')?.click());
+    await settle();
+    expect(api.getAllSubscriptions).toHaveBeenCalledTimes(2);
+    expect(container?.querySelector('[data-tour="subscription-card"]')).toBeTruthy();
+    expect(text()).not.toContain("readFailure.load");
+  });
+
+  it("drops the cached card on explicit denial", async () => {
+    api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });
+    const client = render([SUBSCRIPTION]);
+    api.getAllSubscriptions.mockRejectedValue({ response: { status: 403 } });
+    await act(async () => { await client.invalidateQueries({ queryKey: subscriptionQueryKeys.all }); });
+    expect(container?.querySelector('[data-tour="subscription-card"]')).toBeNull();
+    expect(text()).toContain("readFailure.load");
+  });
+
   it("shows a prefetched card and actions in the first render, even with devices pending", async () => {
     api.getSubscriptionDevices.mockReturnValue(new Promise(() => {}));
     const client = render([SUBSCRIPTION]);
@@ -227,6 +254,7 @@ describe("DashboardPage first visit with motion enabled", () => {
     await act(async () => { await client.invalidateQueries({ queryKey: subscriptionQueryKeys.all }); });
     expect(api.getAllSubscriptions).toHaveBeenCalledTimes(1);
     expect(container?.querySelector('[data-tour="subscription-card"]')).toBe(card);
+    expect(text()).toContain("readFailure.cached");
     expect(container?.querySelector("[data-subscriptions-pending]")).toBeNull();
   });
 

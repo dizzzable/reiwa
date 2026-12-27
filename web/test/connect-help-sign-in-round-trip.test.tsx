@@ -125,7 +125,10 @@ function address(): string {
 }
 
 async function settle(): Promise<void> {
-  for (let pass = 0; pass < 40; pass += 1) {
+  // Wait for the result of the lazy import and the session handshake, not
+  // a fixed number of event-loop turns on a machine doing several builds.
+  const deadline = Date.now() + 4_000;
+  while (!renderedPage() && !container?.textContent?.includes(ru.readFailure.session) && Date.now() < deadline) {
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
@@ -211,6 +214,32 @@ afterEach(() => {
   window.sessionStorage.clear();
   __resetTelegramLaunchCaptureForTests();
   window.history.replaceState(null, "", "/");
+});
+
+describe("a protected deep link during a session outage", () => {
+  it.each([true, false])("preserves the intended URL and hides the private page (Mini App %s)", async (miniApp) => {
+    // A remount must not start another probe while the first one failed.
+    api.getSession.mockRejectedValueOnce({ response: { status: 503 } }).mockResolvedValue(null);
+    await open(LINK, miniApp);
+    expect(address()).toBe(LINK);
+    expect(renderedPage()).toBeNull();
+    expect(container?.textContent).toContain(ru.readFailure.session);
+    expect(api.getSession).toHaveBeenCalledTimes(1);
+    expect(visited).not.toContain("/sign-in");
+    expect(api.bootstrapTelegram).not.toHaveBeenCalled();
+  });
+
+  it("hides private data when a background session read fails", async () => {
+    api.getSession.mockResolvedValue(SESSION);
+    await open(LINK, false);
+    expect(renderedPage()).toBe("dashboard");
+    api.getSession.mockRejectedValueOnce({ response: { status: 503 } });
+    await act(async () => { await queryClient!.invalidateQueries({ queryKey: ["session"] }); });
+    await settle();
+    expect(renderedPage()).toBeNull();
+    expect(address()).toBe(LINK);
+    expect(container?.textContent).toContain(ru.readFailure.session);
+  });
 });
 
 describe("a Mini App opened on the deep link without the cabinet's cookie", () => {

@@ -1,3 +1,4 @@
+import { SessionUnavailable } from '@/features/auth/session-unavailable'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -32,7 +33,7 @@ export default function FinishSetupPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const { session, isLoading, isAuthenticated } = useSession()
+  const { session, isLoading, isAuthenticated, error: sessionError } = useSession()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -62,6 +63,7 @@ export default function FinishSetupPage() {
   }
 
   // No session → back through the entry router, destination still attached.
+  if (sessionError) return <SessionUnavailable />
   if (!isLoading && !isAuthenticated) {
     navigate(`/bootstrap${nextDestinationQuery(nextDestination)}`, { replace: true })
     return null

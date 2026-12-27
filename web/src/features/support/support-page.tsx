@@ -1,3 +1,5 @@
+import { ReadFailure } from '@/components/ui/load-error-card'
+import { isReadDenied } from '@/lib/read-failure'
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +18,7 @@ import {
 import { AttachGuestConversation } from './attach-guest-conversation'
 import { useMediaViewer } from '@/features/media-viewer/use-media-viewer'
 import { collectViewableAttachments, indexOfAttachment } from '@/features/media-viewer/support-attachments'
-import type { SupportTicket, SupportAttachmentMeta } from '@/lib/api-client'
+import type { SupportAttachmentMeta } from '@/lib/api-client'
 import { BackButton } from '@/components/ui/back-button'
 import { supportUnreadByTicket } from '@/lib/support-unread'
 import type { NotificationsResponse } from '@/types/api'
@@ -126,21 +128,36 @@ function SupportAttachmentView({
   )
 }
 
-function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[]; onSelect: (id: string) => void; onCreate: () => void }) {
+function TicketList({ onSelect, onCreate }: { onSelect: (id: string) => void; onCreate: () => void }) {
   const { t } = useTranslation()
   const { supportUsername } = useBranding()
-  const { data: feed } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
+  // Only keep the list observer while the list is visible. Chat has its
+  // own read / acknowledgement cycle and invalidates this cache on return.
+  const list = useQuery({
+    queryKey: ['tickets'],
+    queryFn: getTickets,
+    refetchOnWindowFocus: 'always',
     refetchInterval: 10_000,
     refetchOnMount: 'always',
   })
-  const unread = supportUnreadByTicket(feed)
+  const tickets = isReadDenied(list.error) ? [] : list.data ?? []
+  const { data: feed, error: feedError } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: ({ signal }) => getNotifications(1, 20, { signal }),
+    // An empty ticket history has no unread replies. The list continues to
+    // poll, so an operator opening the first ticket wakes the badge at once.
+    enabled: !isReadDenied(list.error) && list.data?.length !== 0,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 10_000,
+    refetchOnMount: 'always',
+  })
+  const unread = supportUnreadByTicket(isReadDenied(feedError) || isReadDenied(list.error) ? undefined : feed)
   const ordered = [...tickets].sort((a, b) => Number(unread.has(b.id)) - Number(unread.has(a.id)))
   // The history endpoint returns the most recent 50 tickets. Keep older
   // unread threads reachable without opening (and marking read) every chat.
   const listed = new Set(tickets.map(ticket => ticket.id))
-  const older = [...unread].filter(([id]) => !listed.has(id) && /^[\w-]+$/.test(id))
+  const older = list.isLoading ? [] : [...unread].filter(([id]) => !listed.has(id) && /^[\w-]+$/.test(id))
 
   function openTelegramSupport() {
     if (!supportUsername) return
@@ -175,6 +192,7 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
           )}
           <button
             type="button"
+            aria-label={t('support.newTicket')}
             onClick={onCreate}
             className="flex items-center gap-1.5 rounded-full bg-(--brand-primary) px-4 py-2 text-sm font-medium text-(--brand-primary-fg) active:scale-95 transition-transform"
           >
@@ -188,6 +206,12 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
           ticket list until it is claimed. */}
       <AttachGuestConversation />
 
+      {list.isError && (
+        <ReadFailure className="mx-5 mb-3" hasData={tickets.length > 0} pending={list.isFetching} onRetry={() => void list.refetch()} />
+      )}
+      {list.isLoading && <div role="status" className="flex h-40 items-center justify-center">
+        <Loader2 className="h-8 w-8 motion-safe:animate-spin text-(--brand-ink)" />
+      </div>}
       {older.map(([id, count]) => (
         <div key={id} className="mb-2 px-5">
           <button type="button" onClick={() => onSelect(id)}
@@ -196,7 +220,7 @@ function TicketList({ tickets, onSelect, onCreate }: { tickets: SupportTicket[];
           </button>
         </div>
       ))}
-      {tickets.length === 0 && older.length === 0 ? (
+      {!list.isError && !list.isLoading && tickets.length === 0 && older.length === 0 ? (
         <div className="flex flex-col items-center gap-4 px-5 py-16 text-center">
           <div className="theme-skeleton flex h-16 w-16 items-center justify-center rounded-2xl">
             <MessageSquare className="h-8 w-8 text-[color:var(--brand-muted-foreground)]" />
@@ -263,12 +287,16 @@ function TicketChat({
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const { data: ticket, isLoading, dataUpdatedAt, isFetchedAfterMount, isSuccess } = useQuery({
+  const chat = useQuery({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicket(ticketId),
+    refetchOnWindowFocus: 'always',
     refetchOnMount: 'always',
     refetchInterval: 5000,
   })
+
+  const { isLoading, dataUpdatedAt, isFetchedAfterMount, isSuccess } = chat
+  const ticket = isReadDenied(chat.error) ? undefined : chat.data
 
   const replyMutation = useMutation({
     mutationFn: (content: string) => replyToTicket(ticketId, content),
@@ -355,7 +383,14 @@ function TicketChat({
     )
   }
 
-  if (!ticket) return null
+  if (!ticket) {
+    return <div className="space-y-4 p-5">
+      <button type="button" className="flex items-center gap-2 text-sm" onClick={onBack}>
+        <ArrowLeft aria-hidden className="size-4" />{t('common.back')}
+      </button>
+      <ReadFailure pending={chat.isFetching} onRetry={() => void chat.refetch()} />
+    </div>
+  }
 
   return (
     <div className="flex flex-col h-full">
@@ -373,6 +408,7 @@ function TicketChat({
         </div>
       </div>
 
+      {chat.isError && <ReadFailure className="mx-5 mt-3" hasData pending={chat.isFetching} onRetry={() => void chat.refetch()} />}
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
         {ticket.messages.map((msg) => {
@@ -596,15 +632,9 @@ function CreateTicketForm({ onBack, onCreated }: { onBack: () => void; onCreated
 }
 
 export default function SupportPage() {
-  const [view, setView] = useState<'list' | 'chat' | 'create'>('list')
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
-
-  const { data: tickets = [], isLoading } = useQuery({
-    queryKey: ['tickets'],
-    queryFn: getTickets,
-    refetchInterval: 10000,
-  })
+  const [selectedTicketId, setSelectedTicketId] = useState(() => searchParams.get('ticket'))
+  const [view, setView] = useState<'list' | 'chat' | 'create'>(selectedTicketId ? 'chat' : 'list')
 
   // Deep-link: the bot "Открыть обращение" notification button opens
   // `/support?ticket=<id>` (mini-app or web). Jump straight into that ticket so
@@ -619,14 +649,6 @@ export default function SupportPage() {
     setSearchParams(searchParams, { replace: true })
   }, [searchParams, setSearchParams])
 
-  if (isLoading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-(--brand-ink)" />
-      </div>
-    )
-  }
-
   if (view === 'create') {
     return (
       <CreateTicketForm
@@ -639,6 +661,7 @@ export default function SupportPage() {
   if (view === 'chat' && selectedTicketId) {
     return (
       <TicketChat
+        key={selectedTicketId}
         ticketId={selectedTicketId}
         onBack={() => { setSelectedTicketId(null); setView('list') }}
         onCreateNew={() => { setSelectedTicketId(null); setView('create') }}
@@ -649,7 +672,6 @@ export default function SupportPage() {
   return (
     <div className="flex flex-col h-full">
       <TicketList
-        tickets={tickets}
         onSelect={(id) => { setSelectedTicketId(id); setView('chat') }}
         onCreate={() => setView('create')}
       />

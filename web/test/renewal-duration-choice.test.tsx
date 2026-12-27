@@ -354,3 +354,15 @@ describe("renewal: the only renewable subscription", () => {
     expect(buttonLabelsOnScreen()).toContain("renewal.continue");
   });
 });
+
+it.each(["sub-1", "other-account"])("only selects a renewable subscription from the current account (%s)", async id => {
+  const url = window.location.href;
+  try {
+    window.history.replaceState(null, "", "/renew?subscriptionId=" + id);
+    servePlanWithTerms([30]);
+    await mount(<RenewalPage />);
+    expect(useRenewalStore.getState().step).toBe("subscriptions");
+    expect(useRenewalStore.getState().selectedSubscriptionIds).toEqual(id === "sub-1" ? [id] : []);
+    if(id !== "sub-1") expect(text()).toContain("notifications.renewTargetMissing");
+  } finally { window.history.replaceState(null, "", url); }
+});

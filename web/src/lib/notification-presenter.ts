@@ -74,7 +74,18 @@ export function presentNotification(
       title = t("notifications.types.expiry");
       resolvedBody = body || presentExpiryBody(payload, t);
       break;
+    case "subscription_limited":
+    case "limited":
+      title = readString(payload.title) ?? t("notifications.limitTitle");
+      resolvedBody = body || t(payload.expiresAt === null ? "notifications.limitLifetime" : "notifications.limitBody");
+      break;
     default:
+      if (/^expired(?:_\d+_days?_ago)?$/i.test(n.type)) {
+        const name = readString(payload.planName) ?? readString(payload.plan);
+        title = readString(payload.title) ?? t("notifications.endedTitle");
+        resolvedBody = body || t("notifications.endedBody", { plan: name ? "«" + name + "» " : "" });
+        break;
+      }
       // Subscription-expiry aliases + everything else.
       if (n.type.toLowerCase().includes("expir")) {
         title = t("notifications.types.expiry");
@@ -164,7 +175,7 @@ export function presentExpiryBody(payload: Record<string, unknown>, t: TFunction
     typeof payload.daysLeft === "number" && Number.isFinite(payload.daysLeft)
       ? Math.max(0, Math.round(payload.daysLeft))
       : null;
-  return days != null
+  return days != null && days > 0
     ? t("notifications.expiryBody", { count: days, plan })
     : t("notifications.expiryBodyGeneric", { plan });
 }

@@ -5,10 +5,13 @@
  * user's subscriptions with their lifecycle state, value, price and dates.
  * Read-only; naturally empty until the entitlement ledger is populated.
  */
+import { ReadFailure } from "@/components/ui/load-error-card";
+import { isReadDenied } from "@/lib/read-failure";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Gauge, Smartphone, PackagePlus } from "lucide-react";
-import { motion } from "motion/react";
+import { historyMotion } from "@/lib/history-page";
+import { motion, useReducedMotion } from "motion/react";
 
 import { BackButton } from "@/components/ui/back-button";
 import { Badge } from "@/components/ui/badge";
@@ -50,12 +53,12 @@ function formatPrice(amount: string, currency: string): string {
 export default function MyAddOnsPage() {
   const { t, i18n } = useTranslation();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["add-on-entitlements"],
     queryFn: ({ signal }) => getAddOnEntitlements({ signal }),
     staleTime: 30_000,
   });
-  const entitlements = data?.entitlements ?? [];
+  const entitlements = isReadDenied(error) ? [] : data?.entitlements ?? [];
   // On a subscription of two parts traffic is bought for ONE of them, and the
   // row says which («+50 ГБ трафика → Обход»). The entitlement carries only
   // the part; its name is the operator's and comes with the subscriptions —
@@ -77,13 +80,21 @@ export default function MyAddOnsPage() {
       </div>
 
       <div className="mx-5">
+        {isError && (
+          <ReadFailure
+            className="mb-3"
+            hasData={entitlements.length > 0}
+            pending={isFetching}
+            onRetry={() => void refetch()}
+          />
+        )}
         {isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-16 w-full rounded-2xl" />
             ))}
           </div>
-        ) : entitlements.length === 0 ? (
+        ) : isError && !entitlements.length ? null : entitlements.length === 0 ? (
           <div className="theme-surface rounded-2xl border p-8 text-center">
             <PackagePlus className="theme-subtle mx-auto h-8 w-8" />
             <p className="theme-muted mt-2 text-sm">{t("addonsHistory.empty")}</p>
@@ -119,6 +130,7 @@ function EntitlementRow({
   partLabel: string | null;
 }) {
   const { t } = useTranslation();
+  const reduced = useReducedMotion();
   const Icon = entitlement.type === "EXTRA_TRAFFIC" ? Gauge : Smartphone;
   const valueLabel =
     entitlement.type === "EXTRA_TRAFFIC"
@@ -135,9 +147,7 @@ function EntitlementRow({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.03 }}
+      {...historyMotion(index, reduced)}
       className="theme-surface flex items-center gap-3 rounded-2xl border p-3.5"
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--brand-ink)/10 text-(--brand-ink)">

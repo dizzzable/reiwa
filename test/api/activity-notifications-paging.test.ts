@@ -42,6 +42,19 @@ describe('ActivityNamespace.getNotifications', () => {
     ]);
   });
 
+  it('encodes the history boundary as one parameter for both kinds of activity', async () => {
+    const { namespace, calls } = recordingTransport();
+    const cursor = 'next|2026-12-27T00:00:00.000Z|same&userId=other';
+    await namespace.getNotifications({ userId: 'owner' }, { page: 2, limit: 20, cursor });
+    await namespace.getTransactions({ userId: 'owner' }, { page: 2, limit: 20, cursor, status: 'PENDING' });
+    for (const { path } of calls) {
+      const query = new URL(path, 'https://local.invalid').searchParams;
+      expect(query.getAll('userId')).toEqual(['owner']);
+      expect(query.get('cursor')).toBe(cursor);
+    }
+    expect(calls).toHaveLength(2);
+  });
+
   it('sends only the identity when no page was asked for', async () => {
     const { namespace, calls } = recordingTransport();
 

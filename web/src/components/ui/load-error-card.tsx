@@ -10,8 +10,9 @@
  * Retry calls TanStack Query's `refetch`; `pending` disables the button while
  * a refetch is in flight so an impatient tap cannot queue requests at a panel
  * that is already down. Backoff itself stays where the app configures it
- * (`lib/query-client.ts`, `retry: 1`) — this component adds none.
+ * (`lib/query-client.ts`) — this component adds none.
  */
+import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -38,27 +39,50 @@ export function LoadErrorCard({
     <div
       role="status"
       className={cn(
-        "rounded-2xl border border-amber-400/20 bg-amber-500/10 p-4 text-left",
+        "rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface-high) p-4 text-left",
         className,
       )}
     >
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-amber-100">{title}</p>
-          <p className="mt-1 text-xs leading-relaxed text-amber-100/80">{body}</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-(--brand-ink-text)" aria-hidden="true" />
+        <div className="min-w-0 flex-[1_1_10rem]">
+          <p className="text-sm font-medium text-(--brand-foreground)">{title}</p>
+          <p className="mt-1 text-xs leading-relaxed text-(--brand-muted-foreground)">{body}</p>
         </div>
         <Button
           type="button"
-          variant="outline"
           size="sm"
           onClick={onRetry}
           disabled={pending}
-          className="border-amber-300/30 bg-transparent text-amber-100 hover:bg-amber-500/10 hover:text-amber-50"
+          className="ml-auto min-h-10 rounded-[var(--radius-item)] border-(--color-border-soft) bg-(--brand-primary) text-(--brand-primary-fg) hover:bg-(--brand-primary) hover:text-(--brand-primary-fg) hover:brightness-110"
         >
           {retryLabel}
         </Button>
       </div>
     </div>
+  );
+}
+
+export function ReadFailure({
+  hasData = false,
+  pending,
+  onRetry,
+  className,
+}: {
+  readonly hasData?: boolean;
+  readonly pending?: boolean;
+  readonly onRetry: () => void;
+  readonly className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <LoadErrorCard
+      title={t(hasData ? "readFailure.refresh" : "readFailure.load")}
+      body={t(hasData ? "readFailure.cached" : "readFailure.retryHint")}
+      retryLabel={t("common.retry")}
+      onRetry={onRetry}
+      pending={pending}
+      className={className}
+    />
   );
 }

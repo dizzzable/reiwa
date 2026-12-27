@@ -30,6 +30,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => false,
   motion: {
     div: ({ children, className }: { readonly children?: ReactNode; readonly className?: string }) => (
       <div className={className}>{children}</div>
@@ -136,6 +137,13 @@ afterEach(() => {
   container = null;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+it("distinguishes an outage from the absence of purchased options", async () => {
+  api.getAddOnEntitlements.mockRejectedValueOnce({ response: { status: 503 } });
+  await openPage([]);
+  expect(container?.textContent).toContain(ru.readFailure.load);
+  expect(container?.textContent).not.toContain(ru.addonsHistory.empty);
 });
 
 describe("«Мои опции»: the part a bought add-on went to", () => {

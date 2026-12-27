@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
 
-/**
- * A tap on a row of «Лента уведомлений», through the real feed page.
- *
- * «Не получилось подключиться?» names its subscription in the row's payload,
- * and the page used to decide where a tap goes from the TYPE alone — so the
- * deep link opened with no card named and the dashboard picked one itself.
- * The page now passes the payload along; every other row must go exactly where
- * it went before, including the ones whose payloads name a subscription too.
- */
+/** Notification rows route to the subscription, ticket or feature that owns the event. */
 import {
   defaultScheduler,
   notifyManager,
@@ -36,6 +28,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
 }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => false,
   motion: {
     button: ({
       children,
@@ -167,7 +160,7 @@ it("opens the exact ticket from a support notification, not the generic list", a
   expect(navigate.mock.calls).toEqual([["/support?ticket=t1"]]);
 });
 
-describe("every other row goes where its type alone sent it before", () => {
+describe("renewal keeps its subscription and other rows keep their destinations", () => {
   const OTHERS = ROWS.filter((row) => !row.type.startsWith("connect_help") && row.type !== "support_reply");
 
   for (const row of OTHERS) {
@@ -179,7 +172,7 @@ describe("every other row goes where its type alone sent it before", () => {
       // Before the payload was passed, the page called this with the type alone.
       const before = resolveNotificationTarget(row.type);
       if (before.kind === "route") {
-        expect(navigate.mock.calls).toEqual([[before.path]]);
+        expect(navigate.mock.calls).toEqual([[row.type.startsWith("expir") ? "/renew?subscriptionId=" + SUBSCRIPTION : before.path]]);
         expect(container?.querySelector("[data-testid='modal']")).toBeNull();
       } else {
         expect(navigate).not.toHaveBeenCalled();

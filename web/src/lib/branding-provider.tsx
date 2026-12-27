@@ -295,6 +295,8 @@ export function BrandingProvider({ children }: PropsWithChildren) {
   const sessionQuery = useQuery({
     queryKey: SESSION_QUERY_KEY,
     queryFn: fetchSessionOrNull,
+    networkMode: "always",
+    retryOnMount: false,
     staleTime: SESSION_STALE_TIME_MS,
     retry: false,
     // Nothing to ask for while the operator does not allow a choice at all.

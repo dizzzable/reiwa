@@ -19,6 +19,7 @@
  * Off in the panel (the default), the page does not exist for a guest: it sends
  * them to sign in, as `/tariffs` always did.
  */
+import { SessionUnavailable } from "@/features/auth/session-unavailable";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -40,13 +41,13 @@ export default function PublicTariffsPage() {
   const brandingContext = useBranding();
   const entry = brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS;
   const { registrationBlocked } = useAccessMode();
-  const { session, isLoading: sessionLoading } = useSession();
+  const { session, isLoading: sessionLoading, error: sessionError } = useSession();
   // Until the operator's config has arrived the switch reads as its default
   // (off): deciding then would send every guest to sign-in on a cabinet that
   // shows its tariffs.
   const configPending = brandingContext.isLoading;
   const open = entry.showTariffs;
-  const anonymous = !sessionLoading && session === null;
+  const anonymous = !sessionError && !sessionLoading && session === null;
 
   const { data: plans = [], isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["public-tariffs"],
@@ -55,6 +56,7 @@ export default function PublicTariffsPage() {
     staleTime: 300_000,
   });
 
+  if (sessionError) return <SessionUnavailable />;
   if (configPending || sessionLoading) {
     return (
       <div className="flex min-h-dvh items-center justify-center" role="status" aria-live="polite">

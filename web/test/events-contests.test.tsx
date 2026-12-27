@@ -135,6 +135,13 @@ function button(label: string): HTMLButtonElement {
   return found as HTMLButtonElement;
 }
 
+it("shows a retry instead of an empty contests list when offline", async () => {
+  api.getContests.mockRejectedValueOnce(new Error("offline"));
+  await show([]);
+  expect(text()).toContain(ru.readFailure.load);
+  expect(text()).not.toContain(ru.events.empty);
+});
+
 describe("a running contest", () => {
   it("keeps the rules' line breaks and says when the draw is", async () => {
     await show([contest({ endAt: new Date(Date.now() + 100 * HOUR).toISOString() })]);

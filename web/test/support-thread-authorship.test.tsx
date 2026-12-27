@@ -122,6 +122,24 @@ async function render(): Promise<void> {
   });
 }
 
+it("exposes a named new-ticket button and an explicit retry when the list is unavailable", async () => {
+  api.search = "";
+  api.getTickets.mockRejectedValueOnce({ response: { status: 503 } });
+  await render();
+  expect(container.textContent).toContain("readFailure.load");
+  expect(container.textContent).not.toContain("support.emptyTitle");
+  expect(container.querySelector('[aria-label="support.newTicket"]')).toBeTruthy();
+});
+
+it("keeps a way back when the ticket itself fails", async () => {
+  api.getTicket.mockRejectedValueOnce({ response: { status: 503 } });
+  await render();
+  expect(container.textContent).toContain("readFailure.load");
+  expect(container.textContent).toContain("common.back");
+  expect(api.getTickets).not.toHaveBeenCalled();
+  expect(api.getNotifications).not.toHaveBeenCalled();
+});
+
 it("distinguishes closed tickets with unread replies even beyond the visible feed", async () => {
   api.search = "";
   api.getTickets.mockResolvedValue([

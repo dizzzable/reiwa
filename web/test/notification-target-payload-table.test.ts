@@ -1,17 +1,3 @@
-/**
- * The feed now hands `resolveNotificationTarget` the row's payload as well as
- * its type — and for every type but «Помощь с подключением» that must change
- * NOTHING.
- *
- * The payload is there for one reason: a connect-help notice names its
- * subscription in it, and the dashboard's deep link should open that card.
- * Other families carry ids too — an expiry reminder names its subscription, a
- * support reply its ticket — and a mapping that started reading them would
- * quietly move a tap on «Подписка скоро закончится» somewhere new. So the table
- * below is every family the feed can show, each with the payloads it really
- * carries and some it does not, and each is held to what the type alone
- * decided before the payload was passed.
- */
 import { describe, expect, it } from "vitest";
 
 import { resolveNotificationTarget, type NotificationTarget } from "../src/lib/notification-target";
@@ -67,13 +53,16 @@ it("only deep-links replies with a valid ticket identifier", () => {
   }
 });
 
-describe("every other type, with any payload, goes exactly where it went before", () => {
+describe("only expiry and connection help use the subscription reference in these payloads", () => {
   for (const [type, before] of BEFORE) {
     it(`${type || "(empty type)"} → ${before.kind === "route" ? before.path : "modal"}`, () => {
       // The old call: the type alone.
       expect(resolveNotificationTarget(type)).toEqual(before);
       for (const payload of PAYLOADS) {
-        expect(resolveNotificationTarget(type, payload), JSON.stringify(payload)).toEqual(before);
+        const expected = type.startsWith("expir") && typeof payload?.subscriptionId === "string"
+          ? ROUTE("/renew?subscriptionId=" + payload.subscriptionId)
+          : before;
+        expect(resolveNotificationTarget(type, payload), JSON.stringify(payload)).toEqual(expected);
       }
     });
   }
@@ -126,7 +115,7 @@ describe("«Трафик исчерпан» for a subscription with no end date 
       resolveNotificationTarget("limited", { subscriptionId: "cmsub0001abcdefghijklmno", expiresAt: "2026-10-24T00:00:00.000Z" }),
     ).toEqual(ROUTE("/renew"));
     expect(resolveNotificationTarget("expired", { subscriptionId: "cmsub0001abcdefghijklmno", expiresAt: null })).toEqual(
-      ROUTE("/renew"),
+      ROUTE("/renew?subscriptionId=cmsub0001abcdefghijklmno"),
     );
   });
 

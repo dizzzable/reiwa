@@ -32,6 +32,7 @@ vi.mock("react-router", () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()] as const,
 }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => false,
   motion: {
     div: ({ children, initial: _i, animate: _a, transition: _t, ...props }: ComponentProps<"div"> & Record<string, unknown>) => (
       <div {...(props as ComponentProps<"div">)}>{children}</div>
@@ -160,6 +161,16 @@ async function unbindAndConfirm(): Promise<void> {
   });
   await settle();
 }
+
+it("does not claim the account has no cards on a failed read", async () => {
+  api.getPaymentMethods.mockRejectedValueOnce(refusal(503, {}));
+  await render();
+  expect(container.textContent).toContain("readFailure.load");
+  expect(container.textContent).not.toContain("paymentMethods.empty");
+  await act(async () => { container.querySelector<HTMLButtonElement>('[role="status"] button')?.click(); });
+  await settle();
+  expect(autopaySwitch().getAttribute("aria-checked")).toBe("true");
+});
 
 describe("«Автосписание» while a payment with the card is being made", () => {
   it("says the payment is in progress, and puts the switch back to what the card really is", async () => {

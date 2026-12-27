@@ -1,3 +1,4 @@
+import { SessionUnavailable } from './session-unavailable'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -100,6 +101,7 @@ export default function WebHomePage() {
   const { t } = useTranslation()
   const { branding } = useBranding()
   const calledRef   = useRef(false)
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
   const [statusKey, setStatusKey] = useState<'connecting' | 'signin'>('connecting')
 
   useEffect(() => {
@@ -163,6 +165,7 @@ export default function WebHomePage() {
             await queryClient.fetchQuery({
               queryKey: SESSION_QUERY_KEY,
               queryFn: fetchSessionOrNull,
+              networkMode: 'always',
               staleTime: 0,
               retry: false,
             })
@@ -186,20 +189,12 @@ export default function WebHomePage() {
       // second concurrent `/api/v1/session`. `fetchQuery` also caches the
       // result, which is what the old `setQueryData` did by hand.
       //
-      // `staleTime: 0` deliberately, NOT the shared `SESSION_STALE_TIME_MS`.
-      // The dedup this step exists for is the CONCURRENT one, and React Query
-      // gives that regardless of staleness: a fetch already in flight under this
-      // key is joined, not duplicated. What a non-zero staleTime would add is
-      // reuse of a result that already RESOLVED — and `fetchSessionOrNull`
-      // converts a network failure into a successful `null`, so a root probe
-      // that failed would be served to this decision as a confident "no
-      // session" for a full minute, sending a signed-in visitor to /sign-in.
-      // The cost of 0 is one extra round-trip when the root probe happened to
-      // land first; the cost of 60_000 is routing on a swallowed error.
+      // Always recheck completed probes, but join a check in flight.
       try {
         const session = await queryClient.fetchQuery({
           queryKey: SESSION_QUERY_KEY,
           queryFn: fetchSessionOrNull,
+          networkMode: 'always',
           staleTime: 0,
           retry: false,
         })
@@ -211,14 +206,8 @@ export default function WebHomePage() {
           return
         }
       } catch {
-        // NOT the "no session" path — `fetchSessionOrNull` swallows the 401 and
-        // RETURNS null, so the falsy `session` above is what an unauthenticated
-        // visitor produces. Nothing in the query function throws, so this only
-        // fires if `fetchQuery` itself rejects (a CancelledError from a
-        // `cancelQueries` elsewhere). Kept as defence in depth: the outer
-        // effect is a bare `void (async () => …)()`, so an escaping rejection
-        // would be an unhandled one and the visitor would sit on the splash
-        // forever instead of falling through to the decision below.
+        setSessionUnavailable(true)
+        return
       }
 
       // Step 3 — unauthenticated browser visitor: the sign-in form, straight
@@ -226,6 +215,8 @@ export default function WebHomePage() {
       navigate(keepQuery('/sign-in'), { replace: true })
     })()
   }, [navigate, queryClient])
+
+  if (sessionUnavailable) return <SessionUnavailable />
 
   return (
     <div className="relative flex h-dvh flex-col items-center justify-center overflow-hidden bg-(--brand-bg-primary)">

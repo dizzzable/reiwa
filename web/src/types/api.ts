@@ -469,6 +469,8 @@ export interface Transaction {
 }
 
 export interface TransactionsResponse {
+  /** Absent from older panels. null denotes the last page. */
+  nextCursor?: string | null;
   transactions: Transaction[];
   /** Rows behind the current filter, every page together. */
   total: number;
@@ -531,6 +533,8 @@ export interface UserNotification {
 }
 
 export interface NotificationsResponse {
+  /** Absent from older panels. null denotes the last page. */
+  nextCursor?: string | null;
   unreadSupportByTicket?: Record<string, number>;
   notifications: UserNotification[];
   total?: number;

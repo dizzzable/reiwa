@@ -1,3 +1,4 @@
+import { SessionUnavailable } from '@/features/auth/session-unavailable'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -51,7 +52,7 @@ export default function ClaimPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const { session, isLoading, isAuthenticated } = useSession()
+  const { session, isLoading, isAuthenticated, error: sessionError } = useSession()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -109,6 +110,7 @@ export default function ClaimPage() {
 
   // No session → send back through the entry router (which routes to sign-in),
   // still carrying the destination so the bootstrap can restore it.
+  if (sessionError) return <SessionUnavailable />
   if (!isLoading && !isAuthenticated) {
     navigate(`/bootstrap${nextDestinationQuery(nextDestination)}`, { replace: true })
     return null

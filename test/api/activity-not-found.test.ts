@@ -107,6 +107,21 @@ async function request(
 const get = (app: express.Express, path: string) => request(app, path, 'GET');
 const post = (app: express.Express, path: string) => request(app, path, 'POST');
 
+describe('notification history continuations', () => {
+  it('passes a bounded cursor only for the current identity and rejects repeated parameters', async () => {
+    const getNotifications = vi.fn(async () => ({ notifications: [], nextCursor: null }));
+    const app = makeActivityApp({ getNotifications }, vi.fn(async () => undefined));
+    const cursor = 'next|2026-12-27T00:00:00.000Z|entry';
+    const response = await get(app, '/api/v1/activity/notifications?page=2&cursor=' + encodeURIComponent(cursor));
+    expect(response).toEqual({ status: 200, body: { notifications: [], nextCursor: null } });
+    expect(getNotifications).toHaveBeenCalledWith(
+      { userId: 'missing-user' }, { page: 2, limit: undefined, cursor },
+    );
+    expect((await get(app, '/api/v1/activity/notifications?cursor=x&cursor=y')).status).toBe(400);
+    expect(getNotifications).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('activity routes for a user absent upstream', () => {
   it('revokes the stale session and returns 401 instead of propagating the upstream identity 404 as a 500', async () => {
     const destroyWebSession = vi.fn(async () => undefined);

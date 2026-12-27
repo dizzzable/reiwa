@@ -16,6 +16,7 @@
  *   - a filed «Мой налог» receipt prints its number, and a voided one does not.
  */
 
+import { notifyManager, defaultScheduler, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,8 @@ const stashed = vi.hoisted(() => ({ entries: [] as Array<{ paymentId: string; ur
 const state = vi.hoisted(() => ({
   rows: [] as Transaction[],
   total: 0,
-  loadedPages: 1,
+  failPage: 0,
+  cursor: false,
   status: null as string | null,
 }));
 
@@ -48,43 +50,21 @@ vi.mock('react-router', () => ({
 }));
 
 vi.mock('motion/react', () => ({
+  useReducedMotion: () => false,
   motion: {
     div: ({ children, ...props }: ComponentProps<"div">) => <div {...props}>{children}</div>,
   },
 }));
 
-/**
- * A `useQueries` stand-in that answers the pages this screen has asked for. The
- * real hook keys each page by `["transactions", status, page]`, so the page and
- * the filter are read back out of the query key — which is exactly what the test
- * asserts on.
- */
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: async () => undefined }),
-  useQueries: ({
-    queries,
-  }: {
-    queries: Array<{ queryKey: [string, string | null, number]; queryFn: (context: { signal: AbortSignal }) => Promise<unknown> }>;
-  }) => {
-    state.status = queries[0]?.queryKey[1] ?? null;
-    state.loadedPages = queries.length;
-    return queries.map((query) => {
-      const page = query.queryKey[2];
-      void query.queryFn({ signal: new AbortController().signal });
-      const slice = state.rows.slice((page - 1) * 20, page * 20);
-      return {
-        isLoading: false,
-        data: { transactions: page === 1 ? slice : slice, total: state.total, page, limit: 20 },
-      };
-    });
-  },
-}));
-
 vi.mock('@/lib/api-client', () => ({
-  getTransactions: async (page: number, limit: number, options?: { status?: string }) => {
+  getTransactions: async (page: number, limit: number, options?: { status?: string; cursor?: string }) => {
     calls.pages.push({ page, limit, ...(options?.status === undefined ? {} : { status: options.status }) });
+    state.status = options?.status ?? null;
+    if (page === state.failPage) throw new Error('offline');
+    if (state.cursor && page === 2 && options?.cursor !== 'seek') throw new Error('missing cursor');
     const rows = state.status === null ? state.rows : state.rows.filter((row) => row.status === state.status);
     return {
+      ...(state.cursor ? { nextCursor: page === 1 ? 'seek' : null } : {}),
       transactions: rows.slice((page - 1) * limit, page * limit),
       total: state.total,
       page,
@@ -121,12 +101,13 @@ import TransactionsPage from '../src/features/settings/transactions-page';
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-function render(node: React.ReactNode): void {
+async function render(node: React.ReactNode) {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false, gcTime:Infinity}}});
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  act(() => {
-    root?.render(node);
+  await act(async () => {
+    root?.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
   });
 }
 
@@ -167,6 +148,9 @@ beforeEach(() => {
   state.rows = [];
   state.total = 0;
   state.status = null;
+  state.failPage = 0;
+  state.cursor = false;
+  notifyManager.setScheduler(queueMicrotask);
 });
 
 afterEach(() => {
@@ -174,6 +158,7 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  notifyManager.setScheduler(defaultScheduler);
   vi.unstubAllGlobals();
 });
 
@@ -183,7 +168,7 @@ describe('TransactionsPage', () => {
       transaction({ id: `tx-${index}`, paymentId: `pay-${index}` }),
     );
     state.total = 25;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     expect(calls.pages[0]).toEqual({ page: 1, limit: 20 });
     expect(text()).toContain('pay-0');
@@ -191,14 +176,14 @@ describe('TransactionsPage', () => {
 
     await press(button('activity.showMore'));
 
-    expect(state.loadedPages).toBe(2);
+    expect(text()).toContain('pay-24');
     expect(calls.pages).toContainEqual({ page: 2, limit: 20 });
   });
 
-  it('shows no «показать ещё» when the first page is the whole history', () => {
+  it('shows no «показать ещё» when the first page is the whole history', async () => {
     state.rows = [transaction()];
     state.total = 1;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     expect(button('activity.showMore')).toBeUndefined();
   });
@@ -209,7 +194,7 @@ describe('TransactionsPage', () => {
       transaction({ id: 'tx-2', paymentId: 'pay-refunded', status: 'REFUNDED' }),
     ];
     state.total = 2;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     await press(button('activity.txStatus.REFUNDED'));
 
@@ -229,7 +214,7 @@ describe('TransactionsPage', () => {
       }),
     ];
     state.total = 1;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     await press(button('activity.continuePayment'));
 
@@ -242,26 +227,53 @@ describe('TransactionsPage', () => {
     expect(navigation.to).toEqual(['/payment-return?paymentId=pay-pending']);
   });
 
-  it('offers no way back when the panel has no invoice link for the payment', () => {
+  it('offers no way back when the panel has no invoice link for the payment', async () => {
     state.rows = [transaction({ status: 'PENDING', checkoutUrl: null })];
     state.total = 1;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     expect(button('activity.continuePayment')).toBeUndefined();
   });
 
-  it('prints a filed receipt and hides a voided one', () => {
+  it('prints a filed receipt and hides a voided one', async () => {
     state.rows = [
       transaction({ id: 'tx-1', paymentId: 'pay-with-receipt', receiptUuid: 'receipt-uuid-1' }),
       transaction({ id: 'tx-2', paymentId: 'pay-refunded', status: 'REFUNDED', receiptUuid: null }),
     ];
     state.total = 2;
-    render(<TransactionsPage />);
+    await render(<TransactionsPage />);
 
     expect(text()).toContain('activity.receiptNumber');
     expect(text()).toContain('receipt-uuid-1');
     // One receipt line only: the second row has none, so no number is invented
     // for it.
     expect(text()).not.toContain('receipt-uuid-2');
+  });
+});
+
+describe('Failed reads', () => {
+  it('keeps the previous page, retries the same cursor and respects the explicit end', async () => {
+    state.rows = Array.from({length: 25}, (_,i) => transaction({id:'i'+i,paymentId:'order-'+i}));
+    state.cursor = true;
+    state.failPage = 2;
+    state.total = 100;
+    await render(<TransactionsPage />);
+    await press(button('activity.showMore'));
+    expect(text()).toContain('order-0');
+    expect(text()).toContain('readFailure.refresh');
+    expect(text().indexOf('common.retry')).toBeGreaterThan(text().indexOf('order-19'));
+    expect(button('activity.showMore')).toBeUndefined();
+    state.failPage = 0;
+    await press(button('common.retry'));
+    expect(calls.pages.map(q=>q.page)).toEqual([1,2,2]);
+    expect(text()).toContain('order-24');
+    expect(button('activity.showMore')).toBeUndefined();
+  });
+
+  it('does not present a failed initial read as an empty payment history',async()=>{
+    state.failPage=1;
+    await render(<TransactionsPage />);
+    expect(text()).toContain('readFailure.load');
+    expect(text()).not.toContain('activity.noTransactions');
   });
 });

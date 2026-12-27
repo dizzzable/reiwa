@@ -31,6 +31,12 @@ function readTransactionStatus(value: unknown): string | undefined {
   return (TRANSACTION_STATUSES as readonly string[]).includes(raw) ? raw : undefined;
 }
 
+// An invalid continuation must not silently jump to a different offset.
+function readCursor(raw: unknown): string | undefined | null {
+  if (raw === undefined) return undefined;
+  return typeof raw === "string" && raw.length > 0 && raw.length <= 320 ? raw : null;
+}
+
 export function createActivityRouter(deps: {
   adminClient: AdminClient | null;
   sessionStore: SessionStore | null;
@@ -52,7 +58,13 @@ export function createActivityRouter(deps: {
     "/activity/transactions",
     requireSession,
     async (req: AuthRequest, res) => {
+      const cursor = readCursor(req.query["cursor"]);
+      if (cursor === null) {
+        res.status(400).json({ message: "Invalid history cursor" });
+        return;
+      }
       const result = await adminClient?.activity.getTransactions(resolveUserIdentity(req), {
+        ...(cursor === undefined ? {} : { cursor }),
         page: readPositiveInteger(req.query["page"]),
         limit: readPositiveInteger(req.query["limit"]),
         status: readTransactionStatus(req.query["status"]),
@@ -82,7 +94,13 @@ export function createActivityRouter(deps: {
     requireSession,
     async (req: AuthRequest, res) => {
       try {
+        const cursor = readCursor(req.query["cursor"]);
+        if (cursor === null) {
+          res.status(400).json({ message: "Invalid history cursor" });
+          return;
+        }
         const result = await adminClient?.activity.getNotifications(resolveUserIdentity(req), {
+          ...(cursor === undefined ? {} : { cursor }),
           page: readPositiveInteger(req.query["page"]),
           limit: readPositiveInteger(req.query["limit"]),
         });

@@ -329,12 +329,18 @@ describe("WebHomePage launch context", () => {
     expect(navigate).toHaveBeenCalledWith("/dashboard", { replace: true });
   });
 
+  it("keeps a deep link on a failed cookie check without navigating to sign-in", async () => {
+    window.history.replaceState({}, "", "/?next=%2Frenew");
+    queryClient.fetchQuery.mockRejectedValue({ response: { status: 503 } });
+    mount(<WebHomePage />);
+    await elapse(2000);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?next=%2Frenew");
+    expect(container?.textContent).toContain("readFailure.session");
+  });
+
   it("does not consult the session probe at all for a Telegram launch", async () => {
-    // The entry-probe guard, executing rather than grepped. `fetchSessionOrNull`
-    // turns a failed `/api/v1/session` into a successful `null`, so the probe
-    // cannot tell "no session" from "could not ask" — and a swallowed failure
-    // read as "no session" ends on `/sign-in`. That must be unreachable for a
-    // launch carrying a payload, and it is: step 0 returns before step 2 exists.
+    // A Telegram launch must reach its own bootstrap before a browser login decision.
     withLaunchParameters();
     withSdkState("loading");
     queryClient.fetchQuery.mockRejectedValue(new Error("probe exploded"));
@@ -345,7 +351,7 @@ describe("WebHomePage launch context", () => {
     expect(navigate).toHaveBeenCalledWith("/tma", { replace: true });
     expect(
       queryClient.fetchQuery,
-      "a Telegram launch reached the cookie probe — a swallowed probe failure can now route it to /sign-in",
+      "a Telegram launch reached the cookie probe — a browser probe failure could obstruct Telegram login",
     ).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalledWith("/sign-in", { replace: true });
   });

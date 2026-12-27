@@ -539,17 +539,26 @@ function SelectSubscriptions() {
   //
   // Once per visit: after that, an empty selection is the subscriber's own
   // untick, and re-selecting (or re-advancing) would undo it.
+  const [requestedId] = useState(() => typeof window === 'undefined' ? null :
+    new URLSearchParams(window.location.search).get('subscriptionId'));
+  const targetMissing = requestedId && !renewable.some(row => row.sub.id === requestedId);
   const autoSelected = useRef(false);
   useEffect(() => {
     if (autoSelected.current) return;
-    if (!isLoading && renewable.length === 1 && selectedSubscriptionIds.length === 0) {
+    if (requestedId && !isLoading && !optionsFailed) {
+      autoSelected.current = true;
+      if (!targetMissing && selectedSubscriptionIds.length === 0) setSelectedSubscriptions([requestedId]);
+      // Do not advance to checkout or silently substitute another subscription.
+      return;
+    }
+    if (!requestedId && !isLoading && renewable.length === 1 && selectedSubscriptionIds.length === 0) {
       autoSelected.current = true;
       const only = renewable[0]!;
       setSelectedSubscriptions([only.sub.id]);
       if (only.option.requiresPlanSelection && !selectedPlans[only.sub.id]) setStep("plan");
       else if (only.option.availableDurations.length <= 1) setStep("gateway");
     }
-  }, [isLoading, renewable, selectedSubscriptionIds.length, selectedPlans, setSelectedSubscriptions, setStep]);
+  }, [requestedId, targetMissing, optionsFailed, isLoading, renewable, selectedSubscriptionIds.length, selectedPlans, setSelectedSubscriptions, setStep]);
 
   // Trying to renew but nothing is renewable and the user holds a trial →
   // send them to the upgrade flow (a trial is upgraded, never renewed). Only on
@@ -598,6 +607,7 @@ function SelectSubscriptions() {
 
   return (
     <div className="space-y-3">
+      {targetMissing && <div className="px-5"><TipCard tone="info">{t("notifications.renewTargetMissing")}</TipCard></div>}
       <p className="px-5 text-sm text-[color:var(--brand-muted-foreground)]">{t("renewal.selectSubtitle")}</p>
       <div className="px-5 space-y-2">
         {renewable.map(({ sub, option }, index) => {

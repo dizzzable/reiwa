@@ -21,12 +21,15 @@
  */
 
 import { useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
+import { initialHistoryPage, nextHistoryPage, historyMotion, uniqueRows } from "@/lib/history-page";
+import { ReadFailure } from "@/components/ui/load-error-card";
+import { isReadDenied } from "@/lib/read-failure";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, CreditCard, ReceiptText } from "lucide-react";
 import { BackButton } from "@/components/ui/back-button";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { getTransactions, type TransactionStatusFilter } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
@@ -50,35 +53,34 @@ const FILTERS: readonly (TransactionStatusFilter | null)[] = [
   "PENDING",
   "REFUNDED",
   "FAILED",
+  "CANCELED",
 ];
 
-export default function TransactionsPage() {
+export default function TransactionsPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const reduced = useReducedMotion();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<TransactionStatusFilter | null>(null);
-  // How many pages are loaded. «Показать ещё» adds one; a filter starts over.
-  const [loadedPages, setLoadedPages] = useState(1);
-
-  const pageQueries = useQueries({
-    queries: Array.from({ length: loadedPages }, (_, index) => ({
-      queryKey: ["transactions", status, index + 1],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        getTransactions(index + 1, PAGE_SIZE, {
-          signal,
-          ...(status === null ? {} : { status }),
-        }),
-      staleTime: 30_000,
-    })),
+  const history = useInfiniteQuery({
+    queryKey: ["transactions", status],
+    initialPageParam: initialHistoryPage,
+    queryFn: ({ pageParam, signal }) =>
+      getTransactions(pageParam.page, PAGE_SIZE, {
+        signal,
+        ...(pageParam.cursor ? { cursor: pageParam.cursor } : {}),
+        ...(status === null ? {} : { status }),
+      }),
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, page) => n + page.transactions.length, 0);
+      const more = last.transactions.length > 0 && loaded < (last.total ?? loaded);
+      return nextHistoryPage(last.nextCursor, pages.length, more ? pages.length + 1 : undefined);
+    },
+    staleTime: 30_000,
   });
-
-  const first = pageQueries[0];
-  const isLoading = first?.isLoading ?? false;
-  const transactions: Transaction[] = pageQueries.flatMap(
-    (query) => (query.data?.transactions ?? []) as Transaction[],
-  );
-  const total = first?.data?.total ?? transactions.length;
-  const hasMore = transactions.length > 0 && transactions.length < total;
+  const { isLoading } = history;
+  const denied = isReadDenied(history.error);
+  const transactions = denied ? [] : uniqueRows(history.data?.pages.flatMap(page => page.transactions) ?? []);
 
   /**
    * Reopens an unpaid payment's own invoice.
@@ -91,7 +93,7 @@ export default function TransactionsPage() {
   function continuePayment(transaction: Transaction): void {
     if (!transaction.checkoutUrl) return;
     savePendingCheckout(transaction.paymentId, transaction.checkoutUrl, {
-      returnTo: "/settings/transactions",
+      returnTo: embedded ? "/activity?tab=transactions" : "/settings/transactions",
       label: transaction.title ?? undefined,
     });
     void queryClient.invalidateQueries({ queryKey: ["transactions"] });
@@ -101,10 +103,10 @@ export default function TransactionsPage() {
   return (
     <div className="min-h-full pb-6">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 pt-6 pb-4">
+      {!embedded && <div className="flex items-center gap-3 px-5 pt-6 pb-4">
         <BackButton fallback="/settings" label={t("common.back")} />
         <h1 className="text-lg font-semibold">{t("settings.transactions")}</h1>
-      </div>
+      </div>}
 
       {/* State filter. Narrowing the query, not the loaded rows: the panel
           pages over the filtered set. */}
@@ -115,10 +117,7 @@ export default function TransactionsPage() {
             <button
               key={value ?? "all"}
               type="button"
-              onClick={() => {
-                setStatus(value);
-                setLoadedPages(1);
-              }}
+              onClick={() => setStatus(value)}
               aria-pressed={active}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all active:scale-95 ${
                 active
@@ -133,7 +132,14 @@ export default function TransactionsPage() {
       </div>
 
       <div className="mx-5">
-        {isLoading ? (
+        {history.isError && (!history.isFetchNextPageError || denied) && (
+          <ReadFailure
+            hasData={!denied && !!history.data}
+            pending={history.isFetching}
+            onRetry={() => void history.refetch()}
+          />
+        )}
+        {history.isError && (denied || !history.data) ? null : isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-16 w-full rounded-2xl" />
@@ -149,22 +155,20 @@ export default function TransactionsPage() {
             {transactions.map((tx, i) => (
               <motion.div
                 key={tx.id ?? tx.paymentId ?? i}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.03 }}
-                className="theme-surface flex items-center gap-3 rounded-2xl border p-3.5"
+                {...historyMotion(i, reduced)}
+                className="theme-surface flex items-center gap-3 rounded-[var(--radius-card)] border p-3.5"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10">
-                  <CreditCard className="h-4 w-4 text-amber-400" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--brand-primary)/10">
+                  <CreditCard className="h-4 w-4 text-(--brand-ink-text)" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <p className="theme-title truncate text-sm font-medium">
                       {tx.title ?? tx.plan?.name ?? tx.gatewayType ?? t("activity.paymentFallback")}
                     </p>
                     <StatusBadge status={tx.status} />
                   </div>
-                  <div className="flex items-center justify-between mt-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-0.5">
                     <p className="theme-subtle text-xs">
                       {formatDateTime(tx.createdAt)}
                     </p>
@@ -198,10 +202,16 @@ export default function TransactionsPage() {
                 </div>
               </motion.div>
             ))}
-            {hasMore && (
+            {history.isFetchNextPageError && !denied && (
+              <ReadFailure hasData pending={history.isFetching}
+                onRetry={() => void history.fetchNextPage({ cancelRefetch: false })} />
+            )}
+            {history.hasNextPage && !history.isError && (
               <button
                 type="button"
-                onClick={() => setLoadedPages((pages) => pages + 1)}
+                disabled={history.isFetching}
+                aria-busy={history.isFetchingNextPage}
+                onClick={() => void history.fetchNextPage({ cancelRefetch: false })}
                 className="theme-surface w-full rounded-2xl border py-3 text-center text-sm font-medium"
               >
                 {t("activity.showMore")}

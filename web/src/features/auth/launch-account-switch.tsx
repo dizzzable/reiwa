@@ -1,3 +1,4 @@
+import { SessionUnavailable } from '@/features/auth/session-unavailable'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -63,8 +64,9 @@ function LaunchAccountCheck({
   readonly fallback: ReactNode
   readonly children: ReactNode
 }) {
-  const { session, isLoading } = useSession()
+  const { session, isLoading, error: sessionError } = useSession()
   // Nothing below may start on the previous account's behalf while this is unknown.
+  if (sessionError) return <SessionUnavailable />
   if (isLoading) return fallback
   if (session !== null && isOtherTelegramAccount(session.telegramId, launch.account)) {
     return <LaunchAccountSwitch launch={launch.account} initData={launch.initData} />

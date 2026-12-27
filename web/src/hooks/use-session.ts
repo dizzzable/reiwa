@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { readFailureStatus } from '@/lib/read-failure'
 import { getSession } from '@/lib/api-client'
 import type { ReiwaSession } from '@/types/api'
 
@@ -15,21 +16,28 @@ export const SESSION_STALE_TIME_MS = 60_000
 export async function fetchSessionOrNull(): Promise<ReiwaSession | null> {
   try {
     return await getSession()
-  } catch {
-    return null
+  } catch (error) {
+    // Modern BFFs return 200 + null for guests, older ones report 401.
+    // A failed read must never become a cached sign-out.
+    if (readFailureStatus(error) === 401) return null
+    throw error
   }
 }
 
 export function useSession() {
-  const { data: session, isLoading, error } = useQuery<ReiwaSession | null>({
+  const { data, isLoading, error } = useQuery<ReiwaSession | null>({
     queryKey: SESSION_QUERY_KEY,
     queryFn: fetchSessionOrNull,
+    networkMode: 'always',
+    retryOnMount: false,
     staleTime: SESSION_STALE_TIME_MS,
     retry: false,
   })
 
+  // On a failed background check, a cached identity is no longer sufficient.
+  const session = error ? null : data ?? null
   return {
-    session: session ?? null,
+    session,
     isLoading,
     isAuthenticated: !!session,
     error,

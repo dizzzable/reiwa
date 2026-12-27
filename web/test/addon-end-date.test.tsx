@@ -50,6 +50,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => false,
   AnimatePresence: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
   motion: {
     div: ({ children, className }: { readonly children?: ReactNode; readonly className?: string }) => (

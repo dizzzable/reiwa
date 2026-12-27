@@ -135,6 +135,14 @@ function noteClass(markup: string, id: string): string {
   return tag.match(/class="([^"]*)"/)?.[1] ?? "";
 }
 
+it("explains an unavailable connection link without enabling the command", () => {
+  const view = renderActionsIntoDom(subscription({ id: "waiting" }), true, vi.fn());
+  const connect = view.querySelector<HTMLButtonElement>("[data-connect-action]");
+  expect(connect?.disabled).toBe(true);
+  expect(document.getElementById(connect?.getAttribute("aria-describedby") ?? "")?.textContent)
+    .toContain("readFailure.connect");
+});
+
 describe("SubscriptionActions renewal guard", () => {
   it.each([
     ["free", subscription({ id: "free-trial", isTrial: true, trialFree: true })],

@@ -69,7 +69,7 @@ const ALWAYS_INVALIDATE: readonly UserRealtimeQueryKey[] = [
   ["activity", "notifications-unread-count"],
   // Cabinet feed + dashboard bell query keys.
   ["notifications"],
-  ["notifications", "unread-count"],
+  // Prefix invalidation also reaches the unread count and paged feed.
 ];
 
 const DEBOUNCE_MS = 400;
@@ -117,7 +117,14 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
       );
     }
 
+    let firstReady = true;
     function handle(event: UserRealtimeEvent): void {
+      // Initial reads already run on mount. Reconcile again after reconnect.
+      if (event.type === "realtime.ready" && firstReady) {
+        firstReady = false;
+        onEventRef.current?.(event);
+        return;
+      }
       const keys = userRealtimeQueryKeysByType[event.type];
       if (keys) for (const key of keys) scheduleInvalidate(key);
       for (const key of ALWAYS_INVALIDATE) scheduleInvalidate(key);
@@ -210,6 +217,7 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
     }
 
     eventSource.onerror = () => {
+      firstReady = false;
       // Browser auto-reconnects on transient errors. We deliberately
       // don't close the source here — closing kills the auto-reconnect
       // and forces a fresh tab open to recover.

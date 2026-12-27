@@ -1,6 +1,7 @@
+import { SessionUnavailable } from './session-unavailable'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { isCancelledError, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
 import { EntryBackground } from '@/components/ui/entry-background'
@@ -17,7 +18,7 @@ import {
 
 import { type BootstrapErrorBody, isAxiosErrorLike, resolveBootstrapError } from './bootstrap-error'
 
-type BootstrapPhase = 'detecting' | 'authenticating' | 'ready' | 'error' | 'rate_limited'
+type BootstrapPhase = 'detecting' | 'authenticating' | 'ready' | 'error' | 'rate_limited' | 'session_unavailable'
 
 export default function BootstrapPage() {
   const navigate    = useNavigate()
@@ -62,24 +63,13 @@ export default function BootstrapPage() {
         // 1. Try existing session first — through the shared React-Query key,
         // so this probe joins the `useSession()` request already in flight
         // from the app root (`use-ad-attribution`) instead of issuing a second
-        // concurrent `/api/v1/session`. A failed probe still means "need to
-        // bootstrap", exactly as before; `fetchQuery` caches a success, which
-        // is what the old `setQueryData` did by hand.
-        //
-        // `staleTime: 0` deliberately, NOT the shared `SESSION_STALE_TIME_MS`.
-        // The concurrent dedup this step exists for survives it — React Query
-        // joins a fetch already in flight under this key. A non-zero staleTime
-        // would additionally reuse an already-RESOLVED result, and because
-        // `fetchSessionOrNull` turns a network failure into a successful
-        // `null`, a root probe that failed would be replayed here as a
-        // confident answer for a full minute. Harmless on this page (a `null`
-        // only means "bootstrap", which is the sign-in), but the probe should
-        // not be the place a swallowed error becomes sticky.
+        // concurrent request. Only an absent cookie needs a bootstrap.
         setPhase('authenticating')
         try {
           const session = await queryClient.fetchQuery({
             queryKey: SESSION_QUERY_KEY,
             queryFn: fetchSessionOrNull,
+            networkMode: 'always',
             staleTime: 0,
             retry: false,
           })
@@ -88,15 +78,13 @@ export default function BootstrapPage() {
             navigate(nextDestination ?? '/dashboard', { replace: true })
             return
           }
-        } catch {
-          // NOT the "no existing session" path — `fetchSessionOrNull` swallows
-          // the 401 and RETURNS null, so a missing session is the falsy
-          // `session` above and falls through to the bootstrap below on its
-          // own. Nothing in the query function throws; this only fires if
-          // `fetchQuery` itself rejects (a CancelledError from a
-          // `cancelQueries` elsewhere). Kept as defence in depth so such a
-          // rejection still reaches the initData bootstrap instead of the
-          // outer catch's error screen.
+        } catch (error) {
+          // Local cancellation is not a server refusal. Other failures must
+          // not replace a potentially valid session or spend this launch.
+          if (!isCancelledError(error)) {
+            setPhase('session_unavailable')
+            return
+          }
         }
 
         // 2. Bootstrap with Telegram initData
@@ -160,6 +148,8 @@ export default function BootstrapPage() {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [phase, retryAfter])
+
+  if (phase === 'session_unavailable') return <SessionUnavailable />
 
   return (
     // Outside `StealthLayout`, so this page has to be its own scroller —

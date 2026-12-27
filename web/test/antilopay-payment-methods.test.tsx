@@ -27,6 +27,7 @@ vi.mock("react-router", () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()] as const,
 }));
 vi.mock("motion/react", () => ({
+  useReducedMotion: () => false,
   motion: {
     div: ({ children, initial: _i, animate: _a, transition: _t, ...props }: ComponentProps<"div"> & Record<string, unknown>) => (
       <div {...(props as ComponentProps<"div">)}>{children}</div>

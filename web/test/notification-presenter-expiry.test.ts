@@ -56,3 +56,17 @@ describe("the last-hours reminders in the feed", () => {
     expect(presentExpiryBody({}, tRu)).toBe("Подписка скоро истекает. Продлите, чтобы не потерять доступ.");
   });
 });
+
+it('distinguishes expired, exhausted and operator copy in both locales',()=>{
+  const base={ id:'x',readAt:null,createdAt:'2026-10-17T10:00:00.000Z',payload:{daysLeft:0,planName:'Test'} };
+  for (const t of [tRu,tEn]) {
+    for (const type of ['expired','expired_1_day_ago','expired_14_days_ago']) {
+      const row = presentNotification({...base,type},t);
+      expect(row.body).toContain('Test');
+      expect(row.body).not.toContain('0');
+      expect(row.title).toBe(t('notifications.endedTitle'));
+    }
+    expect(presentNotification({...base,type:'limited'},t).body).toBe(t('notifications.limitBody'));
+    expect(presentNotification({...base,type:'expired',payload:{text:'custom'}},t).body).toBe('custom');
+  }
+});

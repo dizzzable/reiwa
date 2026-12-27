@@ -11,12 +11,15 @@
  * Autopay can also be disabled without unbinding: the card stays listed and
  * can be re-enabled later; off-session charge is blocked while disabled.
  */
+import { ReadFailure } from '@/components/ui/load-error-card';
+import { isReadDenied } from '@/lib/read-failure';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { CreditCard, Plus, ShieldCheck, Trash2, Unlink } from 'lucide-react';
-import { motion } from 'motion/react';
+import { historyMotion } from '@/lib/history-page';
+import { motion, useReducedMotion } from 'motion/react';
 import { toast } from 'sonner';
 
 import {
@@ -58,6 +61,7 @@ function isPaymentInProgress(error: unknown): boolean {
 
 export default function PaymentMethodsPage() {
   const { t } = useTranslation();
+  const reduced = useReducedMotion();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [unbindId, setUnbindId] = useState<string | null>(null);
@@ -66,17 +70,19 @@ export default function PaymentMethodsPage() {
   const [setupConsent, setSetupConsent] = useState(false);
   const completedSetupRef = useRef<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: getPaymentMethods,
     staleTime: 15_000,
     retry: false,
   });
 
-  const methods = data?.methods ?? [];
-  const providerSubscriptions = data?.providerSubscriptions ?? [];
+  const denied = isReadDenied(error);
+  const methods = denied ? [] : data?.methods ?? [];
+  const providerSubscriptions = denied ? [] : data?.providerSubscriptions ?? [];
+  const hasRows = methods.length > 0 || providerSubscriptions.length > 0;
   const setupId = searchParams.get('setupId');
-  const canAddCard = data?.capabilities?.yookassaStandaloneSetup === true;
+  const canAddCard = !isError && data?.capabilities?.yookassaStandaloneSetup === true;
 
   const setupStatusQuery = useQuery({
     queryKey: ['payment-method-setup', setupId],
@@ -202,6 +208,14 @@ export default function PaymentMethodsPage() {
         </p>
       </div>
 
+      {isError && (
+        <ReadFailure
+          className="mx-5 mb-4"
+          hasData={hasRows}
+          pending={isFetching}
+          onRetry={() => void refetch()}
+        />
+      )}
       {canAddCard && (
         <div className="mx-5 mb-4 rounded-2xl border border-violet-400/15 bg-violet-500/5 p-3.5">
           <div className="flex items-start gap-3">
@@ -240,7 +254,7 @@ export default function PaymentMethodsPage() {
             <ProviderSubscriptionCard
               key={subscription.id}
               subscription={subscription}
-              busy={cancelSubscriptionMutation.isPending && cancelSubscriptionMutation.variables === subscription.id}
+              busy={isError || (cancelSubscriptionMutation.isPending && cancelSubscriptionMutation.variables === subscription.id)}
               onCancel={() => setCancelSubscriptionId(subscription.id)}
             />
           ))}
@@ -254,7 +268,7 @@ export default function PaymentMethodsPage() {
               <Skeleton key={i} className="h-16 w-full rounded-2xl" />
             ))}
           </div>
-        ) : methods.length === 0 && providerSubscriptions.length > 0 ? null : methods.length === 0 ? (
+        ) : methods.length === 0 && (isError || providerSubscriptions.length > 0) ? null : methods.length === 0 ? (
           <div className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-8 text-center">
             <CreditCard className="mx-auto h-8 w-8 text-[var(--brand-muted-foreground)] opacity-60" />
             <p className="mt-2 text-sm text-[var(--brand-muted-foreground)]">{t('paymentMethods.empty')}</p>
@@ -263,16 +277,14 @@ export default function PaymentMethodsPage() {
           <div className="space-y-2">
             {methods.map((method, i) => {
               const autopayOn = method.autopayEnabled !== false;
-              const busy =
+              const busy = isError ||
                 (unbindMutation.isPending && unbindMutation.variables === method.id) ||
                 (autopayMutation.isPending && autopayMutation.variables?.methodId === method.id);
 
               return (
                 <motion.div
                   key={method.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.03 }}
+                  {...historyMotion(i, reduced)}
                   className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-3.5"
                 >
                   <div className="flex items-center gap-3">
@@ -308,6 +320,7 @@ export default function PaymentMethodsPage() {
                       </p>
                     </div>
                     <Switch
+                      aria-label={t('paymentMethods.autopay')}
                       checked={autopayOn}
                       disabled={busy}
                       onCheckedChange={(next) => {
@@ -345,7 +358,7 @@ export default function PaymentMethodsPage() {
             </StadiumButton>
             <StadiumButton
               className="flex-1 bg-red-600 hover:bg-red-500"
-              disabled={!unbindId || unbindMutation.isPending}
+              disabled={isError || !unbindId || unbindMutation.isPending}
               onClick={() => unbindId && unbindMutation.mutate(unbindId)}
             >
               {unbindMutation.isPending
@@ -378,7 +391,7 @@ export default function PaymentMethodsPage() {
             </StadiumButton>
             <StadiumButton
               className="flex-1 bg-red-600 hover:bg-red-500"
-              disabled={!cancelSubscriptionId || cancelSubscriptionMutation.isPending}
+              disabled={isError || !cancelSubscriptionId || cancelSubscriptionMutation.isPending}
               onClick={() => cancelSubscriptionId && cancelSubscriptionMutation.mutate(cancelSubscriptionId)}
             >
               {cancelSubscriptionMutation.isPending
@@ -410,7 +423,7 @@ export default function PaymentMethodsPage() {
             </StadiumButton>
             <StadiumButton
               className="flex-1"
-              disabled={!setupConsent || setupMutation.isPending}
+              disabled={isError || !setupConsent || setupMutation.isPending}
               loading={setupMutation.isPending}
               onClick={() => setupMutation.mutate()}
             >

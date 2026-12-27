@@ -32,6 +32,8 @@ import { trialToConvert } from "@/lib/trial-conversion";
 import { cn } from "@/lib/utils";
 import { ReiwaLogo } from "@/components/ui/reiwa-logo";
 import { SubscriptionCarousel } from "./components/subscription-carousel";
+import { ReadFailure } from "@/components/ui/load-error-card";
+import { isReadDenied } from "@/lib/read-failure";
 import { SubscriptionListLoading } from "./components/subscription-list-loading";
 import { SubscriptionActions } from "./components/subscription-actions";
 import { ConnectHelpBanner } from "./components/connect-help-banner";
@@ -86,11 +88,24 @@ export default function DashboardPage() {
   const promoGlowStyle = buildPromoGlowStyle(hasPersonalDiscount, hasPurchaseDiscount);
 
   // Fetch all subscriptions for the carousel
-  const { data: allSubsData, refetch: refetchSubscriptions } = useQuery({
+  const list = useQuery({
     queryKey: subscriptionQueryKeys.all,
     queryFn: getAllSubscriptions,
+    networkMode: "always",
     staleTime: 30_000,
   });
+
+  const { refetch: refetchSubscriptions } = list;
+  const denied = isReadDenied(list.error);
+  const allSubsData = denied ? undefined : list.data;
+  // Three secondary requests no longer compete with a cold card read.
+  // A slow subscription service must not block these independent sections.
+  const [extrasReady, setExtrasReady] = useState(Boolean(allSubsData));
+  useEffect(() => {
+    if (extrasReady || allSubsData) return;
+    const timeout = window.setTimeout(() => setExtrasReady(true), 800);
+    return () => window.clearTimeout(timeout);
+  }, [extrasReady, allSubsData]);
 
   // What «Подключить» means — the operator's door switch, read in one place
   // (`connect-door.ts`) for this page's button, the banner under the card and
@@ -102,6 +117,7 @@ export default function DashboardPage() {
   const { data: actionPolicy } = useQuery({
     queryKey: subscriptionQueryKeys.actionPolicy(),
     queryFn: () => getActionPolicy(),
+    enabled: !purchasesBlocked && trialToConvert(allSubsData?.subscriptions) === null,
     staleTime: 30_000,
   });
 
@@ -442,9 +458,13 @@ export default function DashboardPage() {
           >
             <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
           </button>
-          <QuestsIcon />
-          <WheelIcon />
-          <ContestsIcon />
+          {(extrasReady || allSubsData || list.isError) && (
+            <>
+              <QuestsIcon />
+              <WheelIcon />
+              <ContestsIcon />
+            </>
+          )}
           <NotificationBell />
         </div>
       </div>
@@ -454,7 +474,13 @@ export default function DashboardPage() {
         <AccessModeBanner modes={["PURCHASE_BLOCKED", "REG_BLOCKED", "INVITED", "RESTRICTED"]} />
       </div>
 
-      {subsLoading ? (
+      {denied || (list.isError && !hasProvisioning && !deleteGuardActive && !hasCarouselItems) ? (
+        <ReadFailure
+          className="mx-5"
+          pending={list.isFetching}
+          onRetry={refreshSubscriptions}
+        />
+      ) : subsLoading ? (
         <SubscriptionListLoading
           key={attempt}
           onRefresh={refreshSubscriptions}
@@ -506,6 +532,10 @@ export default function DashboardPage() {
               </p>
             ) : null}
           </div>
+
+          {list.isError && !hasProvisioning && !deleteGuardActive && (
+            <ReadFailure className="mx-5 mt-4" hasData pending={list.isFetching} onRetry={refreshSubscriptions} />
+          )}
 
           {/* Browser push, offered once right after a purchase or a trial.
               Renders nothing unless every condition in the card holds. */}

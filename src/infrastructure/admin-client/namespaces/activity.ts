@@ -72,11 +72,7 @@ function identityBody(identity: UserIdentity): Record<string, unknown> {
 }
 
 /** What the payment-history screen asks the panel for besides the identity. */
-export interface TransactionListQuery {
-  /** 1-based page number; the panel clamps it. */
-  readonly page?: number;
-  /** Rows per page; the panel clamps it. */
-  readonly limit?: number;
+export interface TransactionListQuery extends PageListQuery {
   /** Only rows in this state. */
   readonly status?: string;
 }
@@ -89,13 +85,7 @@ export interface TransactionListQuery {
 const TRANSACTION_STATUSES = ['PENDING', 'COMPLETED', 'CANCELED', 'REFUNDED', 'FAILED'] as const;
 
 function transactionQuery(query: TransactionListQuery): string {
-  const parts: string[] = [];
-  if (typeof query.page === 'number' && Number.isInteger(query.page) && query.page > 0) {
-    parts.push(`page=${query.page}`);
-  }
-  if (typeof query.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0) {
-    parts.push(`limit=${query.limit}`);
-  }
+  const parts = [pageQuery(query)].filter(Boolean);
   if (
     typeof query.status === 'string' &&
     (TRANSACTION_STATUSES as readonly string[]).includes(query.status)
@@ -109,6 +99,7 @@ function transactionQuery(query: TransactionListQuery): string {
  * Paging for a feed that is only a list — the notification inbox.
  */
 export interface PageListQuery {
+  readonly cursor?: string;
   /** 1-based page number; the panel clamps it. */
   readonly page?: number;
   /** Rows per page; the panel clamps it. */
@@ -123,6 +114,7 @@ function pageQuery(query: PageListQuery): string {
   if (typeof query.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0) {
     parts.push(`limit=${query.limit}`);
   }
+  if (query.cursor !== undefined) parts.push(`cursor=${encodeURIComponent(query.cursor)}`);
   return parts.join('&');
 }
 

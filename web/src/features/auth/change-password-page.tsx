@@ -1,3 +1,4 @@
+import { SessionUnavailable } from './session-unavailable'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,7 +24,7 @@ export default function ChangePasswordPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { session } = useSession()
+  const { session, error: sessionError } = useSession()
   // The account's login, for the hidden username field a password manager
   // needs to know WHOSE password this is, and for the save screen.
   const login = session?.webAccount?.login ?? ''
@@ -144,6 +145,8 @@ export default function ChangePasswordPage() {
       />
     )
   }
+
+  if (sessionError) return <SessionUnavailable />
 
   return (
     // Own scroll container: html/body/#root are `100dvh; overflow:hidden`, and

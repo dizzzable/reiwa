@@ -50,15 +50,15 @@ export const userRealtimeQueryKeysByType: Readonly<
     ["session"],
   ],
   "payment.completed": [
-    ["activity", "transactions"],
+    ["transactions"],
     subscriptionQueryKeys.detail,
     subscriptionQueryKeys.all,
     subscriptionQueryKeys.actionPolicyRoot,
     ["session"],
   ],
-  "payment.failed": [["activity", "transactions"]],
+  "payment.failed": [["transactions"]],
   "promocode.activated": [
-    ["activity", "transactions"],
+    ["transactions"],
     subscriptionQueryKeys.detail,
   ],
   "referral.qualified": [["referrals"]],

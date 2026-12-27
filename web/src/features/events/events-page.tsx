@@ -1,3 +1,5 @@
+import { ReadFailure } from '@/components/ui/load-error-card'
+import { isReadDenied } from '@/lib/read-failure'
 import { ContestReplay } from './contest-replay'
 import { useContestReplay } from './use-contest-replay'
 import { SpendTicket } from './spend-ticket'
@@ -84,27 +86,35 @@ export default function EventsPage() {
     onError: () => toast.error(t('events.enterFailed')),
   })
 
-  const items = contests.data ?? []
+  const denied = isReadDenied(contests.error)
+  const items = denied ? [] : contests.data ?? []
   const replay = useContestReplay(items, contests.isFetching)
   const running = items.filter((contest) => contest.status === 'ACTIVE')
   const finished = items.filter((contest) => contest.status === 'DRAWN' || contest.status === 'CANCELLED')
 
   return (
     <div className="events-view mx-auto max-w-md space-y-5 p-4">
-      {replay.viewing && <ContestReplay viewing={replay.viewing} onClose={replay.close}/>}
+      {!denied && replay.viewing && <ContestReplay viewing={replay.viewing} onClose={replay.close}/>}
       <BackButton fallback="/" />
       <header>
         <h1 className="theme-title text-2xl font-bold">{t('events.title')}</h1>
         <p className="theme-muted mt-1 text-sm">{t('events.subtitle')}</p>
       </header>
 
+      {contests.isError && (
+        <ReadFailure
+          hasData={items.length > 0}
+          pending={contests.isFetching}
+          onRetry={() => void contests.refetch()}
+        />
+      )}
       {contests.isLoading ? (
         <div className="space-y-3" aria-busy="true">
           {[0, 1].map((index) => (
             <div key={index} className="theme-skeleton h-40 rounded-[var(--radius-card)] motion-safe:animate-pulse" />
           ))}
         </div>
-      ) : items.length === 0 ? (
+      ) : !contests.isError && items.length === 0 ? (
         <div className="theme-muted flex flex-col items-center gap-3 py-16 text-center">
           <Trophy className="h-10 w-10 opacity-30" />
           <p className="text-sm">{t('events.empty')}</p>

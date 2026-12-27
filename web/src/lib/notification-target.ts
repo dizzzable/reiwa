@@ -132,7 +132,14 @@ export function resolveNotificationTarget(
     };
   }
 
-  // Subscription expiry reminders / expired / traffic-limited → renewal page.
+  // A reminder may identify one of several subscriptions. The wizard checks
+  // the id against both the account and the current renewal options.
+  const ref = payload?.['subscriptionId'];
+  if (/^(?:expires_in_\d+_(?:days?|hours?)|expired(?:_\d+_days?_ago)?)$/.test(t) &&
+      typeof ref === 'string' && /^[\w-]{1,128}$/.test(ref)) {
+    return { kind: 'route', path: '/renew?subscriptionId=' + encodeURIComponent(ref) };
+  }
+  // Old messages without a usable id still open the list.
   if (t.includes('expir') || t.includes('limited')) {
     return { kind: 'route', path: '/renew' };
   }

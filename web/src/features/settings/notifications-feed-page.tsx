@@ -11,8 +11,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { initialHistoryPage, nextHistoryPage, historyMotion, uniqueRows } from "@/lib/history-page";
+import { ReadFailure } from "@/components/ui/load-error-card";
+import { isReadDenied } from "@/lib/read-failure";
 import { useTranslation } from "react-i18next";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Bell, CheckCheck, Image as ImageIcon, PlayCircle } from "lucide-react";
 
 import {
@@ -42,7 +45,8 @@ function firstSentence(body: string): string {
 /** One page of the inbox; the panel clamps anything larger. */
 const NOTIFICATIONS_PAGE_SIZE = 20;
 
-export default function NotificationsFeedPage() {
+export default function NotificationsFeedPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const reduced = useReducedMotion();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -55,20 +59,22 @@ export default function NotificationsFeedPage() {
   // (`{ pages }`) must not be written under the key the bell and the settings
   // row read as `{ notifications }` — invalidation still reaches both, since
   // `["notifications"]` is a prefix.
-  const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteQuery({
+  const history = useInfiniteQuery({
     queryKey: ["notifications", "feed"],
     queryFn: ({ pageParam, signal }) =>
-      getNotifications(pageParam, NOTIFICATIONS_PAGE_SIZE, { signal }),
-    initialPageParam: 1,
+      getNotifications(pageParam.page, NOTIFICATIONS_PAGE_SIZE, { signal, ...(pageParam.cursor ? { cursor: pageParam.cursor } : {}) }),
+    initialPageParam: initialHistoryPage,
     getNextPageParam: (lastPage, allPages) => {
       const rowsLoaded = allPages.reduce((sum, page) => sum + page.notifications.length, 0);
-      return nextNotificationsPage(lastPage, allPages.length, rowsLoaded, NOTIFICATIONS_PAGE_SIZE);
+      return nextHistoryPage(lastPage.nextCursor, allPages.length,
+        nextNotificationsPage(lastPage, allPages.length, rowsLoaded, NOTIFICATIONS_PAGE_SIZE));
     },
   });
 
+  const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = history;
+  const denied = isReadDenied(history.error);
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    queryClient.invalidateQueries({ queryKey: ["notifications", "unread-count"] });
   };
 
   const markAll = useMutation({
@@ -80,7 +86,7 @@ export default function NotificationsFeedPage() {
     onSuccess: invalidate,
   });
 
-  const rows = data?.pages.flatMap((page) => page.notifications) ?? [];
+  const rows = denied ? [] : uniqueRows(data?.pages.flatMap((page) => page.notifications) ?? []);
   const items = rows.map((n) => presentNotification(n, t));
   const unreadCount = items.filter((n) => !n.isRead).length;
   const selected: PresentedNotification | null =
@@ -123,10 +129,10 @@ export default function NotificationsFeedPage() {
 
   return (
     <div className="min-h-full pb-6">
-      <div className="flex items-center gap-3 px-5 pt-6 pb-4">
+      {!embedded && <div className="flex items-center gap-3 px-5 pt-6 pb-4">
         <BackButton fallback="/settings/notifications" label={t("common.back")} />
         <h1 className="text-lg font-semibold">{t("notifications.feedTitle")}</h1>
-      </div>
+      </div>}
 
       {unreadCount > 0 && (
         <div className="flex justify-end px-5 mb-3">
@@ -143,7 +149,14 @@ export default function NotificationsFeedPage() {
       )}
 
       <div className="px-5 space-y-2">
-        {isLoading ? (
+        {history.isError && (!history.isFetchNextPageError || denied) && (
+          <ReadFailure
+            hasData={!denied && !!history.data}
+            pending={history.isFetching}
+            onRetry={() => void history.refetch()}
+          />
+        )}
+        {history.isError && (denied || !history.data) ? null : isLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="theme-skeleton h-16 animate-pulse rounded-2xl" />
           ))
@@ -157,9 +170,7 @@ export default function NotificationsFeedPage() {
             <motion.button
               key={n.id}
               type="button"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04 }}
+              {...historyMotion(i, reduced)}
               onClick={() => openNotification(n)}
               className={cn(
                 "glass-card w-full p-4 text-left cursor-pointer transition-all",
@@ -172,7 +183,7 @@ export default function NotificationsFeedPage() {
                     {!n.isRead && (
                       <span className="h-2 w-2 shrink-0 rounded-full bg-(--brand-ink)" />
                     )}
-                    <p className="theme-title truncate text-sm font-medium">
+                    <p className="theme-title line-clamp-2 text-sm font-medium">
                       <EmojiText text={n.title} />
                     </p>
                     {/* The row says there is a picture or a clip inside; the
@@ -205,12 +216,17 @@ export default function NotificationsFeedPage() {
       </div>
 
       {/* The rest of the inbox. Until this existed the feed simply ended. */}
-      {hasNextPage && (
+      {history.isFetchNextPageError && !denied && (
+        <ReadFailure className="mx-5 mt-3" hasData pending={history.isFetching}
+          onRetry={() => void history.fetchNextPage({ cancelRefetch: false })} />
+      )}
+      {hasNextPage && !history.isError && (
         <div className="mt-3 flex justify-center px-5">
           <StadiumButton
             size="sm"
             variant="ghost"
-            onClick={() => void fetchNextPage()}
+            disabled={history.isFetching}
+            onClick={() => void fetchNextPage({ cancelRefetch: false })}
             loading={isFetchingNextPage}
           >
             {t("activity.showMore")}

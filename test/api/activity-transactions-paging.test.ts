@@ -85,6 +85,16 @@ describe('payment history paging through the cabinet', () => {
     ]);
   });
 
+  it('forwards a single cursor and refuses ambiguous or oversized boundaries', async () => {
+    const calls: TransactionsCall[] = [];
+    const app = makeApp(calls);
+    const cursor = 'next|2026-12-27T00:00:00.000Z|tx1';
+    await get(app, '/api/v1/activity/transactions?page=2&cursor=' + encodeURIComponent(cursor));
+    await get(app, '/api/v1/activity/transactions?page=2&cursor=a&cursor=b');
+    await get(app, '/api/v1/activity/transactions?page=2&cursor=' + 'x'.repeat(321));
+    expect(calls).toEqual([{ identity: { userId: 'user-1' }, query: { page: 2, cursor } }]);
+  });
+
   it('drops a value that is not a page number or a known state', async () => {
     // The panel validates these (`InternalTransactionListQueryDto`) and answers
     // 400 to anything else. Forwarding a typo would turn "show my refunds" into

@@ -130,6 +130,7 @@ export function SubscriptionActions({
         icon={<Link2 className="h-5 w-5" />}
         label={t("card.actions.connect")}
         disabled={disabled || !hasUrl}
+        reason={!disabled && !hasUrl && isActive ? t("readFailure.connect") : undefined}
         // Signals the intent and nothing else. Opening the link used to happen
         // HERE as well as in the parent's `onConnect`, so one tap opened the
         // same URL twice and fired two haptics — invisible in Telegram, which
@@ -176,6 +177,7 @@ export function SubscriptionActions({
       <ActionButton key="topUp"
         icon={<Plus className="h-5 w-5" />}
         label={t("card.actions.topUp")}
+        reason={!disabled && !purchasesBlocked && isActive && noAddOnsAvailable ? t("readFailure.options") : undefined}
         disabled={
           disabled || !isActive || purchasesBlocked || noAddOnsAvailable
         }
@@ -225,6 +227,7 @@ function ActionButton({
   disabled,
   onClick,
   ariaDescribedBy,
+  reason,
   connectAction = false,
   highlighted = false,
 }: {
@@ -233,26 +236,35 @@ function ActionButton({
   disabled?: boolean;
   onClick: () => void;
   ariaDescribedBy?: string;
+  reason?: string;
   connectAction?: boolean;
   highlighted?: boolean;
 }) {
+  const reasonId = useId();
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-describedby={ariaDescribedBy}
-      data-connect-action={connectAction ? "" : undefined}
-      data-highlighted={highlighted ? "" : undefined}
-      className={cn(
-        "flex flex-col items-center gap-1.5 rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] px-1 py-3 transition-all duration-150 hover:bg-[color:var(--color-surface-high)] active:scale-95 disabled:pointer-events-none disabled:opacity-40",
-        highlighted &&
-          "border-(--brand-ink) ring-2 ring-(--brand-ink) ring-offset-2 ring-offset-(--brand-bg-primary)",
+    <>
+      <button
+        onClick={onClick}
+        disabled={disabled}
+        aria-describedby={reason ? reasonId : ariaDescribedBy}
+        data-connect-action={connectAction ? "" : undefined}
+        data-highlighted={highlighted ? "" : undefined}
+        className={cn(
+          "flex flex-col items-center gap-1.5 rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] px-1 py-3 transition-all duration-150 hover:bg-[color:var(--color-surface-high)] active:scale-95 disabled:pointer-events-none disabled:opacity-40",
+          highlighted &&
+            "border-(--brand-ink) ring-2 ring-(--brand-ink) ring-offset-2 ring-offset-(--brand-bg-primary)",
+        )}
+      >
+        <span className="text-(--brand-ink-text)">{icon}</span>
+        {/* Two lines, not an ellipsis: «Сменить тариф» does not fit a quarter of a
+            phone's width on one, and «Сменить та…» names nothing. */}
+        <span className="line-clamp-2 w-full px-0.5 text-center text-[10.5px] font-medium leading-tight text-[color:var(--brand-foreground)]">{label}</span>
+      </button>
+      {reason && (
+        <p className="order-last col-span-full px-1 text-xs leading-relaxed text-(--brand-muted-foreground)" id={reasonId}>
+          {reason}
+        </p>
       )}
-    >
-      <span className="text-(--brand-ink-text)">{icon}</span>
-      {/* Two lines, not an ellipsis: «Сменить тариф» does not fit a quarter of a
-          phone's width on one, and «Сменить та…» names nothing. */}
-      <span className="line-clamp-2 w-full px-0.5 text-center text-[10.5px] font-medium leading-tight text-[color:var(--brand-foreground)]">{label}</span>
-    </button>
+    </>
   );
 }
