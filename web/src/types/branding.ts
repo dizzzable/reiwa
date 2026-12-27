@@ -216,6 +216,7 @@ export interface AppBackground {
  * takes priority over `texturePreset` (built-in pattern).
  */
 export interface PlanCardStyle {
+  readonly subscriptionEffect?: { readonly cardEffect: string; readonly cardEffectProps: Record<string, unknown>; readonly cardEffectOpacity: number };
   gradient?: string | null;
   accent?: string | null;
   texturePreset?: AppBackgroundTexture | null;

@@ -1,3 +1,4 @@
+import { fragmentFor, type ShaderId } from "@/components/reactbits/studio-source";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -88,7 +89,7 @@ const frozen = Object.keys(manifest.files).sort();
  * side's digest and that side's CI goes red.
  */
 const CARD_EFFECT_COMPONENTS_DIGEST =
-  "1d14bccbb7f272a50259c57a004ec0bc8ca1a815639af418e61e700e1ee0d797";
+  "c429c46bcdf811eaa40d2b730aa1b492fb0082ff2e8d763a3088b9f790ecf54c";
 
 describe("frozen card-effect components", () => {
   it("carries a manifest that names its source", () => {
@@ -114,10 +115,15 @@ describe("frozen card-effect components", () => {
     // frozen file no effect names is dead weight in a subscriber's bundle, and
     // an effect drawn from this directory without being frozen is one that can
     // drift away from the operator's preview.
-    const SUPPORT = new Set(["render-scale.ts", "fiber-render-scale.tsx"]);
+    const SUPPORT = new Set(["render-scale.ts", "fiber-render-scale.tsx", "studio-source.ts", "studio-theme.ts"]);
     const offered = new Set(
       Object.keys(CARD_EFFECT_COMPONENTS).map((id) => id.toLowerCase()),
     );
+    const studioIds = Object.keys(CARD_EFFECT_COMPONENTS).filter(id => id.startsWith("studio"))
+    expect(studioIds).toHaveLength(40)
+    expect(new Set(studioIds.map(id => fragmentFor(id as ShaderId))).size).toBe(40)
+    expect(frozen).toContain("StudioShader.tsx")
+    offered.add("studioshader")
     const orphans = frozen
       .filter((file) => !SUPPORT.has(file))
       .filter((file) => !offered.has(file.replace(/\.tsx$/, "").toLowerCase()));
@@ -139,7 +145,7 @@ describe("frozen card-effect components", () => {
     // THE ANSWER, restated — so silencing a failure by editing the constant
     // above has to be done twice, in two places that read differently.
     expect(CARD_EFFECT_COMPONENTS_DIGEST).toBe(
-      "1d14bccbb7f272a50259c57a004ec0bc8ca1a815639af418e61e700e1ee0d797",
+      "c429c46bcdf811eaa40d2b730aa1b492fb0082ff2e8d763a3088b9f790ecf54c",
     );
     for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
       expect(CARD_EFFECT_COMPONENTS_DIGEST).not.toBe(vacuous);

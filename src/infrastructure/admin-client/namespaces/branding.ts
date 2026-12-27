@@ -126,6 +126,7 @@ export interface BrandingPayload {
         readonly gradient?: string | null;
         readonly accent?: string | null;
         readonly texturePreset?: string | null;
+        readonly subscriptionEffect?: { readonly cardEffect: string; readonly cardEffectProps: Record<string, unknown>; readonly cardEffectOpacity: number };
         readonly textureUrl?: string | null;
         readonly cardEffect?: string | null;
         readonly cardEffectProps?: Record<string, unknown>;

@@ -1,10 +1,12 @@
+import { subscriptionEffect } from "../../../lib/subscription-effect";
 import { domBackdrop } from "../../../lib/card-dom-artwork";
 import { brandAuroraStops } from "../../../lib/brand-colors";
 import {
   resolveCardContrast,
   type CardContrast,
 } from "../../../lib/card-contrast";
-import { isKnownCardEffect } from "../../../components/reactbits/card-effect-catalog";
+import { studioBackdrop } from "../../../components/reactbits/studio-theme";
+import { cardEffectDefaults, isKnownCardEffect } from "../../../components/reactbits/card-effect-catalog";
 import { resolveCardEffectOutputColors } from "../../../components/reactbits/card-effect-runtime";
 import {
   resolveCardTextForeground,
@@ -100,6 +102,7 @@ function resolveAuroraStops(primary: string): [string, string, string] {
 export function resolveSubscriptionCardVisual(
   branding: Branding,
   index?: number,
+  planId?: string | null,
 ): ResolvedSubscriptionCardVisual {
   const slotIndex = validSlotIndex(index);
   const slot =
@@ -111,28 +114,12 @@ export function resolveSubscriptionCardVisual(
   // a concept preset. Missing `mode` is treated as inherit for backwards
   // compatibility with snapshots produced before the explicit control
   // existed. This makes a later global operator edit authoritative again.
-  const slotOverridesEffect = slot?.mode === "override";
-
-  const globalProps = isRecord(branding.cardEffectProps)
-    ? branding.cardEffectProps
-    : {};
-  const slotProps = slotOverridesEffect && isRecord(slot?.cardEffectProps)
-    ? slot.cardEffectProps
-    : undefined;
-  const rawProps = slotProps ?? globalProps;
-
-  const globalEffect =
-    typeof branding.cardEffect === "string"
-      ? branding.cardEffect
-      : "NONE";
-  const cardEffect =
-    slotOverridesEffect && typeof slot?.cardEffect === "string"
-      ? slot.cardEffect
-      : globalEffect;
-  const cardEffectOpacity = finiteNumber(
-    slotOverridesEffect ? slot?.cardEffectOpacity : undefined,
-    finiteNumber(branding.cardEffectOpacity, 1),
-  );
+  const choice = subscriptionEffect(branding, planId, slotIndex ?? undefined);
+  const globalProps = isRecord(branding.cardEffectProps) ? branding.cardEffectProps : {};
+  const rawProps = isRecord(choice?.cardEffectProps) ? choice.cardEffectProps : globalProps;
+  const cardEffect = typeof choice?.cardEffect === "string" ? choice.cardEffect
+    : typeof branding.cardEffect === "string" ? branding.cardEffect : "NONE";
+  const cardEffectOpacity = finiteNumber(choice?.cardEffectOpacity, finiteNumber(branding.cardEffectOpacity, 1));
 
   const primary = nonEmptyString(branding.primary, "var(--brand-primary)");
   const cardEffectProps: Record<string, unknown> =
@@ -187,7 +174,9 @@ export function resolveSubscriptionCardVisual(
    */
   const drawsOverlay = cardEffect !== "NONE" && isKnownCardEffect(cardEffect);
   const backing = drawsOverlay && subscriptionCardText.mode === "auto"
-    ? domBackdrop(cardEffect, cardEffectProps)
+    ? domBackdrop(cardEffect, cardEffectProps) ?? (cardEffect.startsWith("studio")
+      ? studioBackdrop(cardEffect, { ...cardEffectDefaults(cardEffect), ...cardEffectProps }, primary)
+      : undefined)
     : undefined;
   const effectArtwork = drawsOverlay
     ? resolveCardEffectOutputColors(cardEffect, cardEffectProps).join(" ")

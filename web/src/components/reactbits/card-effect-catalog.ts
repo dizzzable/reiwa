@@ -51,6 +51,10 @@ export interface CardEffectEntry {
 
 export const DEFAULT_CARD_EFFECT_PALETTE = ["#5227FF", "#7CFF67", "#5227FF"] as const;
 
+function studioEntry(colors: string[]): CardEffectEntry {
+  return { renderer: "webgl1", palette: colors, fullOutputGamut: true, defaults: { colors, speed: 1, scale: 1, brightness: 1, reverse: false, interactive: false, themeColors: false, softHighlights: true } };
+}
+
 export const CARD_EFFECT_CATALOG = {
   aurora: {
     renderer: "webgl1",
@@ -474,6 +478,46 @@ export const CARD_EFFECT_CATALOG = {
     },
     palette: ["#FF9FFC"],
   },
+  studioLiquidGlass: studioEntry(["#4552ce","#74eeff","#f2dfff"]),
+  studioFlutedGlass: studioEntry(["#4338be","#98aaff","#ffbb83"]),
+  studioLiquidMetal: studioEntry(["#364966","#c5ddef","#ffffea"]),
+  studioHolographic: studioEntry(["#7053cf","#52e9ef","#ffa0dc"]),
+  studioDiamond: studioEntry(["#184d97","#72d6fc","#f1f5ff"]),
+  studioPearl: studioEntry(["#6860b3","#e6bbfa","#94fff7"]),
+  studioCarbon: studioEntry(["#223d56","#7990ba","#a7ffed"]),
+  studioBrushedGold: studioEntry(["#9b5114","#fdbc4a","#fff3ba"]),
+  studioWater: studioEntry(["#007db9","#28e5fb","#d3fff8"]),
+  studioOcean: studioEntry(["#014b8b","#1da7cb","#ffbf84"]),
+  studioRainGlass: studioEntry(["#334477","#8daaff","#ff9863"]),
+  studioClouds: studioEntry(["#4651a4","#a1c3fb","#ffe2d7"]),
+  studioLava: studioEntry(["#730f26","#ff4916","#ffdb5a"]),
+  studioInkFlow: studioEntry(["#3d1bb3","#c34de9","#ffadce"]),
+  studioSandDunes: studioEntry(["#a05043","#ffb354","#ffe2ad"]),
+  studioGodRays: studioEntry(["#10595e","#6fe9b9","#fef4bb"]),
+  studioNebula: studioEntry(["#512192","#d964ad","#85ddff"]),
+  studioSupernova: studioEntry(["#902349","#fd7847","#fff7b3"]),
+  studioWormhole: studioEntry(["#4331ae","#49ccff","#fc78fb"]),
+  studioSolarFlare: studioEntry(["#ac1b24","#ff7013","#ffe364"]),
+  studioPlanetHorizon: studioEntry(["#173499","#4595ff","#ffdada"]),
+  studioQuantumField: studioEntry(["#122c82","#19e6de","#ff66ed"]),
+  studioSmokeRing: studioEntry(["#382888","#8d8fff","#ff76d3"]),
+  studioMeteorShower: studioEntry(["#122c80","#829fff","#fff4d9"]),
+  studioNeuroNoise: studioEntry(["#3c1781","#7c58ff","#7effff"]),
+  studioCircuitBoard: studioEntry(["#005348","#16e4b7","#c4ff99"]),
+  studioVoronoi: studioEntry(["#323598","#715aff","#fea0ff"]),
+  studioTopography: studioEntry(["#124349","#37d3b2","#f7ff98"]),
+  studioDataStream: studioEntry(["#072f89","#05ceff","#b1faff"]),
+  studioHexShield: studioEntry(["#183b87","#3aaaff","#71fbd5"]),
+  studioDotOrbit: studioEntry(["#391080","#b84bfd","#99ffed"]),
+  studioColorPanels: studioEntry(["#4334bb","#ff6f65","#ffbeb0"]),
+  studioGemSmoke: studioEntry(["#491984","#ff5dd1","#69eeff"]),
+  studioMetalLogo: studioEntry(["#293e67","#d8e7ff","#fff2b7"]),
+  studioNeonLogo: studioEntry(["#3722af","#04dcff","#ff63ee"]),
+  studioParticleLogo: studioEntry(["#173b88","#3fdafa","#d9efff"]),
+  studioLogoPattern: studioEntry(["#3832ab","#9b80ff","#ebaaff"]),
+  studioEmbossedLogo: studioEntry(["#683219","#ff965e","#ffeec5"]),
+  studioHeatmap: studioEntry(["#1c19a4","#ff2557","#ffe75c"]),
+  studioPulsingBorder: studioEntry(["#362475","#43eafa","#ff8fe6"]),
 } satisfies Record<string, CardEffectEntry>;
 
 /**

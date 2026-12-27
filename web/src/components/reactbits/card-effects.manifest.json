@@ -4,8 +4,8 @@
   "sourcePath": "rezeis-admin/web/src/components/reactbits",
   "targetRepo": "dizzzable/reiwa",
   "targetPath": "web/src/components/reactbits",
-  "sourceCommit": "10ffdcf70bdd03f7bb1b08f96594dfef1fc17a78-dirty",
-  "syncedAt": "2026-12-27T16:25:23.395Z",
+  "sourceCommit": "4f04f6b27c3e5109006eefea2275130e3e838cae-dirty",
+  "syncedAt": "2026-12-27T17:44:02.962Z",
   "excluded": {
     "paper.tsx": "hand-written per repo in each repo's house style; see its header",
     "Aurora.tsx": "the two apps draw this effect from DIFFERENT files: the cabinet renders components/ui/aurora, eagerly, because aurora is the default card and splitting it would put a round trip in front of the commonest card in the product. Copying this file over that one would replace a deliberate eager component with a lazy one. The divergence predates this script and is named here so it is a decision rather than a gap."
@@ -37,9 +37,12 @@
     "ShapeGrid.tsx": "582c8077a8153e619b5c11a370094bf070caea40e2da5f4f8c329d71b70b3706",
     "Silk.tsx": "627b9aee35a1997ab1560323552adaa21620e861009e9f0405ee930beb464b34",
     "SoftAurora.tsx": "5b81e87a4b1722945cdd34e0a91178e3556aad3266b5fd9983e147fab766b418",
+    "StudioShader.tsx": "a2fa9a37adeee4bbb0c920151d6b085705087e17a40d434bc30e533d6ba2cbd2",
     "Threads.tsx": "d1b5134887c95918e92d3485ec132215539fb8c16ad97b04cf3cb2895d7775e0",
     "Waves.tsx": "cc63cba086efb1afdc0ee267f0cb975dfd1d73ebca9a7a40ef2525681729a87f",
     "fiber-render-scale.tsx": "366a420506ae9977188b5234301d09f176e57568517ddd004f0c60c8e67533a8",
-    "render-scale.ts": "d8d65144a1d39a932dd3138e8bdba01b515141900ae0c83c65dfe4d106363dc7"
+    "render-scale.ts": "d8d65144a1d39a932dd3138e8bdba01b515141900ae0c83c65dfe4d106363dc7",
+    "studio-source.ts": "51276af2c730f91fda279ca664a36c10b03499ce8df264584614b9a0f7a11270",
+    "studio-theme.ts": "f13e87040c65d6bd81d3536861f16e35c233102ed6414dacfe44e6f29b4b8ac2"
   }
 }

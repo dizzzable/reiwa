@@ -350,6 +350,7 @@ export function SubscriptionCarousel({
         visual: resolveSubscriptionCardVisual(
           branding,
           currentTarget.slotIndex,
+          currentTarget.subscription.plan?.id,
         ),
         startedAtMs: monotonicNow(),
         serverStatus: "pending",
@@ -749,7 +750,7 @@ function ProvisioningSlide({
   readonly onSequenceComplete: (subscription: Subscription) => void;
 }) {
   const { branding } = useBranding();
-  const [visual] = useState(() => resolveSubscriptionCardVisual(branding, item.slotIndex));
+  const [visual] = useState(() => resolveSubscriptionCardVisual(branding, item.slotIndex, item.readySubscription?.plan?.id ?? item.receipt.motionPlanId));
   const [selection] = useState(() => motionSelection(branding.motionStudio, {
     kind: "create", mobile: mobileDisplay(),
     planId: item.readySubscription?.plan?.id ?? item.receipt.motionPlanId,

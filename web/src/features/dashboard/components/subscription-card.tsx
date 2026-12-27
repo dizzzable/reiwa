@@ -76,8 +76,8 @@ export function SubscriptionCard({
 }: SubscriptionCardProps) {
   const { branding } = useBranding();
   const brandingVisual = useMemo(
-    () => resolveSubscriptionCardVisual(branding, index),
-    [branding, index],
+    () => resolveSubscriptionCardVisual(branding, index, subscription.plan?.id),
+    [branding, index, subscription.plan?.id],
   );
   const resolvedVisual = visual ?? brandingVisual;
 

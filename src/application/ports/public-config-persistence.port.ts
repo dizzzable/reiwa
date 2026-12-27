@@ -967,6 +967,11 @@ function isPlanCardStyle(value: unknown): boolean {
     hasOptionalEffectIdOrNull(value, "cardEffect") &&
     hasOptionalRecord(value, "cardEffectProps") &&
     hasOptionalNullableNumberInRange(value, "cardEffectOpacity", 0.05, 1) &&
+    (value["subscriptionEffect"] === undefined ||
+      (isRecord(value["subscriptionEffect"]) &&
+        isEffectId(value["subscriptionEffect"]["cardEffect"]) &&
+        isRecord(value["subscriptionEffect"]["cardEffectProps"]) &&
+        isNumberInRange(value["subscriptionEffect"]["cardEffectOpacity"], 0.05, 1))) &&
     hasOptionalPlanCardText(value, "text")
   );
 }

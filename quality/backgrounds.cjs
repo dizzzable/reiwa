@@ -58,6 +58,11 @@ async function measure(b, device, id) {
     cardPattern: null,
     cardEffectsByIndex: slot ? [{ mode: 'override', ...art }] : [],
     ...(slot ? { cardEffect: 'NONE' } : art),
+    ...(process.env.PLAN_ASSIGNMENTS === '1' ? {
+      cardEffect: 'NONE',
+      cardEffectsByIndex: [{ mode: 'override', cardEffect: 'NONE', cardEffectProps: {}, cardEffectOpacity: 1 }],
+      planCardStyles: { vip: { cardEffect: 'silk', subscriptionEffect: art } },
+    } : {}),
   });
   const api = {
     '/public-config': cfg,
@@ -186,6 +191,15 @@ async function measure(b, device, id) {
     }
     const name = path.join(out, device + '-' + id);
     fs.writeFileSync(name + '.png', b2);
+    if (process.env.GALLERY_FRAMES === '1' && record.mode === 'native') {
+      // Capture the real renderer, excluding fixture text and watermarks.
+      const css = await p.addStyleTag({ content:
+        '[data-subscription-card-artwork] {border-radius:0!important} ' +
+        '[data-subscription-card-artwork] > :not([data-card-effect-source],[data-subscription-card-layer]) { opacity:0!important }',
+      });
+      await p.screenshot({clip:box, scale:'css', type:'jpeg', quality:85, path: name + '.jpg'});
+      await css.evaluate((node) => node.remove());
+    }
     await layer.evaluate((el) => (el.style.visibility = 'hidden'));
     record.painted = await compare(b2, await snap());
     await layer.evaluate((el) => el.style.removeProperty('visibility'));

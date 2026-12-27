@@ -1,3 +1,4 @@
+import { StudioTheme } from '../components/reactbits/studio-theme';
 /**
  * BrandingProvider
  * ─────────────────
@@ -530,9 +531,11 @@ export function BrandingProvider({ children }: PropsWithChildren) {
   );
 
   return (
+    <StudioTheme.Provider value={{ primary: effectiveBranding.primary, logo: effectiveBranding.cardLogoUrl || effectiveBranding.logoUrl }}>
     <BrandingContext.Provider value={value}>
       {booting ? <BrandingBootScreen label={t("common.loading")} /> : children}
     </BrandingContext.Provider>
+    </StudioTheme.Provider>
   );
 }
 

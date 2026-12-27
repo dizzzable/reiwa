@@ -733,6 +733,14 @@ describe("per-plan tariff-card style round trip, panel → API → cabinet", () 
   });
 
   describe.skipIf(!hasSibling)("card effect", () => {
+    it("keeps independent storefront and subscriber shaders through the complete contract", () => {
+      const subscriptionEffect = { cardEffect: "studioNeonLogo", cardEffectProps: panelCatalog.getCardEffectDefaults("studioNeonLogo"), cardEffectOpacity: .85 };
+      const result = survive({ cardEffect: "studioWater", cardEffectProps: panelCatalog.getCardEffectDefaults("studioWater"), cardEffectOpacity: 1, subscriptionEffect });
+      expect(result.persisted?.subscriptionEffect).toEqual(subscriptionEffect);
+      expect(result.rehydrated?.subscriptionEffect).toEqual(subscriptionEffect);
+      expect(result.resolved.effect).toBe("studioWater");
+    });
+
     it("carries an effect with the picker's own defaults", () => {
       for (const cardEffect of ["aurora", "silk", "snowfall", "wordGlobe", "antigravity"]) {
         const cardEffectProps = panelCatalog.getCardEffectDefaults(cardEffect);

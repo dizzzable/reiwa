@@ -1,3 +1,5 @@
+import { usesStudioMark } from "@/components/reactbits/studio-theme";
+import { subscriptionEffect } from "../../lib/subscription-effect";
 /**
  * SubscriptionSelectCard
  * ──────────────────────
@@ -117,9 +119,9 @@ export function SubscriptionSelectCard({
   // to the brand colour when no explicit colorStops are pinned.
   const auroraStops = useMemo(() => brandAuroraStops(branding.primary), [branding.primary]);
   const slot = index !== undefined ? branding.cardEffectsByIndex?.[index] : undefined;
-  const slotOverridesEffect = slot?.mode === "override";
-  const effect = slotOverridesEffect ? slot?.cardEffect ?? branding.cardEffect : branding.cardEffect;
-  const slotProps = slotOverridesEffect ? slot?.cardEffectProps : undefined;
+  const choice = subscriptionEffect(branding, sub.plan?.id, index);
+  const effect = choice?.cardEffect ?? branding.cardEffect;
+  const slotProps = choice?.cardEffectProps;
   const effectProps = useMemo<Record<string, unknown>>(() => {
     const base = slotProps ?? branding.cardEffectProps ?? {};
     if (effect === "aurora" && base["colorStops"] === undefined) {
@@ -127,9 +129,7 @@ export function SubscriptionSelectCard({
     }
     return base;
   }, [effect, slotProps, branding.cardEffectProps, auroraStops]);
-  const effectOpacity = slotOverridesEffect
-    ? slot?.cardEffectOpacity ?? branding.cardEffectOpacity ?? 1
-    : branding.cardEffectOpacity ?? 1;
+  const effectOpacity = choice?.cardEffectOpacity ?? branding.cardEffectOpacity ?? 1;
   const cardGradient =
     (slot?.cardGradient ?? "").trim().length > 0
       ? (slot!.cardGradient as string)
@@ -177,13 +177,13 @@ export function SubscriptionSelectCard({
       <div className="absolute inset-0 z-0 bg-linear-to-b from-black/45 via-black/15 to-black/65" />
 
       {/* Brand watermark — operator glyph or custom image, faint */}
-      <CardWatermark
+      {!usesStudioMark(effect) && (<CardWatermark
         preset={branding.cardLogo}
         customUrl={branding.cardLogoUrl}
         style={branding.cardLogoStyle}
         basePx={96}
         className="pointer-events-none absolute -right-3 -bottom-5"
-      />
+      />)}
 
       {/* Header: control + identity + trailing (price) */}
       <div className="relative flex items-center gap-2.5">

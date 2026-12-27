@@ -268,7 +268,7 @@ const hasSibling = existsSync(PANEL_CATALOG_PATH);
  * two-repository change; the failure message says how.
  */
 const CARD_EFFECT_PARITY_DIGEST =
-  "69ffc62564630a2eb08bc5973930057b0599d573cc1896c4f46fd603de459ba2";
+  "1116b332a82c8c5074782bb4d4b8310bda1030a85822a8ca1b0cbbd94129fbd5";
 
 /** The committed panel catalog, in the shape `readPanelCatalog` returns. */
 function committedPanelCatalog(): Map<string, PanelEntry> {
@@ -334,7 +334,7 @@ describe("card effect catalog parity with the rezeis-admin panel", () => {
     // THE ANSWER, restated — so editing the constant above to silence a failure
     // has to be done twice, in two places that read differently.
     expect(CARD_EFFECT_PARITY_DIGEST).toBe(
-      "69ffc62564630a2eb08bc5973930057b0599d573cc1896c4f46fd603de459ba2",
+      "1116b332a82c8c5074782bb4d4b8310bda1030a85822a8ca1b0cbbd94129fbd5",
     );
 
     // The canonicaliser itself: keys SORTED (so the two sides may write their

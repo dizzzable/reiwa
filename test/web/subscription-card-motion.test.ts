@@ -767,3 +767,39 @@ describe("automatic text on HTML and SVG subscription backgrounds", () => {
     });
   }
 });
+
+describe("Shader Studio assignment precedence", () => {
+  const values = branding({
+    cardEffect: "waves",
+    cardEffectsByIndex: [{ mode: "override", cardGradient: "linear-gradient(#123,#456)",
+      cardEffect: "silk", cardEffectProps: {}, cardEffectOpacity: .5 }],
+    planCardStyles: {
+      pro: { cardEffect: "threads", subscriptionEffect: {
+        cardEffect: "studioWater", cardEffectProps: { speed: .5 }, cardEffectOpacity: .66,
+      } },
+      basic: { subscriptionEffect: { cardEffect: "NONE", cardEffectProps: {}, cardEffectOpacity: 1 } },
+      future: { subscriptionEffect: { cardEffect: "__unknown", cardEffectProps: {}, cardEffectOpacity: 1 } },
+    },
+  });
+  it("keeps plan artwork after reordering without replacing a positional gradient", () => {
+    for (const index of [0, 1, 8]) {
+      const result = resolveSubscriptionCardVisual(values, index, "pro");
+      expect(result.cardEffect).toBe("studioWater");
+      expect(result.cardEffectOpacity).toBe(.66);
+      expect(result.cardEffectProps).toEqual({ speed: .5 });
+    }
+    expect(resolveSubscriptionCardVisual(values, 0, "pro").cardGradient).toBe("linear-gradient(#123,#456)");
+  });
+  it("bases automatic ink on the material behind the copy and keeps manual overrides", () => {
+    const dark = branding({cardEffect: "studioRainGlass", cardEffectOpacity: 1, cardEffectProps: {}});
+    expect(resolveSubscriptionCardVisual(dark).contrast.foregroundTone).toBe("light");
+    expect(resolveSubscriptionCardVisual({ ...dark, cardEffect: "studioHolographic", cardEffectProps: { softHighlights: false } }).contrast.foregroundTone).toBe("dark");
+    expect(resolveSubscriptionCardVisual({ ...dark, subscriptionCardText: { mode: "custom", color: "#e1dae4" } }).contrast.foreground).toBe("#e1dae4");
+  });
+  it("distinguishes explicit NONE, missing plans, unknown future effects and slot inheritance", () => {
+    expect(resolveSubscriptionCardVisual(values, 0, "basic").cardEffect).toBe("NONE");
+    expect(resolveSubscriptionCardVisual(values, 0, "future").cardEffect).toBe("silk");
+    expect(resolveSubscriptionCardVisual(values, 0, "other").cardEffect).toBe("silk");
+    expect(resolveSubscriptionCardVisual(values, 1, "other").cardEffect).toBe("waves");
+  });
+});

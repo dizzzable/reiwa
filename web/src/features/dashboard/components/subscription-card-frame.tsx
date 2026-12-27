@@ -1,3 +1,4 @@
+import { usesStudioMark } from "@/components/reactbits/studio-theme";
 import {
   forwardRef,
   type CSSProperties,
@@ -141,7 +142,7 @@ export const SubscriptionCardFrame = forwardRef<
         : "0 18px 38px -26px rgb(0 0 0 / 0.46), 0 0 0 1px rgb(255 255 255 / 0.12)",
     ...style,
   } as CSSProperties;
-  const watermark = (
+  const watermark = !usesStudioMark(visual.cardEffect) && (
     <CardWatermark
       preset={visual.cardLogo}
       customUrl={visual.cardLogoUrl}

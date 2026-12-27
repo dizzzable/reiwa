@@ -1,3 +1,4 @@
+import { usesStudioMark } from "@/components/reactbits/studio-theme";
 /**
  * TariffCard
  * ──────────
@@ -271,13 +272,13 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
         style={{ background: contrast.overlayBackground }}
       />
 
-      <CardWatermark
+      {(!showEffect || !usesStudioMark(effect)) && (<CardWatermark
         preset={branding.cardLogo}
         customUrl={branding.cardLogoUrl}
         style={branding.cardLogoStyle}
         basePx={128}
         className="absolute -right-5 -bottom-7 text-[color:var(--card-foreground)] [--card-watermark-base:128px] @sm:[--card-watermark-base:144px]"
-      />
+      />)}
 
       {/* Selection check badge */}
       {selected && (

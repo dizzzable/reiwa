@@ -1,3 +1,5 @@
+import { StudioTheme, studioPalette } from './studio-theme';
+import { useContext } from 'react';
 import { domArtwork } from '../../lib/card-dom-artwork';
 /**
  * CardEffectLayer
@@ -577,8 +579,11 @@ export function CardEffectLayer({
           ...cardEffectDefaults(runtimeId),
           ...clampCardEffectProps(runtimeId, runtime?.props ?? {}),
         });
+  const theme = useContext(StudioTheme);
   const effectColors =
-    runtimeId === undefined
+    effect.startsWith("studio") && staticProps.themeColors === true
+      ? studioPalette(theme.primary, staticProps.colors)
+      : runtimeId === undefined
       ? runtime?.cssColors ?? resolveCardEffectColors(effect, staticProps)
       : resolveCardEffectColors(runtimeId, mergedProps);
   const configuredOpacity = resolveCardEffectOverlayOpacity(opacity);
