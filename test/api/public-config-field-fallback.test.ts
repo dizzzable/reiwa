@@ -52,6 +52,7 @@ import {
   applyPublicConfigFieldFallback,
   PUBLIC_CONFIG_BUILT_IN_DEFAULTS,
 } from '../../src/infrastructure/public-config/field-fallback.js';
+import {defaultStudio} from '../../src/application/ports/motion-studio.js';
 import { RedisPublicConfigPersistence } from '../../src/infrastructure/public-config/redis-public-config-persistence.js';
 import { createPublicConfigRejectionNotifier } from '../../src/infrastructure/public-config/rejection-notifier.js';
 
@@ -100,6 +101,23 @@ const PREVIOUS: PublicConfigSnapshot = {
   defaultCurrency: 'EUR',
   customIcons: [],
 };
+
+it('accepts a known motion catalog and isolates an invalid effect from a palette change', () => {
+  const valid = defaultStudio();
+  valid.create.effects = ['portal','origami'];
+  const last = { ...PREVIOUS, branding:{...PREVIOUS.branding, motionStudio:valid} };
+  const clean = applyPublicConfigFieldFallback(last,null);
+  expect(clean.usable && clean.rejected).toEqual([]);
+  const invalid = {...valid, remove:{...valid.remove, effects:['untrusted']}};
+  const result = applyPublicConfigFieldFallback({
+    ...last, branding:{...last.branding,primary:'#428FED', motionStudio:invalid},
+  },last);
+  expect(result.usable).toBe(true);
+  if(result.usable){
+    expect(result.snapshot.branding).toMatchObject({primary:'#428FED',motionStudio:valid});
+    expect(result.rejected).toHaveLength(1);
+  }
+});
 
 /** The operator's save: every value differs from `PREVIOUS`, all of them valid. */
 const SAVED: PublicConfigSnapshot = {

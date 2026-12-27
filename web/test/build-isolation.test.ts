@@ -19,9 +19,10 @@ import { describe, expect, it } from "vitest";
  *     COPY web/ ./
  *     COPY src/application/ports/public-config-persistence.port.ts \
  *          /app/src/application/ports/public-config-persistence.port.ts
+ *     COPY src/application/ports/motion-studio.ts /app/src/application/ports/motion-studio.ts
  *     RUN npm run build
  *
- * `web/`, and exactly ONE file from the backend. On a developer's machine and
+ * `web/`, and exactly two files from the backend. On a developer's machine and
  * under `actions/checkout` the whole repository is on disk, so a file in
  * `web/src` can write `../../../src/anything` and every check stays green —
  * `tsc -b`, `vite build`, the whole vitest run. The truncated tree exists only
@@ -48,13 +49,13 @@ import { describe, expect, it } from "vitest";
  * That is also why this file lives in `web/test/` rather than beside the
  * sources it guards: in `web/src` it would be the very violation it looks for.
  *
- * WHAT IS ALLOWED. One crossing, and it is real: `web/src/lib/
+ * WHAT IS ALLOWED. Two related contracts: `web/src/lib/
  * public-config-snapshot.ts` reads the API's own `isPublicConfigSnapshot` so
  * that the browser's last-known-good copy is validated by exactly the shape the
  * API writes, not by a re-implementation of it. The Dockerfile carries that
- * single file with its own `COPY` line. The allowance below is an explicit list
+ * file and its Motion Studio validator with an explicit `COPY` line. The allowance below is an explicit list
  * with a reason rather than a blanket "backend imports are fine", because the
- * point of this file is that the SECOND crossing has to be a decision somebody
+ * point of this file is that every new crossing has to be a decision somebody
  * makes on purpose.
  *
  * WHAT IT READS RATHER THAN COPIES. The compiled surface comes from
@@ -93,8 +94,11 @@ const CARRIED_ACROSS_THE_BOUNDARY: ReadonlyMap<string, string> = new Map([
       "the bootstrap payload must be accepted by exactly the predicate the API " +
       "writes against, so `web/src/lib/public-config-snapshot.ts` imports " +
       "`isPublicConfigSnapshot` instead of re-deriving it and drifting away. " +
-      "The file imports nothing itself, which is what keeps one COPY line " +
-      "sufficient.",
+      "Its only dependency is the motion configuration contract.",
+  ],
+  [
+    "src/application/ports/motion-studio.ts",
+    "Pure motion configuration validator shared by the API, snapshot reader and playback policy.",
   ],
 ]);
 
@@ -515,7 +519,7 @@ describe("the SPA image builds from web/ plus what the Dockerfile carries", () =
     }
   });
 
-  it("still sees the one deliberate crossing, so the detector is not blind", () => {
+  it("still sees the deliberate snapshot crossing, so the detector is not blind", () => {
     // `public-config-snapshot.ts` reaches into the backend on purpose. If this
     // stops finding it, either that import is gone — in which case the COPY
     // line and the allowance above are dead weight and should go with it — or

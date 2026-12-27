@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { MotionLayer } from "@/lib/motion/motion-layer";
+import { accentColor, pulse, type Selection } from "@/lib/motion/selection";
 import { cn } from "@/lib/utils";
 
 import type { ResolvedSubscriptionCardVisual } from "./subscription-card-visual";
@@ -46,6 +48,7 @@ function monotonicNow(): number {
 export interface SubscriptionDeletionMotionProps {
   readonly children: ReactNode;
   readonly active: boolean;
+  readonly selection?: Selection;
   readonly visual: ResolvedSubscriptionCardVisual | null;
   readonly startedAtMs: number;
   readonly serverStatus: SubscriptionDeletionServerStatus;
@@ -68,11 +71,12 @@ export interface SubscriptionDeletionMotionProps {
 export function SubscriptionDeletionMotion({
   children,
   active,
+  selection,
   visual,
   startedAtMs,
   serverStatus,
   serverSettledAtMs,
-  reducedMotion,
+  reducedMotion: prefersReduced,
   holdingLabel,
   successLabel,
   handoff,
@@ -82,19 +86,24 @@ export function SubscriptionDeletionMotion({
   // An early timer may leave the next boundary unchanged. Rearm it on that tick.
   const [clockTick, setClockTick] = useState(0);
   const completionRef = useRef<"success" | "restore" | null>(null);
-  const elapsedMs = active ? Math.max(0, monotonicNow() - startedAtMs) : 0;
+  const disabled = selection?.effect === "none";
+  const reducedMotion = Boolean(disabled || selection?.reduced || prefersReduced);
+  const studio = !reducedMotion && selection && selection.effect !== "classic" ? selection : null;
+  const scale = reducedMotion || !selection ? 1 : selection.durationMs / 3350;
+  const elapsedMs = active ? Math.max(0, monotonicNow() - startedAtMs) / scale : 0;
+  const settledAt = serverSettledAtMs === null ? null : serverSettledAtMs / scale;
   const state = useMemo(
     () =>
       resolveSubscriptionDeletionState({
         elapsedMs,
         serverStatus,
-        serverSettledAtMs,
+        serverSettledAtMs: settledAt,
         reducedMotion,
       }),
     [
       elapsedMs,
       reducedMotion,
-      serverSettledAtMs,
+      settledAt,
       serverStatus,
     ],
   );
@@ -103,26 +112,27 @@ export function SubscriptionDeletionMotion({
     if (!active || state.nextWakeAtMs === null) return;
     const remaining = Math.max(
       0,
-      state.nextWakeAtMs - (monotonicNow() - startedAtMs),
+      state.nextWakeAtMs * scale - (monotonicNow() - startedAtMs),
     );
     const timer = window.setTimeout(
       () => setClockTick((tick) => tick + 1),
       Math.max(1, Math.ceil(remaining)),
     );
     return () => window.clearTimeout(timer);
-  }, [active, startedAtMs, state.nextWakeAtMs, clockTick]);
+  }, [active, startedAtMs, state.nextWakeAtMs, clockTick, scale]);
 
   useEffect(() => {
     if (!active) {
       completionRef.current = null;
       return;
     }
-    if (state.successComplete && completionRef.current !== "success") {
+    if ((state.successComplete || (disabled && serverStatus === "success")) && completionRef.current !== "success") {
       completionRef.current = "success";
+      pulse(Boolean(selection?.haptics && !reducedMotion));
       onSuccessExitComplete();
       return;
     }
-    if (state.restoreComplete && completionRef.current !== "restore") {
+    if ((state.restoreComplete || (disabled && serverStatus === "error")) && completionRef.current !== "restore") {
       completionRef.current = "restore";
       onRestoreComplete();
     }
@@ -131,16 +141,17 @@ export function SubscriptionDeletionMotion({
     onRestoreComplete,
     onSuccessExitComplete,
     state.restoreComplete,
+    disabled, serverStatus, reducedMotion, selection,
     state.successComplete,
   ]);
 
-  const accent = visual?.primary ?? "var(--brand-primary)";
+  const accent = selection && selection.color !== "theme" ? accentColor(selection.color, visual?.primary ?? "") : visual?.primary ?? "var(--brand-primary)";
   const style = {
     "--deletion-accent": accent,
     "--deletion-core": "#ffffff",
-    "--deletion-sweep-ms": `${SUBSCRIPTION_DELETION_TIMING.sweep}ms`,
-    "--deletion-finish-ms": `${SUBSCRIPTION_DELETION_TIMING.finish}ms`,
-    "--deletion-rollback-ms": `${SUBSCRIPTION_DELETION_TIMING.rollback}ms`,
+    "--deletion-sweep-ms": `${SUBSCRIPTION_DELETION_TIMING.sweep * scale}ms`,
+    "--deletion-finish-ms": `${SUBSCRIPTION_DELETION_TIMING.finish * scale}ms`,
+    "--deletion-rollback-ms": `${SUBSCRIPTION_DELETION_TIMING.rollback * scale}ms`,
     "--deletion-reduced-finish-ms": `${SUBSCRIPTION_DELETION_TIMING.reducedFinish}ms`,
     "--deletion-reduced-rollback-ms": `${SUBSCRIPTION_DELETION_TIMING.reducedRollback}ms`,
     "--deletion-rollback-from": `${state.rollbackFromProgress * 100}%`,
@@ -155,7 +166,8 @@ export function SubscriptionDeletionMotion({
       )}
       data-deletion-active={active ? "true" : undefined}
       data-deletion-mode={active ? (reducedMotion ? "reduced" : "full") : undefined}
-      data-deletion-phase={active ? state.phase : undefined}
+      data-deletion-phase={active && !studio && !disabled ? state.phase : undefined}
+      data-studio-phase={studio ? state.phase : undefined}
       aria-busy={active && serverStatus === "pending" ? true : undefined}
       style={style}
     >
@@ -163,7 +175,18 @@ export function SubscriptionDeletionMotion({
 
       {active && (
         <>
-          <div
+          {studio ? (
+            <MotionLayer kind="remove" selection={studio} active={active} primary={accent}
+              refreshKey={serverStatus}
+              frame={() => {
+                const current = resolveSubscriptionDeletionState({
+                  elapsedMs: Math.max(0, monotonicNow() - startedAtMs) / scale,
+                  serverStatus, serverSettledAtMs: settledAt, reducedMotion: false,
+                });
+                return { progress: current.progress, settled: current.phase === "holding" ||
+                  current.restoreComplete || current.successComplete };
+              }} />
+          ) : disabled ? null : <div
             className="subscription-deletion-motion__effects"
             aria-hidden
           >
@@ -196,7 +219,7 @@ export function SubscriptionDeletionMotion({
             </div>
             <div className="subscription-deletion-motion__beam" />
             <div className="subscription-deletion-motion__reduced-cue" />
-          </div>
+          </div>}
 
           {state.phase === "holding" && (
             <p

@@ -5,6 +5,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { MotionLayer } from "@/lib/motion/motion-layer";
+import { accentColor, pulse, type Selection } from "@/lib/motion/selection";
 import { motion, useReducedMotion } from "motion/react";
 
 import type { Subscription } from "@/types/api";
@@ -44,6 +46,7 @@ export interface SubscriptionCreationLabels {
 }
 
 export interface SubscriptionCreationMotionProps {
+  readonly selection?: Selection;
   readonly visual: ResolvedSubscriptionCardVisual;
   readonly backendReady: boolean;
   readonly failed?: boolean;
@@ -86,6 +89,7 @@ function motionAccentStyle(primary: string): CSSProperties {
 
 export function SubscriptionCreationMotion({
   visual,
+  selection,
   backendReady,
   failed = false,
   readySubscription = null,
@@ -100,8 +104,11 @@ export function SubscriptionCreationMotion({
   onSequenceComplete,
 }: SubscriptionCreationMotionProps) {
   const prefersReducedMotion = useReducedMotion();
-  const reducedMotion =
-    reducedMotionOverride ?? prefersReducedMotion ?? false;
+  const disabled = selection?.effect === "none";
+  const reducedMotion = Boolean(disabled || selection?.reduced || (reducedMotionOverride ?? prefersReducedMotion));
+  const studio = !reducedMotion && selection && selection.effect !== "classic" ? selection : null;
+  const scale = reducedMotion || !selection ? 1 : selection.durationMs / 5600;
+  const accent = selection && selection.color !== "theme" ? accentColor(selection.color, visual.primary) : visual.primary;
   const startTimeRef = useRef(Date.now());
   const canHandoff =
     !failed && backendReady && readySubscription !== null;
@@ -113,9 +120,9 @@ export function SubscriptionCreationMotion({
 
   useEffect(() => {
     if (canHandoff && readySinceMs === null) {
-      setReadySinceMs(Math.max(0, Date.now() - startTimeRef.current));
+      setReadySinceMs(Math.max(0, Date.now() - startTimeRef.current) / scale);
     }
-  }, [canHandoff, readySinceMs]);
+  }, [canHandoff, readySinceMs, scale]);
 
   const state = useMemo(
     () =>
@@ -146,13 +153,14 @@ export function SubscriptionCreationMotion({
         failed,
         readySinceMs,
         reducedMotion,
-        longWaitAfterMs,
+        longWaitAfterMs: longWaitAfterMs / scale,
       }),
     [
       backendReady,
       elapsedMs,
       failed,
       longWaitAfterMs,
+      scale,
       readySinceMs,
       readySubscription,
       reducedMotion,
@@ -165,15 +173,15 @@ export function SubscriptionCreationMotion({
       0,
       Date.now() - startTimeRef.current,
     );
-    const delay = Math.max(1, nextWakeElapsedMs - currentElapsed);
+    const delay = Math.max(1, nextWakeElapsedMs * scale - currentElapsed);
     const timer = window.setTimeout(() => {
       // A rounded browser clock can still read 599 ms at the 600 ms wake.
       // Reusing the same checkpoint would leave the effect without a timer.
       // Advance at least to this boundary and catch up after a suspended tab.
-      setElapsedMs(Math.max(nextWakeElapsedMs, Date.now() - startTimeRef.current));
+      setElapsedMs(Math.max(nextWakeElapsedMs, (Date.now() - startTimeRef.current) / scale));
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [nextWakeElapsedMs]);
+  }, [nextWakeElapsedMs, scale]);
 
   useEffect(() => {
     onStageChange?.(state.stage);
@@ -181,23 +189,24 @@ export function SubscriptionCreationMotion({
 
   useEffect(() => {
     if (
-      !state.complete ||
+      !(state.complete || (disabled && canHandoff)) ||
       readySubscription === null ||
       completedRef.current
     ) {
       return;
     }
     completedRef.current = true;
+    pulse(Boolean(selection?.haptics && !reducedMotion));
     onSequenceComplete?.(readySubscription);
-  }, [onSequenceComplete, readySubscription, state.complete]);
+  }, [onSequenceComplete, readySubscription, state.complete, selection, reducedMotion, canHandoff, disabled]);
 
-  const surfaceVisible = stageVisible(state.stage, "surface");
-  const identityVisible = stageVisible(state.stage, "identity");
-  const modulesVisible = stageVisible(state.stage, "modules");
-  const effectVisible = stageVisible(state.stage, "ignition");
+  const surfaceVisible = Boolean(studio) || stageVisible(state.stage, "surface");
+  const identityVisible = Boolean(studio) || stageVisible(state.stage, "identity");
+  const modulesVisible = Boolean(studio) || stageVisible(state.stage, "modules");
+  const effectVisible = Boolean(studio) || stageVisible(state.stage, "ignition");
   const showReadyContent =
     !failed && canHandoff && stageVisible(state.stage, "docking");
-  const isLongWait = elapsedMs >= longWaitAfterMs;
+  const isLongWait = elapsedMs * scale >= longWaitAfterMs;
   const statusLabel =
     failed
       ? labels.failed
@@ -297,7 +306,7 @@ export function SubscriptionCreationMotion({
   return (
     <motion.div
       className={`subscription-card-motion ${className ?? ""}`}
-      style={motionAccentStyle(visual.primary)}
+      style={motionAccentStyle(accent)}
       data-creation-stage={state.stage}
       initial={reducedMotion ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
@@ -316,7 +325,7 @@ export function SubscriptionCreationMotion({
         }}
         aria-busy={!state.complete && !failed}
         overlay={
-          reducedMotion || failed ? null : (
+          reducedMotion || studio || failed ? null : (
             <>
               <motion.div
                 aria-hidden
@@ -349,6 +358,15 @@ export function SubscriptionCreationMotion({
       >
         {showReadyContent ? readyContent : pendingContent}
       </SubscriptionCardFrame>
+      {studio && !failed && (
+        <MotionLayer kind="create" selection={studio} primary={visual.primary}
+          active={effectActive !== false}
+          refreshKey={showReadyContent ? "ready" : "pending"}
+          frame={() => {
+            const progress = Math.min(1, (Date.now() - startTimeRef.current) / studio.durationMs);
+            return { progress, settled: progress >= 1 };
+          }} />
+      )}
       <span className="sr-only" role="status" aria-live="polite">
         {statusLabel}
       </span>

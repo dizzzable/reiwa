@@ -56,6 +56,9 @@ export type SubscriptionProvisioningReceiptSource = "PAYMENT" | "TRIAL";
 export interface SubscriptionProvisioningReceipt {
   readonly version: 1;
   readonly paymentId: string;
+  /** Presentation hint only. Never used for entitlement, billing or matching. */
+  readonly motionPlanId?: string;
+  readonly motionTrial?: boolean;
   /**
    * Missing means PAYMENT for receipts written before trial provisioning was
    * introduced. Keeping the field optional preserves an in-flight checkout
@@ -154,6 +157,8 @@ export function saveSubscriptionProvisioningReceipt(
   const receipt: SubscriptionProvisioningReceipt = {
     version: STORAGE_VERSION,
     paymentId: input.paymentId,
+    ...(input.motionTrial === true ? { motionTrial: true } : {}),
+    ...(input.motionPlanId && /^[a-zA-Z0-9_-]{1,80}$/.test(input.motionPlanId) ? { motionPlanId: input.motionPlanId } : {}),
     ...(input.source === undefined ? {} : { source: input.source }),
     ...(input.subscriptionId === undefined
       ? {}

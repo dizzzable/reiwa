@@ -44,6 +44,7 @@ import { ServersSheet } from "@/features/servers/servers-sheet";
 
 import { DeleteSubscriptionDialog } from "./delete-subscription-dialog";
 import { SubscriptionCard } from "./subscription-card";
+import { mobileDisplay, motionSelection, type Selection } from "@/lib/motion/selection";
 import { SubscriptionCreationMotion } from "./subscription-creation-motion";
 import {
   resolveSubscriptionCardVisual,
@@ -116,6 +117,7 @@ export function SubscriptionCarouselPagination({
 }
 
 interface DeletionPresentation {
+  readonly motion: Selection;
   readonly operationId: number;
   readonly item: SubscriptionCarouselSubscriptionItem;
   readonly firstDevice: string | null;
@@ -333,7 +335,13 @@ export function SubscriptionCarousel({
 
       const operationId = operationIdRef.current + 1;
       operationIdRef.current = operationId;
+      const selectedMotion = motionSelection(branding.motionStudio, {
+        kind: "remove", origin: currentTarget.subscription.isTrial ? "trial" : "purchase",
+        mobile: mobileDisplay(), planId: currentTarget.subscription.plan?.id,
+        seed: subscriptionId + "-" + operationId + "-" + Date.now(),
+      });
       const presentation: DeletionPresentation = {
+        motion: selectedMotion,
         operationId,
         item: currentTarget,
         firstDevice:
@@ -345,7 +353,7 @@ export function SubscriptionCarousel({
         startedAtMs: monotonicNow(),
         serverStatus: "pending",
         serverSettledAtMs: null,
-        reducedMotion: Boolean(prefersReducedMotion),
+        reducedMotion: Boolean(prefersReducedMotion) || selectedMotion.reduced,
         nextActiveKey: selectCarouselItemAfterRemoval(
           renderedItems.map((item) => item.key),
           currentTarget.key,
@@ -699,6 +707,7 @@ function RealSubscriptionSlide({
     >
       <SubscriptionDeletionMotion
         active={deletion !== null}
+        selection={deletion?.motion}
         visual={visual}
         startedAtMs={deletion?.startedAtMs ?? 0}
         serverStatus={deletion?.serverStatus ?? "pending"}
@@ -739,14 +748,19 @@ function ProvisioningSlide({
   readonly onSequenceComplete: (subscription: Subscription) => void;
 }) {
   const { branding } = useBranding();
-  const visual = useMemo(
-    () => resolveSubscriptionCardVisual(branding, item.slotIndex),
-    [branding, item.slotIndex],
-  );
+  const [visual] = useState(() => resolveSubscriptionCardVisual(branding, item.slotIndex));
+  const [selection] = useState(() => motionSelection(branding.motionStudio, {
+    kind: "create", mobile: mobileDisplay(),
+    planId: item.readySubscription?.plan?.id ?? item.receipt.motionPlanId,
+    origin: item.receipt.source === "TRIAL" || item.receipt.motionTrial === true || item.readySubscription?.isTrial ? "trial" :
+      item.receipt.purchaseType === "ADDITIONAL" ? "additional" : "purchase",
+    seed: item.receipt.paymentId,
+  }));
 
   return (
     <SlideShell itemKey={item.key}>
       <SubscriptionCreationMotion
+        selection={selection}
         visual={visual}
         backendReady={item.backendReady}
         failed={item.failed}

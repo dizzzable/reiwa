@@ -607,6 +607,7 @@ export interface Branding {
   subscriptionCardText?: SubscriptionCardText;
   /** Missing in legacy payloads; disabled by default at card-render time. */
   subscriptionCardGlass?: SubscriptionCardGlass;
+  motionStudio?: import('../lib/motion-studio').MotionStudio;
   /** Card watermark glyph preset (DEFAULT = Reiwa mark, NONE = hidden). */
   cardLogo: CardLogoPreset;
   /** Custom card watermark image (same-origin upload, HTTPS, or data image); overrides cardLogo. */

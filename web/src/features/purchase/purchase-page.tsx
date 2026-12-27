@@ -402,6 +402,8 @@ function QuoteView({
       if (convertTrialId === null) {
         saveSubscriptionProvisioningReceipt({
           paymentId: result.paymentId,
+          motionPlanId: String(selectedPlan!.id),
+          motionTrial: selectedPlan?.isTrial === true,
           purchaseType,
           slotIndex,
           slotIndexSource,
@@ -747,6 +749,8 @@ function CheckoutStep({
       if (convertTrialId === null) {
         saveSubscriptionProvisioningReceipt({
           paymentId: result.paymentId,
+          motionPlanId: String(selectedPlan!.id),
+          motionTrial: selectedPlan?.isTrial === true,
           purchaseType,
           slotIndex,
           slotIndexSource,

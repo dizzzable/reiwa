@@ -293,6 +293,23 @@ body {
 }
 .carousel-track::-webkit-scrollbar { display: none; }
 
+/* Overscan must never create a second snap area or cover neighbouring slides.
+   Leave the existing card layout and the height of the dashboard untouched. */
+.carousel-track:has(canvas[data-motion-effect]) {
+  margin-block: -12px;
+  padding-block: 12px;
+}
+.carousel-track > [data-carousel-item-key]:has(canvas[data-motion-effect]) {
+  overflow-x: clip;
+}
+.carousel-track canvas[data-motion-effect] {
+  -webkit-mask-image: linear-gradient(transparent 12%, black 16.66%, black 83.33%, transparent 88%);
+  mask-image: linear-gradient(transparent 12%, black 16.66%, black 83.33%, transparent 88%);
+}
+@supports not selector(:has(*)) {
+  .carousel-track > [data-carousel-item-key] { overflow: hidden; }
+}
+
 /* ─── Glass card ───────────────────────────────────────────────────────────── */
 .glass-card {
   background: var(--color-surface);
