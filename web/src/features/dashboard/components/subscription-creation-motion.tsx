@@ -7,7 +7,8 @@ import {
 } from "react";
 import { MotionLayer } from "@/lib/motion/motion-layer";
 import { accentColor, pulse, type Selection } from "@/lib/motion/selection";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useMotionPreference } from "@/lib/motion/use-motion-preference";
 
 import type { Subscription } from "@/types/api";
 
@@ -103,9 +104,9 @@ export function SubscriptionCreationMotion({
   onStageChange,
   onSequenceComplete,
 }: SubscriptionCreationMotionProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMotionPreference();
   const disabled = selection?.effect === "none";
-  const reducedMotion = Boolean(disabled || selection?.reduced || (reducedMotionOverride ?? prefersReducedMotion));
+  const reducedMotion = Boolean(disabled || selection?.reduced || reducedMotionOverride || prefersReducedMotion);
   const studio = !reducedMotion && selection && selection.effect !== "classic" ? selection : null;
   const scale = reducedMotion || !selection ? 1 : selection.durationMs / 5600;
   const accent = selection && selection.color !== "theme" ? accentColor(selection.color, visual.primary) : visual.primary;

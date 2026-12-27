@@ -17,7 +17,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { AnimatePresence } from "motion/react";
+import { useMotionPreference } from "@/lib/motion/use-motion-preference";
 
 import { composeGestures, useDoubleTap } from "@/hooks/use-double-tap";
 import { useLongPress } from "@/hooks/use-long-press";
@@ -162,7 +163,7 @@ export function SubscriptionCarousel({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { branding } = useBranding();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMotionPreference();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   /** Subscription whose servers the customer asked to see, or none. */
   const [serversFor, setServersFor] = useState<string | null>(null);
@@ -506,7 +507,7 @@ export function SubscriptionCarousel({
                 visual={itemDeletion?.visual ?? null}
                 deletion={itemDeletion}
                 reducedMotion={
-                  itemDeletion?.reducedMotion ??
+                  itemDeletion?.reducedMotion ||
                   Boolean(prefersReducedMotion)
                 }
                 holdingLabel={t("deleteSubscription.finishing")}

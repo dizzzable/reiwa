@@ -2,23 +2,177 @@
 // read pixels, fetch external assets, or remount an operator's WebGL renderer.
 import { W, H } from './engine';
 
-function gradient(c: CanvasRenderingContext2D, image: string, w: number, h: number) {
-  if (!image.includes('gradient(')) return;
-  const colors = image.match(/#[a-f\d]{3,8}\b|(?:rgba?|hsla?|oklch|color)\([^()]*\)/gi)?.slice(0, 16);
-  if (!colors || colors.length < 2) return;
-  const degrees = Number(image.match(/(-?[\d.]+)deg/)?.[1] ?? 180);
-  const angle = (degrees * Math.PI) / 180;
-  const x = Math.sin(angle),
-    y = -Math.cos(angle),
-    half = (Math.abs(x) * w + Math.abs(y) * h) / 2;
-  const g = image.startsWith('radial')
-    ? c.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, Math.max(w, h) / 2)
-    : c.createLinearGradient(w / 2 - x * half, h / 2 - y * half, w / 2 + x * half, h / 2 + y * half);
-  colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
+// getComputedStyle returns multiple CSS images, with commas both inside
+// colors and between layers. Paint back to front and preserve hard stops.
+function splitLayers(value: string) {
+  const result: string[] = [];
+  let depth = 0,
+    start = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') depth++;
+    if (value[i] === ')') depth--;
+    if (value[i] === ',' && depth === 0) {
+      result.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  result.push(value.slice(start).trim());
+  return result;
 }
 
+function length(value: string, span: number) {
+  const n = parseFloat(value);
+  return value.endsWith('%') ? (n * span) / 100 : n;
+}
+
+// CSS interpolates in premultiplied sRGB. Canvas otherwise interpolates
+// plain RGBA and darkens a translucent stop against a light background.
+function rgba(value: string) {
+  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value);
+  return match ? [+match[1], +match[2], +match[3], Number(match[4] ?? 1)] : null;
+}
+
+function applyStops(
+  g: CanvasGradient,
+  stops: { color: string; at: number }[],
+  cycles: number,
+  period: number,
+) {
+  const parsed = stops.map((s) => rgba(s.color));
+  const add = (at: number, color: string) => g.addColorStop(Math.max(0, Math.min(1, at)), color);
+  for (let k = 0; k < cycles; k++) {
+    const offset = k * period;
+    for (let i = 0; i < stops.length; i++) {
+      const from = parsed[i],
+        to = parsed[i + 1];
+      const stop = stops[i];
+      if (!from || !to || from[3] === to[3] || stops[i + 1].at <= stop.at) {
+        add(stop.at + offset, stop.color);
+        continue;
+      }
+      const steps = from[3] === 0 || to[3] === 0 ? 1 : 8;
+      const start = from[3] === 0 ? to : from,
+        end = to[3] === 0 ? from : to;
+      for (let j = 0; j <= steps; j++) {
+        const f = j / steps;
+        const alpha = from[3] * (1 - f) + to[3] * f;
+        const u = alpha ? (to[3] * f) / alpha : f;
+        const color = [0, 1, 2].map((n) => Math.round(start[n] * (1 - u) + end[n] * u));
+        add(
+          stop.at + (stops[i + 1].at - stop.at) * f + offset,
+          'rgba(' + color.join(',') + ',' + alpha + ')',
+        );
+      }
+    }
+  }
+}
+
+function drawGradient(c: CanvasRenderingContext2D, image: string, w: number, h: number) {
+  const match = /^(repeating-)?(linear|radial)-gradient\((.*)\)$/.exec(image);
+  if (!match) return;
+  const parts = splitLayers(match[3]);
+  const head = /^(to |[-.\d]+deg|circle|ellipse|at |[\d.]+(?:%|px)\s)/.test(parts[0]) ? parts.shift()! : '';
+  let span: number,
+    g: CanvasGradient,
+    rx = 1,
+    ry = 1,
+    x = 0,
+    y = 0;
+  if (match[2] === 'radial') {
+    const center = head.match(/at\s+([-\d.]+(?:%|px))\s+([-\d.]+(?:%|px))/);
+    const size = head.split('at ')[0].match(/[\d.]+(?:%|px)/g);
+    x = center ? length(center[1], w) : w / 2;
+    y = center ? length(center[2], h) : h / 2;
+    const dx = Math.max(Math.abs(x), Math.abs(w - x)),
+      dy = Math.max(Math.abs(y), Math.abs(h - y));
+    const circle = head.includes('circle') || size?.length === 1;
+    rx = size ? length(size[0], w) : circle ? Math.hypot(dx, dy) : dx * Math.SQRT2;
+    ry = circle ? rx : size ? length(size[1], h) : dy * Math.SQRT2;
+    if (!(rx > 0 && ry > 0)) return;
+    span = rx;
+    g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  } else {
+    const angle = head.startsWith('to ')
+      ? Math.atan2(
+          (head.includes('right') ? 1 : head.includes('left') ? -1 : 0) * h,
+          (head.includes('top') ? 1 : head.includes('bottom') ? -1 : 0) * w,
+        )
+      : ((head ? parseFloat(head) : 180) * Math.PI) / 180;
+    const ax = Math.sin(angle),
+      ay = -Math.cos(angle);
+    span = Math.abs(ax) * w + Math.abs(ay) * h;
+    g = c.createLinearGradient(
+      w / 2 - (ax * span) / 2,
+      h / 2 - (ay * span) / 2,
+      w / 2 + (ax * span) / 2,
+      h / 2 + (ay * span) / 2,
+    );
+  }
+  const stops: { color: string; at: number }[] = [];
+  for (const entry of parts.slice(0, 32)) {
+    const tokens = /^((?:[\w-]+\([^()]*\)|#[a-f\d]+|transparent))\s*(.*)$/i.exec(entry);
+    if (!tokens) return;
+    for (const pos of tokens[2].trim().split(/\s+/).slice(0, 2)) {
+      stops.push({ color: tokens[1], at: pos ? length(pos, span) / span : NaN });
+    }
+  }
+  const last = stops.length - 1;
+  if (last < 1) return;
+  if (!Number.isFinite(stops[0].at)) stops[0].at = 0;
+  if (!Number.isFinite(stops[last].at)) stops[last].at = 1;
+  let prev = 0;
+  for (let i = 1; i <= last; i++) {
+    if (!Number.isFinite(stops[i].at)) continue;
+    stops[i].at = Math.max(stops[i].at, stops[prev].at);
+    for (let j = prev + 1; j < i; j++) {
+      stops[j].at = stops[prev].at + ((stops[i].at - stops[prev].at) * (j - prev)) / (i - prev);
+    }
+    prev = i;
+  }
+  const period = stops[last].at - stops[0].at;
+  const cycles = match[1] && period > 0 ? Math.min(64, Math.ceil(1 / period)) : 1;
+  applyStops(g, stops, cycles, period);
+  c.save();
+  c.translate(x, y);
+  c.scale(rx, ry);
+  c.fillStyle = g;
+  c.fillRect(-x / rx, -y / ry, w / rx, h / ry);
+  c.restore();
+}
+
+function gradient(c: CanvasRenderingContext2D, style: CSSStyleDeclaration, w: number, h: number) {
+  if (!style.backgroundImage.includes('gradient(')) return;
+  const layers = splitLayers(style.backgroundImage).slice(0, 12);
+  const sizes = splitLayers(style.backgroundSize);
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const tile = /^([\d.]+)px ([\d.]+)px$/.exec(sizes[i % sizes.length]);
+    if (
+      tile &&
+      Number(tile[1]) >= 2 &&
+      Number(tile[2]) >= 2 &&
+      Number(tile[1]) <= 128 &&
+      Number(tile[2]) <= 128
+    ) {
+      const tw = Number(tile[1]),
+        th = Number(tile[2]);
+      const pattern = document.createElement('canvas');
+      pattern.width = Math.round(2 * tw);
+      pattern.height = Math.round(2 * th);
+      const brush = pattern.getContext('2d');
+      if (!brush) continue;
+      brush.scale(2, 2);
+      drawGradient(brush, layers[i], tw, th);
+      const repeat = c.createPattern(pattern, 'repeat');
+      if (repeat) {
+        c.save();
+        c.scale(0.5, 0.5);
+        c.fillStyle = repeat;
+        c.fillRect(0, 0, w * 2, h * 2);
+        c.restore();
+      }
+    } else drawGradient(c, layers[i], w, h);
+  }
+}
 function drawSymbol(
   c: CanvasRenderingContext2D,
   node: SVGSVGElement,
@@ -93,7 +247,7 @@ export function paintSurface(surface: HTMLElement, primary: string): HTMLCanvasE
     ctx.fillStyle = style.backgroundColor;
     ctx.fillRect(0, 0, r.width, r.height);
     try {
-      gradient(ctx, style.backgroundImage, r.width, r.height);
+      gradient(ctx, style, r.width, r.height);
       if (node instanceof HTMLCanvasElement && node.width) ctx.drawImage(node, 0, 0, r.width, r.height);
       if (node instanceof HTMLImageElement && node.complete && node.naturalWidth)
         ctx.drawImage(node, 0, 0, r.width, r.height);

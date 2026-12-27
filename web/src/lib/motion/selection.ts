@@ -73,13 +73,16 @@ export function mobileDisplay() {
   );
 }
 
+// Canvas accepts RGBA, while the HTML color picker only accepts opaque RGB.
+export function effectColor(color: string, primary: string): string {
+  const hex = (color === 'theme' ? primary : color).trim();
+  if (/^#(?:[a-f0-9]{6}|[a-f0-9]{8})$/i.test(hex)) return hex;
+  if (/^#[a-f0-9]{3,4}$/i.test(hex)) return '#' + Array.from(hex.slice(1), (v) => v + v).join('');
+  return '#5DE2D9';
+}
+
 export function accentColor(color: string, primary: string): string {
-  const hex = color === 'theme' ? primary : color;
-  return /^#[a-f0-9]{6}$/i.test(hex)
-    ? hex
-    : /^#[a-f0-9]{3}$/i.test(hex)
-      ? '#' + Array.from(hex.slice(1), (v) => v + v).join('')
-      : '#5DE2D9';
+  return effectColor(color, primary).slice(0, 7);
 }
 
 export function pulse(enabled: boolean): void {

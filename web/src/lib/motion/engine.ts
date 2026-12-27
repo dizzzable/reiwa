@@ -18,11 +18,15 @@ const rnd = Array.from({ length: 8192 }, (_, i) => {
 const r = (n: number) => rnd[Math.abs(n | 0) % 8192],
   mid = (n: number) => 2 * r(n) - 1;
 
-const tint = (col: string, o: number) =>
-  col +
-  Math.round(clamp(o) * 255)
-    .toString(16)
-    .padStart(2, '0');
+const tint = (col: string, o: number) => {
+  const alpha = col.length === 9 ? parseInt(col.slice(7), 16) : 255;
+  return (
+    col.slice(0, 7) +
+    Math.round(clamp(o) * alpha)
+      .toString(16)
+      .padStart(2, '0')
+  );
+};
 function rect(c: Ctx, x: number, y: number, w: number, h: number, rad = 0) {
   c.beginPath();
   if (c.roundRect) c.roundRect(x, y, w, h, rad);

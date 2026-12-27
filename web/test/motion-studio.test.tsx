@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { effectColor, accentColor } from '@/lib/motion/selection';
+import { paintSurface } from '@/lib/motion/texture';
+import { useMotionPreference } from '@/lib/motion/use-motion-preference';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import {
@@ -156,3 +159,66 @@ it.each(['error', 'success'] as const)(
     }
   },
 );
+
+it('preserves the operator accent including short and translucent colors', () => {
+  expect(effectColor('theme', '#f06a')).toBe('#ff0066aa');
+  expect(effectColor('theme', ' #7654cc99 ')).toBe('#7654cc99');
+  expect(accentColor('theme', '#7654cc99')).toBe('#7654cc');
+  expect(effectColor('#102030', '#abcdef')).toBe('#102030');
+});
+it('reacts to motion preference changes and removes its legacy WebKit listener', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const listeners = new Set<() => void>();
+  const media = {
+    matches: false,
+    addListener: (cb: () => void) => listeners.add(cb),
+    removeListener: (cb: () => void) => listeners.delete(cb),
+  };
+  vi.stubGlobal('matchMedia', () => media);
+  const holder = document.createElement('div');
+  const root = createRoot(holder);
+  function Probe() {
+    return <span>{String(useMotionPreference())}</span>;
+  }
+  try {
+    act(() => root.render(<Probe />));
+    expect(holder.textContent).toBe('false');
+    act(() => {
+      media.matches = true;
+      listeners.forEach((f) => f());
+    });
+    expect(holder.textContent).toBe('true');
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+  expect(listeners.size).toBe(0);
+});
+
+it('keeps the hard split at 75% of a two-tone operator gradient', () => {
+  const view = document.createElement('div');
+  view.style.backgroundImage = 'linear-gradient(90deg, #ed174b 0%, #ed174b 75%, #334fff 75%, #334fff 100%)';
+  const addColorStop = vi.fn();
+  const noop = () => undefined;
+  const canvas = {
+    scale: noop,
+    fillRect: noop,
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    rect: noop,
+    clip: noop,
+    translate: noop,
+    createLinearGradient: () => ({ addColorStop }),
+  };
+  vi.spyOn(view, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 360, 190));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    canvas as unknown as CanvasRenderingContext2D,
+  );
+  try {
+    expect(paintSurface(view, '#7654cc')).toBeTruthy();
+    expect(addColorStop.mock.calls.map(([at]) => at)).toEqual([0, 0.75, 0.75, 1]);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
