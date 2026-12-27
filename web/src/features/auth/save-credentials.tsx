@@ -30,7 +30,7 @@ type PasswordCredentialConstructor = new (data: {
   readonly name?: string
 }) => Credential
 
-export function passwordCredentialConstructor(): PasswordCredentialConstructor | null {
+function passwordCredentialConstructor(): PasswordCredentialConstructor | null {
   if (typeof window === 'undefined') return null
   const candidate = (window as Window & { PasswordCredential?: unknown }).PasswordCredential
   if (typeof candidate !== 'function') return null
@@ -43,7 +43,7 @@ export function passwordCredentialConstructor(): PasswordCredentialConstructor |
  * where it is missing or refused (some in-app browsers, an unfocused document)
  * the selection-based fallback, whose own answer is trusted as well.
  */
-export async function copyText(text: string): Promise<boolean> {
+async function copyText(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
       await navigator.clipboard.writeText(text)
@@ -77,7 +77,7 @@ type Notice = { readonly kind: 'ok' | 'error'; readonly text: string }
  * link (`/renew` from an expiry notice), and a detour to link Telegram must not
  * lose it. The privacy page offers «Продолжить» there when `next` is present.
  */
-export function privacyLinkPath(kind: 'telegram' | 'email', continueTo: string): string {
+function privacyLinkPath(kind: 'telegram' | 'email', continueTo: string): string {
   const params = new URLSearchParams({ link: kind })
   const next = sanitizeNextDestination(continueTo)
   if (next !== null) params.set('next', next)

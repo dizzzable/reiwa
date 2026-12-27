@@ -4,7 +4,8 @@ import { EffectComposer, wrapEffect } from '@react-three/postprocessing';
 import { Effect, type EffectComposer as EffectComposerImpl } from 'postprocessing';
 import * as THREE from 'three';
 
-import { BudgetedDpr, releaseFiberRoot, type FiberDpr } from './fiber-render-scale';
+import { BudgetedDpr, type FiberDpr } from './fiber-render-scale';
+import { releaseFiberRoot } from './fiber-cleanup';
 
 /** What the Canvas asked for before the device-pixel budget. */
 const BASE_DPR: FiberDpr = 1;

@@ -26,7 +26,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { act, type ComponentProps } from "react";
+import { useLayoutEffect, act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,7 +131,10 @@ let queryClient: QueryClient;
 let remote: NavigateFunction | null = null;
 
 function Remote() {
-  remote = useNavigate();
+  const value = useNavigate();
+  useLayoutEffect(() => {
+    remote = value;
+  });
   return null;
 }
 

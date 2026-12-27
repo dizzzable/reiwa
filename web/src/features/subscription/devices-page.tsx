@@ -10,14 +10,12 @@ import { Smartphone, Trash2, Globe } from 'lucide-react'
 import { AndroidGlyph, AppleGlyph, WindowsGlyph, MacosGlyph, LinuxGlyph } from '@/components/ui/device-glyphs'
 import { toast } from 'sonner'
 import { getUserDevices, deleteUserDevice } from '@/lib/api-client'
-import { StadiumButton } from '@/components/ui/stadium-button'
 import { BackButton } from '@/components/ui/back-button'
 import { TipCard } from '@/components/ui/tip-card'
 import { LoadErrorCard } from '@/components/ui/load-error-card'
 import { resolveDevicesViewState } from '@/lib/devices-view-state'
 import { useOperatorTimeZone } from '@/lib/operator-time-zone'
 import { formatDate } from '@/lib/utils'
-import { useSession } from '@/hooks/use-session'
 
 function platformIcon(platform: string | null) {
   if (!platform) return <Smartphone className="h-5 w-5 text-muted-foreground" />
@@ -33,7 +31,6 @@ function platformIcon(platform: string | null) {
 export default function DevicesPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { session } = useSession()
   // «Был в сети» on the operator's calendar, as the subscription's dates are —
   // in the interface's language, not always Russian.
   const dateZone = useOperatorTimeZone()

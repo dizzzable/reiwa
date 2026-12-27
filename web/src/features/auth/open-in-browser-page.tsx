@@ -72,30 +72,28 @@ export default function OpenInBrowserPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const initData = useMemo(() => launchInitData(), [])
-  const [state, setState] = useState<KeyState>({ kind: 'loading' })
+  const [state, setState] = useState<KeyState>(() => initData === null ? { kind: 'relaunch' } : { kind: 'loading' })
   const [opened, setOpened] = useState(false)
+  const [autoOpen] = useState(() => opensWithoutTap(readTelegramLaunchPlatform()))
   const alive = useRef(true)
   const autoOpened = useRef(false)
 
-  const fetchKey = useCallback(async (): Promise<void> => {
-    if (initData === null) {
-      setState({ kind: 'relaunch' })
-      return
-    }
-    try {
-      const { key } = await getBrowserKey(initData)
-      if (alive.current) setState({ kind: 'ready', key })
-    } catch (err: unknown) {
-      if (!alive.current) return
-      const refusal = refusalOf(err)
-      if (refusal !== null) {
-        setState({ kind: refusal })
-        return
-      }
-      // A refresh that fails keeps the key in hand: it may still have a minute,
-      // and a button that vanishes under a finger is worse than a spent key.
-      setState((previous) => (previous.kind === 'ready' ? previous : { kind: 'failed' }))
-    }
+  const latestRequest = useRef(0)
+  const fetchKey = useCallback(() => {
+    if (initData === null) return
+    const request = ++latestRequest.current
+    void getBrowserKey(initData).then(
+      ({ key }) => {
+        if (alive.current && request === latestRequest.current) setState({ kind: 'ready', key })
+      },
+      (err: unknown) => {
+        if (!alive.current || request !== latestRequest.current) return
+        const refusal = refusalOf(err)
+        // Keep the last working key on a transient refresh failure.
+        if (refusal !== null) setState({ kind: refusal })
+        else setState((previous) => previous.kind === 'ready' ? previous : { kind: 'failed' })
+      },
+    )
   }, [initData])
 
   useEffect(() => {
@@ -112,7 +110,6 @@ export default function OpenInBrowserPage() {
     (key: string): void => {
       // Synchronously, inside the tap — see the header.
       openExternalUrl(browserOpenUrl(window.location.origin, key))
-      setOpened(true)
       void fetchKey()
     },
     [fetchKey],
@@ -121,10 +118,10 @@ export default function OpenInBrowserPage() {
   // Telegram Desktop needs no tap: there «Кабинет» is one press in the bot.
   useEffect(() => {
     if (state.kind !== 'ready' || autoOpened.current) return
-    if (!opensWithoutTap(readTelegramLaunchPlatform())) return
+    if (!autoOpen) return
     autoOpened.current = true
     open(state.key)
-  }, [state, open])
+  }, [state, open, autoOpen])
 
   return (
     // A page inside the cabinet's own shell (its navigation stays), so it takes
@@ -148,7 +145,7 @@ export default function OpenInBrowserPage() {
         ) : (
           <>
             <p className="text-sm leading-relaxed text-[color:var(--brand-muted-foreground)]">
-              {t(opened ? 'openInBrowser.openedBody' : 'openInBrowser.body')}
+              {t(opened || (autoOpen && state.kind === 'ready') ? 'openInBrowser.openedBody' : 'openInBrowser.body')}
             </p>
 
             {state.kind === 'failed' ? (
@@ -174,12 +171,15 @@ export default function OpenInBrowserPage() {
                 data-open-in-browser=""
                 disabled={state.kind !== 'ready'}
                 onClick={() => {
-                  if (state.kind === 'ready') open(state.key)
+                  if (state.kind === 'ready') {
+                    open(state.key)
+                    setOpened(true)
+                  }
                 }}
                 className={`${BUTTON} bg-[color:var(--brand-primary)] text-[color:var(--brand-primary-fg)] disabled:opacity-60`}
               >
                 <ExternalLink aria-hidden="true" className="size-4" />
-                {t(opened ? 'openInBrowser.openAgain' : 'openInBrowser.open')}
+                {t(opened || (autoOpen && state.kind === 'ready') ? 'openInBrowser.openAgain' : 'openInBrowser.open')}
               </button>
             )}
           </>

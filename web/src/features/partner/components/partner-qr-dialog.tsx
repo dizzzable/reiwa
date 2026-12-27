@@ -56,12 +56,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { LOGO_DISPLAY_PIXELS } from "@/lib/qr-logo";
 import { useQrLogoHref } from "@/lib/qr-logo-source";
 import { qrSvg, type QrStyle } from "@/lib/qr-style";
-
-/** The CSS size the enlarged code is drawn and shown at. See "Why 256 px" above. */
-export const ENLARGED_PARTNER_QR_PIXELS = LOGO_DISPLAY_PIXELS.partnerEnlarged;
+import { ENLARGED_PARTNER_QR_PIXELS } from './partner-qr-size'
 
 export function PartnerQrDialog({
   kind,

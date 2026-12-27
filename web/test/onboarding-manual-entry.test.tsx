@@ -22,6 +22,7 @@
  * shell; it is asserted in `test/web/onboarding-entry-points.test.ts`.
  */
 
+import { motionDomProps } from "./motion-dom-props";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -52,8 +53,7 @@ vi.mock("motion/react", () => ({
       get:
         (_target, _tag: string) =>
         ({ children, ...props }: ComponentProps<"div">) => {
-          const { initial, animate, exit, transition, whileTap, whileHover, layout, ...rest } =
-            props as Record<string, unknown>;
+          const rest = motionDomProps(props);
           return <div {...(rest as ComponentProps<"div">)}>{children}</div>;
         },
     },

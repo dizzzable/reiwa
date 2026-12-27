@@ -37,7 +37,7 @@ const COPIED_FEEDBACK_MS = 2000;
 const IMPORTED_NAMESPACES = ["altshop", "bedolaga", "remnashop"] as const;
 
 /** The number a subscriber is shown — and copies — for `paymentId`. */
-export function displayPaymentNumber(paymentId: string): string {
+function displayPaymentNumber(paymentId: string): string {
   for (const namespace of IMPORTED_NAMESPACES) {
     const prefix = `${namespace}:`;
     if (paymentId.startsWith(prefix) && paymentId.length > prefix.length) {

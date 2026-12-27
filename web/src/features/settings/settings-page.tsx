@@ -35,7 +35,7 @@ import { useBranding } from "@/lib/branding-provider";
 import { useOnboardingContext } from "@/features/onboarding/onboarding-tour-controller";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useSignOut } from "@/features/auth/use-sign-out";
-import { profileName } from "@/components/layout/profile-avatar";
+import { profileName } from "@/components/layout/profile-name";
 import { AvatarEditor } from "./avatar-editor";
 import { ProfileNotices } from "./profile-notices";
 import { SignOutConfirmDialog } from "@/components/layout/sign-out-confirm-dialog";
@@ -78,13 +78,14 @@ function SettingsHome() {
    * gesture. The parameter is stripped so a refresh or a back does not
    * re-open the sheet over a page the reader came back to for something else.
    */
+  const installRequested = searchParams.has("install");
+  if (installRequested && !showInstallHelp) setShowInstallHelp(true);
   useEffect(() => {
-    if (searchParams.get("install") === null) return;
-    setShowInstallHelp(true);
+    if (!installRequested) return;
     const next = new URLSearchParams(searchParams);
     next.delete("install");
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [installRequested, searchParams, setSearchParams]);
 
   // Support indicator: count UNREAD support replies (the operator answered and
   // the user hasn't opened the ticket yet). Driven by the same notification

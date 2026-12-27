@@ -21,7 +21,7 @@ import { subscriptionEffect } from "../../lib/subscription-effect";
  *   - "radio"  → round dot (single-select, e.g. upgrade / add-ons)
  *   - "none"   → no control (display only)
  */
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Wifi, WifiOff } from "lucide-react";
 
@@ -107,7 +107,7 @@ export function SubscriptionSelectCard({
       className={cn("h-3 w-3 shrink-0", !isActive && "opacity-60")}
     />
   ) : PlanBuiltInIcon ? (
-    <PlanBuiltInIcon className={cn("h-3 w-3 shrink-0", !isActive && "opacity-60")} />
+    createElement(PlanBuiltInIcon, { className: cn("h-3 w-3 shrink-0", !isActive && "opacity-60") })
   ) : isActive ? (
     <Wifi className="h-3 w-3 shrink-0 opacity-90" />
   ) : (
@@ -141,11 +141,11 @@ export function SubscriptionSelectCard({
   // tablet twelve — each its own context, against WebKit's pool of 16 shared
   // with the app background. The slot caps how many may be live at once; the
   // rest keep the operator's gradient. See `card-effect-budget`.
-  const effectSlot = useCardEffectSlot(effect);
+  const { ref: effectRef, active: effectActive } = useCardEffectSlot(effect);
 
   return (
     <button
-      ref={effectSlot.ref}
+      ref={effectRef}
       type="button"
       onClick={onSelect}
       disabled={disabled}
@@ -170,7 +170,7 @@ export function SubscriptionSelectCard({
           effect={effect}
           props={effectProps}
           opacity={effectOpacity}
-          active={effectSlot.active}
+          active={effectActive}
           className="absolute inset-0 z-0"
         />
       )}

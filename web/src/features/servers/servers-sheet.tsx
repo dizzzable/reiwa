@@ -42,7 +42,8 @@ import { X } from 'lucide-react';
 import { getSubscriptionServers } from '@/lib/api-client/servers';
 import type { SubscriberServer } from '@/lib/api-client/servers';
 import { cn } from '@/lib/utils';
-import { CountryFlag, nameWithoutFlag } from '@/components/ui/country-flag';
+import { CountryFlag } from '@/components/ui/country-flag';
+import { nameWithoutFlag } from '@/components/ui/server-name';
 
 import { countryPoint } from './country-points';
 import { rowDelay, SERVERS_SHEET_MOTION } from './servers-sheet-motion';
@@ -86,7 +87,7 @@ export function ServersSheet({
     staleTime: 20_000,
   });
 
-  const servers = data?.servers ?? [];
+  const servers = useMemo(() => data?.servers ?? [], [data?.servers]);
   // The number of SERVERS, which is not the number of rows once an operator has
   // put headings between them. The subtitle and the empty state both read it,
   // so "0 servers" never sits over a column of headings.

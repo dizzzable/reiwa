@@ -13,14 +13,11 @@
 
 import { useTranslation } from "react-i18next";
 
-import {
-  PARTNER_WITHDRAWAL_METHODS,
-  type PartnerWithdrawal,
-  type PartnerWithdrawalMethod,
-} from "@/lib/api-client/partner";
+import { type PartnerWithdrawal } from "@/lib/api-client/partner";
 import { cn, formatDateTime } from "@/lib/utils";
 
 import { formatPartnerMoney } from "../partner-withdraw-policy";
+import { isKnownWithdrawalMethod } from './withdrawal-method'
 
 const KNOWN_STATUSES = ["PENDING", "COMPLETED", "REJECTED", "CANCELED"] as const;
 type KnownStatus = (typeof KNOWN_STATUSES)[number];
@@ -34,10 +31,6 @@ const STATUS_TONE: Readonly<Record<KnownStatus, string>> = {
 
 function isKnownStatus(status: string): status is KnownStatus {
   return (KNOWN_STATUSES as readonly string[]).includes(status);
-}
-
-export function isKnownWithdrawalMethod(method: string): method is PartnerWithdrawalMethod {
-  return (PARTNER_WITHDRAWAL_METHODS as readonly string[]).includes(method);
 }
 
 export function PartnerWithdrawalsList({

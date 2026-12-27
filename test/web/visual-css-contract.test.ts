@@ -49,8 +49,8 @@ const CARD_CONTENT_SOURCE = readFileSync(
   ),
   "utf8",
 );
-const STADIUM_BUTTON_SOURCE = readFileSync(
-  new URL("../../web/src/components/ui/stadium-button.tsx", import.meta.url),
+const STADIUM_CLASSES_SOURCE = readFileSync(
+  new URL("../../web/src/components/ui/stadium-classes.ts", import.meta.url),
   "utf8",
 );
 
@@ -320,7 +320,7 @@ describe("animation paint contract", () => {
     // opacity 0), so the primary variant's own static shadow IS the rest
     // state. Lose it and the glowing CTA reads flat between pulses.
     expect(
-      STADIUM_BUTTON_SOURCE,
+      STADIUM_CLASSES_SOURCE,
       "the primary variant lost its static 24px glow, which is now the pulse's rest state",
     ).toContain("shadow-[0_0_24px_var(--color-brand-glow)]");
   });

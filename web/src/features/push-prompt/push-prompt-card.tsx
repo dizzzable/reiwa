@@ -179,17 +179,15 @@ export function PushPromptCard() {
   // Wait out the onboarding tour, then show — and only then count it as shown.
   // No polling: the provider re-renders this card whenever the tour starts,
   // stops, or stops being due.
+  if (phase.kind === "waiting" &&
+      !mustWaitForTour({ tourActive: tour.isActive, tourPending: tour.autoStartPending })) {
+    setPhase(stillOffered() ? { kind: "offer", publicKey: phase.publicKey } : { kind: "closed" });
+  }
   useEffect(() => {
-    if (phase.kind !== "waiting") return;
-    if (mustWaitForTour({ tourActive: tour.isActive, tourPending: tour.autoStartPending })) return;
-    if (!stillOffered()) {
-      setPhase({ kind: "closed" });
-      return;
-    }
+    if (phase.kind !== "offer") return;
     writePushPromptRecord("shown");
     clearPushPromptEligibility();
-    setPhase({ kind: "offer", publicKey: phase.publicKey });
-  }, [phase, tour.isActive, tour.autoStartPending]);
+  }, [phase.kind]);
 
   const finish = (outcome: PushSubscribeOutcome | null): void => {
     busy.current = false;

@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { invalidatePaymentReturnSuccessQueries } from "../src/features/payment/payment-return-page";
+import { invalidatePaymentReturnSuccessQueries } from "../src/features/payment/payment-return-queries";
 import { subscriptionQueryKeys } from "../src/lib/subscription-query-keys";
 
 describe("payment return query invalidation", () => {

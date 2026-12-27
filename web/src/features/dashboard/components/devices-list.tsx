@@ -123,12 +123,11 @@ export function DevicesList({
   const [infoOpen, setInfoOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
-  useEffect(() => {
-    if (!disabled) return;
+  if (disabled && (regenerateOpen || revokeHwid !== null || addOpen)) {
     setRegenerateOpen(false);
     setRevokeHwid(null);
     setAddOpen(false);
-  }, [disabled]);
+  }
 
   const revokeMutation = useMutation({
     mutationFn: (hwid: string) => deleteSubscriptionDevice(subscriptionId, hwid),

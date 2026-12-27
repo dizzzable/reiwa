@@ -236,13 +236,13 @@ export default function ConnectPage() {
   // with a selection that matches nothing: no platform block, no picker, and no
   // "unavailable" line either, because that one hangs off a missing catalog.
   // A dead screen only a reload could fix.
-  useEffect(() => {
-    if (catalog === null) return
-    const available = catalog.platforms
-    if (platformId !== null && available.some((p) => p.id === platformId)) return
-    const match = available.find((p) => p.id === detected) ?? null
-    setPlatformId(match?.id ?? available[0]?.id ?? null)
-  }, [catalog, detected, platformId])
+  if (catalog && !catalog.platforms.some((p) => p.id === platformId)) {
+    const next = catalog.platforms.find((p) => p.id === detected) ?? catalog.platforms[0]
+    if ((next?.id ?? null) !== platformId) {
+      setPlatformId(next?.id ?? null)
+      setAppId(null)
+    }
+  }
   /** True when the catalog has no section for the device we detected. */
   const platformGuessed =
     catalog !== null && detected !== null && !catalog.platforms.some((p) => p.id === detected)

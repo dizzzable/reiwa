@@ -9,31 +9,25 @@
  * accrual level (L1/L2/L3) instead of a "qualified" badge.
  */
 
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight, UserPlus, Users } from "lucide-react";
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getPartnerReferrals } from "@/lib/api-client";
+import type { PartnerReferralsResponse } from "@/lib/api-client";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const PAGE_SIZE = 6;
-
-export function PartnerReferralsList() {
+export function PartnerReferralsList({ data, isLoading, isFetching, page, setPage }: {
+  data: PartnerReferralsResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  page: number;
+  setPage: Dispatch<SetStateAction<number>>;
+}) {
   const { t } = useTranslation();
-  const [page, setPage] = useState(1);
-
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["partner", "referrals", page],
-    queryFn: () => getPartnerReferrals(page, PAGE_SIZE),
-    staleTime: 30_000,
-    placeholderData: keepPreviousData,
-  });
-
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / Math.max(1, data?.limit ?? 6)));
 
   return (
     <div className="rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-4">

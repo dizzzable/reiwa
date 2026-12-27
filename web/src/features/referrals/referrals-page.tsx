@@ -52,9 +52,9 @@ export default function ReferralsPage() {
   // приглашениям» that is a single-use invite, not the permanent code.
   const shareLinks = useShareLinks();
 
-  const totalInvited = (summary as any)?.totalReferrals ?? 0;
-  const qualified = (summary as any)?.qualifiedReferrals ?? 0;
-  const pointsBalance = (summary as any)?.pointsBalance ?? (summary as any)?.points ?? 0;
+  const totalInvited = summary?.totalReferrals ?? 0;
+  const qualified = summary?.qualifiedReferrals ?? 0;
+  const pointsBalance = summary?.pointsBalance ?? (summary && "points" in summary && typeof summary.points === "number" ? summary.points : 0);
 
   if (isLoading) {
     return (

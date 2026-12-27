@@ -459,10 +459,7 @@ export function CardEffectLayer({
    * the same commit that remounted the renderer, and the reveal ran against a
    * canvas that was not in the DOM yet.
    */
-  useEffect(() => {
-    if (shouldMount) return;
-    setReadyPresentationKey(null);
-  }, [shouldMount]);
+  if (!shouldMount && readyPresentationKey !== null) setReadyPresentationKey(null);
 
   // An id this build has no component for is not an error state: rezeis-admin
   // may legitimately be a release ahead. It renders as no effect at all, so the
@@ -669,11 +666,9 @@ export function CardEffectLayer({
   } | null>(null);
   const [reveal, setReveal] = useState<CardEffectRevealPhase>("hidden");
   const revealed = reveal !== "hidden";
+  if (!presentationReady && revealed) setReveal("hidden");
   useEffect(() => {
-    if (!presentationReady || presentationKey === null) {
-      setReveal("hidden");
-      return;
-    }
+    if (!presentationReady || presentationKey === null) return;
     const memory = revealMemoryRef.current;
     if (
       memory !== null &&

@@ -1,5 +1,5 @@
 import { gatewayRefusal, isGatewayAmountRefusal } from "@/lib/gateway-amount";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { ArrowUpDown, Check } from "lucide-react";
@@ -17,7 +17,6 @@ import {
   getUpgradeOptions,
   payWithPartnerBalance,
 } from "@/lib/api-client";
-import type { UpgradePlanOption } from "@/lib/api-client/subscription";
 import { TariffCard } from "@/features/plans/tariff-card";
 import { findDurationPriceHint, planDurationPoints } from "@/features/plans/duration-price-hint";
 import { describeSecondPartTraffic, trafficStrategyKey } from "@/features/plans/plan-traffic-facts";
@@ -293,7 +292,7 @@ function SelectDuration() {
   const { defaultCurrency } = useBranding();
   // «Цены в кабинете»: with EMR on, a term is chosen by its monthly rate.
   const priceDisplay = useBranding().priceDisplay ?? DEFAULT_PRICE_DISPLAY;
-  const durations = selectedPlan?.durations ?? [];
+  const durations = useMemo(() => selectedPlan?.durations ?? [], [selectedPlan?.durations]);
   // The catalogue the plan step drew its cards from (same key, already cached):
   // it carries the price of every term and the points each one earns, so a term
   // can be picked by what it costs instead of by its day count alone.

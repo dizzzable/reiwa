@@ -10,7 +10,7 @@ import {
   walkReducer,
   type WalkState,
 } from "../src/features/connect/wizard/wizard-model";
-import { connectScreenFor } from "../src/features/connect/connect-route";
+import { connectScreenFor } from "../src/features/connect/connect-screen";
 
 /**
  * The guided connect walk, without a screen.

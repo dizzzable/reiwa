@@ -53,7 +53,7 @@ vi.mock("@/features/auth/sign-in-page", () => page("sign-in"));
 vi.mock("@/features/dashboard/dashboard-page", () => page("dashboard"));
 
 import App from "@/App";
-import { isChannelGateExemptPath } from "@/features/channel-gate/channel-gate";
+import { isChannelGateExemptPath } from "@/features/channel-gate/channel-gate-paths";
 import { ru } from "@/i18n/ru";
 import { __resetTelegramLaunchCaptureForTests } from "@/lib/telegram-launch-params";
 import type { ReiwaSession } from "@/types/api";

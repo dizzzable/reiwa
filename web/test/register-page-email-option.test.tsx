@@ -182,6 +182,27 @@ async function submit(): Promise<void> {
 }
 
 describe("the register form with the panel's e-mail switch", () => {
+  it("ignores an unavailable response for a username the user already replaced", async () => {
+    api.getPlatformPolicy.mockResolvedValue({ accessMode: "PUBLIC", emailRegistration: true });
+    let resolveFirst!: (result: { available: boolean }) => void;
+    api.checkUsername.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve; }));
+    mount();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      await typeInto(field("#register-username"), LOGIN);
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      await typeInto(field("#register-username"), "secondlogin");
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(api.checkUsername.mock.calls.map(([login]) => login)).toEqual([LOGIN, "secondlogin"]);
+      await act(async () => { resolveFirst({ available: false }); });
+      expect(container?.textContent).not.toContain(i18n.t("register.errorUsernameTaken"));
+      expect(field("#register-username")?.value).toBe("secondlogin");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows Email, Login and Password, and sends all three", async () => {
     api.getPlatformPolicy.mockResolvedValue({ accessMode: "PUBLIC", emailRegistration: true });
     api.registerUser.mockResolvedValue({ success: true, redirectUrl: "/dashboard" });

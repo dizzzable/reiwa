@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createElement, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Check, Copy } from 'lucide-react'
@@ -32,7 +32,8 @@ export function WheelResultSheet({
 }) {
   const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
-  const [copied, setCopied] = useState(false)
+  const [copiedSpin, setCopiedSpin] = useState<string | null>(null)
+  const copied = copiedSpin !== null && copiedSpin === result?.spinId
   const copiedTimer = useRef<number | null>(null)
 
   const open = result !== null && result.spun
@@ -46,12 +47,6 @@ export function WheelResultSheet({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
-
-  // A fresh result deserves a fresh button: the tick from the last prize
-  // must not be sitting there next to a code nobody has copied yet.
-  useEffect(() => {
-    setCopied(false)
-  }, [result?.spinId])
 
   useEffect(
     () => () => {
@@ -72,9 +67,9 @@ export function WheelResultSheet({
     if (secret === null) return
     try {
       await navigator.clipboard.writeText(secret)
-      setCopied(true)
+      setCopiedSpin(result?.spinId ?? null)
       if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current)
-      copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
+      copiedTimer.current = window.setTimeout(() => setCopiedSpin(null), 2000)
     } catch {
       /* clipboard unavailable */
     }
@@ -129,7 +124,7 @@ export function WheelResultSheet({
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ type: 'spring', damping: 12, stiffness: 260, delay: 0.05 }}
               >
-                <Glyph className="h-8 w-8" strokeWidth={1.75} />
+                {createElement(Glyph, { className: 'h-8 w-8', strokeWidth: 1.75 })}
               </motion.div>
 
               <h2 className="mt-4 text-xl font-bold">

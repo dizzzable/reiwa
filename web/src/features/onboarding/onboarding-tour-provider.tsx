@@ -13,7 +13,7 @@
  */
 
 import { AnimatePresence } from "motion/react";
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from "react";
+import { useEffect, useState, type PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
@@ -39,45 +39,7 @@ import {
   shouldAutoStartOnboardingTour,
 } from "./onboarding-tour-policy";
 import { measureOnboardingTourTarget } from "./tour-target-measure";
-
-interface OnboardingContextValue {
-  /** Programmatically start (or restart) the spotlight tour (real mode). */
-  startTour: () => void;
-  /** Reset the completed flag and immediately replay the tour. */
-  replayTour: () => void;
-  /** Open the demo tutorial (sample data) — used when the trial is declined. */
-  startDemo: () => void;
-  /** The spotlight tour is on screen now. */
-  isActive: boolean;
-  /**
-   * The tour MAY start by itself: this customer has not seen it, they are on
-   * the dashboard, and nothing has yet ruled it out — including the moment
-   * before the subscription list has answered, which is the beat a hint used
-   * to slip through. False once it has started — `isActive` says so then —
-   * and for the rest of this provider's life after that.
-   *
-   * For anything that must not appear under the tour: the push prompt and the
-   * hint controller both wait while `isActive || autoStartPending`.
-   *
-   * TRUE while a hint is on screen, deliberately: the tour is not about to
-   * start then, it is WAITING for that hint — and everything that must not
-   * appear under the tour has to keep waiting with it. Reading it the other
-   * way cost the push prompt its one shot per browser, spent under a modal.
-   */
-  autoStartPending: boolean;
-}
-
-const OnboardingContext = createContext<OnboardingContextValue>({
-  startTour: () => {},
-  replayTour: () => {},
-  startDemo: () => {},
-  isActive: false,
-  autoStartPending: false,
-});
-
-export function useOnboardingContext() {
-  return useContext(OnboardingContext);
-}
+import { OnboardingContext } from './onboarding-context'
 
 const subscriptionList = {
   queryKey: subscriptionQueryKeys.all,
@@ -93,6 +55,7 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
   const { t } = useTranslation();
   const location = useLocation();
   const tour = useOnboardingTour();
+  const { start, markCompleted } = tour;
   const [demoOpen, setDemoOpen] = useState(false);
   const [hasPendingProvisioning, setHasPendingProvisioning] = useState(
     () => listSubscriptionProvisioningReceipts().length > 0,
@@ -142,7 +105,6 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
       window.removeEventListener(HINT_PRESENCE_CHANGED_EVENT, updateFromHintPresence);
     };
   }, []);
-
 
   // Provisioning lives in session storage because it bridges purchase and
   // dashboard routes. This notification keeps the tour's visible state in
@@ -217,11 +179,11 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
       // give-up leaves it due for the replay in Settings.
       setAutoStarted(true);
       if (decision === "start") {
-        tour.start();
+        start();
         // Mark the tour as seen the moment it auto-starts (not only on
         // finish/skip), so a page reload mid-tour doesn't relaunch it for the
         // user. Replay stays available from Settings (resetOnboarding + start).
-        tour.markCompleted();
+        markCompleted();
       }
     };
 
@@ -236,6 +198,8 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
     hintOnScreen,
     location.pathname,
     tour.shouldAutoStart,
+    start,
+    markCompleted,
   ]);
 
   const replayTour = () => {
@@ -253,8 +217,8 @@ export function OnboardingTourProvider({ children }: PropsWithChildren) {
   };
 
   const step = tour.currentStep;
-  const title = t(`${step.i18nKey}.title` as any) as string;
-  const body = t(`${step.i18nKey}.body` as any) as string;
+  const title = t(`${step.i18nKey}.title`);
+  const body = t(`${step.i18nKey}.body`);
 
   return (
     <OnboardingContext.Provider

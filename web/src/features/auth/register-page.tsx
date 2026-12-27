@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
@@ -108,21 +108,11 @@ export default function RegisterPage() {
   // Referral code captured from the invite link (`/register?ref=<code>`).
   // Read once on mount so it survives input changes; passed to registration so
   // the new user is attributed to the inviter.
-  const referralCodeRef = useRef<string | null>(null)
-  // Classic UTM from the register landing URL — write-once registration snapshot.
-  const utmRef = useRef<{
-    source?: string
-    medium?: string
-    campaign?: string
-    content?: string
-    term?: string
-    raw?: string
-  } | null>(null)
-  if (referralCodeRef.current === null) {
+  const [{ referralCode, tracking }] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search)
       const ref = params.get('ref')
-      referralCodeRef.current = ref && ref.trim().length > 0 ? ref.trim().slice(0, 64) : ''
+      const referralCode = ref && ref.trim().length > 0 ? ref.trim().slice(0, 64) : ''
       const pick = (k: string) => {
         const v = params.get(k)
         return v && v.trim() ? v.trim().slice(0, 128) : undefined
@@ -135,13 +125,12 @@ export default function RegisterPage() {
         term: pick('utm_term'),
         raw: window.location.search ? window.location.search.slice(0, 512) : undefined,
       }
-      utmRef.current =
-        utm.source || utm.medium || utm.campaign || utm.content || utm.term ? utm : null
+      const tracking = utm.source || utm.medium || utm.campaign || utm.content || utm.term ? utm : undefined
+      return { referralCode, tracking }
     } catch {
-      referralCodeRef.current = ''
-      utmRef.current = null
+      return { referralCode: '', tracking: undefined }
     }
-  }
+  })
 
   // Username availability state
   const [usernameUnavailable, setUsernameUnavailable] = useState(false)
@@ -174,74 +163,35 @@ export default function RegisterPage() {
     !legalDocuments.isLoading &&
     legalDocuments.documents.every((document) => acceptedDocuments.includes(document.key))
 
-  // Debounce timer for username check
-  const usernameCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // ── Check registration toggle status ──────────────────────────────────────
-
-  // ── Username availability check ───────────────────────────────────────────
-
-  const checkUsernameAvailability = useCallback(async (name: string) => {
-    // Only check if username passes format validation
-    if (validateUsername(name) !== null) return
-
-    // If this username was ever reported unavailable, keep it marked
-    if (unavailableUsernamesRef.current.has(name)) {
-      setUsernameUnavailable(true)
-      return
-    }
-
-    setCheckingUsername(true)
-    try {
-      const response = await checkUsername(name)
-      if (response.available) {
-        setUsernameUnavailable(false)
-      } else {
-        setUsernameUnavailable(true)
-        unavailableUsernamesRef.current.add(name)
-      }
-    } catch {
-      // Probe failed — don't block the user; the real submit is the
-      // source of truth and will surface a 409 if the name is taken.
-      setUsernameUnavailable(false)
-    } finally {
-      setCheckingUsername(false)
-    }
-  }, [])
-
+  // Ignore a response when the user has already moved on to another name.
   useEffect(() => {
-    if (usernameCheckTimerRef.current) {
-      clearTimeout(usernameCheckTimerRef.current)
-    }
-
-    if (!username || validateUsername(username) !== null) {
-      setUsernameUnavailable(false)
-      setCheckingUsername(false)
-      return
-    }
-
-    // Check if already known unavailable
-    if (unavailableUsernamesRef.current.has(username)) {
-      setUsernameUnavailable(true)
-      return
-    }
-
-    // Debounce the availability check
-    usernameCheckTimerRef.current = setTimeout(() => {
-      void checkUsernameAvailability(username)
-    }, 500)
-
-    return () => {
-      if (usernameCheckTimerRef.current) {
-        clearTimeout(usernameCheckTimerRef.current)
+    if (!username || validateUsername(username) !== null || unavailableUsernamesRef.current.has(username)) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setCheckingUsername(true)
+      try {
+        const response = await checkUsername(username)
+        if (cancelled) return
+        if (!response.available) unavailableUsernamesRef.current.add(username)
+        setUsernameUnavailable(!response.available)
+      } catch {
+        // A network failure leaves the final decision to the registration endpoint.
+      } finally {
+        if (!cancelled) setCheckingUsername(false)
       }
+    }, 500)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
     }
-  }, [username, checkUsernameAvailability])
+  }, [username])
 
   // ── Form handlers ─────────────────────────────────────────────────────────
 
   function handleUsernameChange(value: string) {
     setUsername(value)
+    setCheckingUsername(false)
+    setUsernameUnavailable(unavailableUsernamesRef.current.has(value))
     setServerError(null)
     const error = validateUsername(value)
     setUsernameError(value ? error : null)
@@ -289,13 +239,13 @@ export default function RegisterPage() {
 
       // Submit registration
       const effectiveReferral =
-        (referralCodeRef.current || manualInviteCode.trim()) || undefined
-      const result = await registerUser(
+        (referralCode || manualInviteCode.trim()) || undefined
+      await registerUser(
         username,
         passwordHash,
         false,
         effectiveReferral,
-        utmRef.current ?? undefined,
+        tracking,
         acceptedDocuments,
         emailEnabled ? email.trim() : undefined,
       )
@@ -369,7 +319,7 @@ export default function RegisterPage() {
   // INVITED: a referral link (`?ref=`) satisfies the gate; otherwise the user
   // must paste a code first. REG_BLOCKED / RESTRICTED block registration
   // entirely regardless of the legacy global toggle.
-  const hasInviteLink = !!referralCodeRef.current
+  const hasInviteLink = !!referralCode
   const blockedByMode = registrationBlocked || restricted
   const needsInviteCode = inviteOnly && !hasInviteLink && !inviteAccepted
 

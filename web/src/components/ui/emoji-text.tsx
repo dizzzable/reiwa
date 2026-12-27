@@ -113,9 +113,7 @@ export function EmojiText({
   const nodes = useMemo(() => {
     const out: Array<string | CustomEmojiItem> = [];
     let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    SHORTCODE_RE.lastIndex = 0;
-    while ((match = SHORTCODE_RE.exec(text)) !== null) {
+    for (const match of text.matchAll(SHORTCODE_RE)) {
       const emoji = map.get(match[1]!);
       if (!emoji) continue;
       if (match.index > lastIndex) out.push(text.slice(lastIndex, match.index));

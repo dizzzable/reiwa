@@ -89,7 +89,7 @@ const frozen = Object.keys(manifest.files).sort();
  * side's digest and that side's CI goes red.
  */
 const CARD_EFFECT_COMPONENTS_DIGEST =
-  "c429c46bcdf811eaa40d2b730aa1b492fb0082ff2e8d763a3088b9f790ecf54c";
+  "94c059b6d2693f258905a7470d3f2a88db1c06601b7ea26761356ea56f7a9376";
 
 describe("frozen card-effect components", () => {
   it("carries a manifest that names its source", () => {
@@ -115,7 +115,7 @@ describe("frozen card-effect components", () => {
     // frozen file no effect names is dead weight in a subscriber's bundle, and
     // an effect drawn from this directory without being frozen is one that can
     // drift away from the operator's preview.
-    const SUPPORT = new Set(["render-scale.ts", "fiber-render-scale.tsx", "studio-source.ts", "studio-theme.ts"]);
+    const SUPPORT = new Set(["render-scale.ts", "fiber-render-scale.tsx", "fiber-cleanup.ts", "studio-source.ts", "studio-theme.ts"]);
     const offered = new Set(
       Object.keys(CARD_EFFECT_COMPONENTS).map((id) => id.toLowerCase()),
     );
@@ -145,7 +145,7 @@ describe("frozen card-effect components", () => {
     // THE ANSWER, restated — so silencing a failure by editing the constant
     // above has to be done twice, in two places that read differently.
     expect(CARD_EFFECT_COMPONENTS_DIGEST).toBe(
-      "c429c46bcdf811eaa40d2b730aa1b492fb0082ff2e8d763a3088b9f790ecf54c",
+      "94c059b6d2693f258905a7470d3f2a88db1c06601b7ea26761356ea56f7a9376",
     );
     for (const vacuous of [EMPTY_INPUT_DIGEST, EMPTY_OBJECT_DIGEST, EMPTY_ARRAY_DIGEST]) {
       expect(CARD_EFFECT_COMPONENTS_DIGEST).not.toBe(vacuous);

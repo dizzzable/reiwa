@@ -20,16 +20,7 @@ import { StudioTheme } from '../components/reactbits/studio-theme';
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createContext,
-  useContext,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getReiwaPublicConfig, updateThemeMode } from "@/lib/api-client";
@@ -53,70 +44,17 @@ import {
 import { reportClientError } from "@/lib/client-error-reporter";
 import { documentTitleOf } from "@/lib/document-title";
 import { resolveThemeModePreference } from "@/lib/theme-mode-preference";
-import { resolveEntrySettings, type EntrySettings } from "@/lib/entry-settings";
-import { resolvePriceDisplay, type PriceDisplaySettings } from "@/lib/price-display";
-import {
-  DEFAULT_BRANDING,
-  DEFAULT_PUBLIC_CONFIG,
-  type Branding,
-  type BrandingThemeMode,
-  type CustomIcon,
-  type PublicConfig,
-  resolveBrandingThemeMode,
-} from "@/types/branding";
+import { resolveEntrySettings } from "@/lib/entry-settings";
+import { resolvePriceDisplay } from "@/lib/price-display";
+import { type Branding, type BrandingThemeMode, type PublicConfig, resolveBrandingThemeMode } from "@/types/branding";
 import { applyBrandingToDocument } from "@/lib/branding-document";
-
-interface BrandingContextValue {
-  readonly branding: Branding;
-  readonly locales: readonly string[];
-  readonly defaultLocale: string;
-  readonly defaultCurrency: string;
-  readonly customIcons: CustomIcon[];
-  readonly botUsername: string | null;
-  readonly supportUsername: string | null;
-  readonly emailEnabled: boolean;
-  /**
-   * «Экран входа»: the operator's composition of the sign-in and sign-up
-   * screens. Always complete — `resolveEntrySettings` fills every field from
-   * the shipped defaults, so a panel older than the section reads exactly like
-   * an install that never touched it.
-   */
-  readonly entry: EntrySettings;
-  /**
-   * «Цены в кабинете»: the period total, or the effective monthly rate. Always
-   * complete — a panel older than the switch reads as the shipped total.
-   */
-  readonly priceDisplay: PriceDisplaySettings;
-  /** Effective representation of the operator-selected concept. */
-  readonly themeMode: BrandingThemeMode;
-  /** `true` only when the operator explicitly unlocked light/dark selection. */
-  readonly canChooseThemeMode: boolean;
-  /** Changes only light/dark for the selected concept; never its preset id. */
-  readonly setThemeMode: (mode: BrandingThemeMode) => void;
-  readonly isLoading: boolean;
-}
-
-const BrandingContext = createContext<BrandingContextValue>({
-  branding: DEFAULT_BRANDING,
-  locales: DEFAULT_PUBLIC_CONFIG.locales,
-  defaultLocale: DEFAULT_PUBLIC_CONFIG.defaultLocale,
-  defaultCurrency: DEFAULT_PUBLIC_CONFIG.defaultCurrency,
-  customIcons: DEFAULT_PUBLIC_CONFIG.customIcons,
-  botUsername: DEFAULT_PUBLIC_CONFIG.botUsername ?? null,
-  supportUsername: DEFAULT_PUBLIC_CONFIG.supportUsername ?? null,
-  emailEnabled: DEFAULT_PUBLIC_CONFIG.emailEnabled ?? false,
-  entry: resolveEntrySettings(undefined),
-  priceDisplay: resolvePriceDisplay(undefined),
-  themeMode: "dark",
-  canChooseThemeMode: false,
-  setThemeMode: () => undefined,
-  isLoading: true,
-});
+import { type BrandingContextValue, BrandingContext } from './branding-context'
 
 const LOCALE_STORAGE_KEY = "reiwa_locale";
 const THEME_MODE_STORAGE_PREFIX = "reiwa_theme_mode";
 
 interface ThemeModePreference {
+  readonly account: BrandingThemeMode | null;
   readonly key: string | null;
   readonly mode: BrandingThemeMode | null;
 }
@@ -278,9 +216,6 @@ export function BrandingProvider({ children }: PropsWithChildren) {
     themePreferenceKey !== null &&
     config.branding.themeVariants !== null &&
     config.branding.themeVariants !== undefined;
-  const [themePreference, setThemePreference] = useState<ThemeModePreference>(
-    () => ({ key: null, mode: null }),
-  );
 
   /**
    * The ACCOUNT's own choice, from the session.
@@ -311,17 +246,16 @@ export function BrandingProvider({ children }: PropsWithChildren) {
   // The selected brightness belongs to the current concept identity. Keeping
   // only this primitive in state avoids duplicating the branding payload; the
   // effective visual is derived below from the admin source of truth.
-  useLayoutEffect(() => {
-    setThemePreference({
-      key: themePreferenceKey,
-      mode: canChooseThemeMode
-        ? resolveThemeModePreference(
-            readStoredThemeMode(themePreferenceKey),
-            accountThemeMode,
-          )
-        : null,
-    });
-  }, [canChooseThemeMode, themePreferenceKey, accountThemeMode]);
+  const choiceKey = canChooseThemeMode ? themePreferenceKey : null;
+  const initialPreference = (): ThemeModePreference => ({
+    account: accountThemeMode,
+    key: choiceKey,
+    mode: choiceKey ? resolveThemeModePreference(readStoredThemeMode(choiceKey), accountThemeMode) : null,
+  });
+  const [themePreference, setThemePreference] = useState(initialPreference);
+  if (themePreference.key !== choiceKey || themePreference.account !== accountThemeMode) {
+    setThemePreference(initialPreference());
+  }
 
   const themeMode =
     canChooseThemeMode && themePreference.key === themePreferenceKey && themePreference.mode
@@ -334,7 +268,7 @@ export function BrandingProvider({ children }: PropsWithChildren) {
   const setThemeMode = useCallback(
     (mode: BrandingThemeMode): void => {
       if (!canChooseThemeMode || !themePreferenceKey) return;
-      setThemePreference({ key: themePreferenceKey, mode });
+      setThemePreference({ key: themePreferenceKey, account: accountThemeMode, mode });
       try {
         window.localStorage.setItem(themePreferenceKey, mode);
       } catch {
@@ -346,7 +280,7 @@ export function BrandingProvider({ children }: PropsWithChildren) {
       // already made this browser remember it.
       void updateThemeMode(mode).catch(() => undefined);
     },
-    [canChooseThemeMode, themePreferenceKey],
+    [canChooseThemeMode, themePreferenceKey, accountThemeMode],
   );
 
   // Apply branding tokens before the browser paints. In particular, a valid
@@ -561,8 +495,4 @@ function BrandingBootScreen({ label }: { readonly label: string }) {
       <span className="sr-only">{label}</span>
     </div>
   );
-}
-
-export function useBranding(): BrandingContextValue {
-  return useContext(BrandingContext);
 }

@@ -31,11 +31,9 @@ import type {
 } from "@/types/api";
 
 import {
-  provisioningCarouselItemKey,
   resolveActiveCarouselItemKeyWithDeleteTarget,
   retainCarouselItemDuringDeletion,
   selectCarouselItemAfterRemoval,
-  subscriptionCarouselItemKey,
   type SubscriptionCarouselItem,
   type SubscriptionCarouselProvisioningItem,
   type SubscriptionCarouselSubscriptionItem,
@@ -778,8 +776,3 @@ function ProvisioningSlide({
     </SlideShell>
   );
 }
-
-export {
-  provisioningCarouselItemKey,
-  subscriptionCarouselItemKey,
-};

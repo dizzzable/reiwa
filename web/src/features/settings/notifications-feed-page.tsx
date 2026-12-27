@@ -8,7 +8,7 @@
  * relevant page. A `?n=<id>` deep-link (bell / push) auto-opens that item.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { initialHistoryPage, nextHistoryPage, historyMotion, uniqueRows } from "@/lib/history-page";
@@ -110,22 +110,31 @@ export default function NotificationsFeedPage({ embedded = false }: { embedded?:
   // that notification's modal and marks it read. Cleared once consumed so a
   // back-nav / refresh doesn't re-open it.
   const deepLinkId = searchParams.get("n");
+  const hit = deepLinkId ? items.find(n => n.id === deepLinkId) : undefined;
+  const path = hit ? supportTicketPath(hit.type, rows.find(row => row.id === hit.id)?.payload) : null;
+  const [handledId, setHandledId] = useState<string | null>(null);
+  if (handledId !== (hit?.id ?? null)) {
+    setHandledId(hit?.id ?? null);
+    if (hit && !path) setOpenId(hit.id);
+  }
+  const consumed = useRef<string | null>(null);
+  const markRead = markOne.mutate;
   useEffect(() => {
-    if (!deepLinkId || items.length === 0) return;
-    const hit = items.find((n) => n.id === deepLinkId);
-    if (!hit) return;
-    const path = supportTicketPath(hit.type, rows.find(row => row.id === hit.id)?.payload);
+    if (!deepLinkId) {
+      consumed.current = null;
+      return;
+    }
+    if (!hit || consumed.current === hit.id) return;
+    consumed.current = hit.id;
     if (path) {
       navigate(path, { replace: true });
       return;
     }
-    setOpenId(hit.id);
-    if (!hit.isRead) markOne.mutate(hit.id);
+    if (!hit.isRead) markRead(hit.id);
     const next = new URLSearchParams(searchParams);
     next.delete("n");
     setSearchParams(next, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepLinkId, data]);
+  }, [deepLinkId, hit, path, markRead, navigate, searchParams, setSearchParams]);
 
   return (
     <div className="min-h-full pb-6">

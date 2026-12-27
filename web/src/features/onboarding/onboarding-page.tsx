@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'motion/react'
 import { Shield, Zap, Users, Gift, ArrowRight, Check } from 'lucide-react'
-import { useSession } from '@/hooks/use-session'
 import { useBranding } from '@/lib/branding-provider'
 
 const STEPS = [
@@ -40,7 +39,6 @@ const STEPS = [
 export default function OnboardingPage() {
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { session } = useSession()
   // The first step welcomes the customer to the operator's service by name —
   // the name the header and the sign-in screen carry, never the panel's.
   const { branding } = useBranding()

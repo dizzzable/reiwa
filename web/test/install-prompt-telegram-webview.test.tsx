@@ -28,7 +28,7 @@
  * the Mini App population is largest.
  */
 
-import { act, type ReactNode } from "react";
+import { useLayoutEffect, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,7 +62,10 @@ let container: HTMLDivElement | null = null;
 let state: InstallPromptState | null = null;
 
 function Probe(): ReactNode {
-  state = useInstallPrompt();
+  const value = useInstallPrompt();
+  useLayoutEffect(() => {
+    state = value;
+  });
   return null;
 }
 

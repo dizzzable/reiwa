@@ -81,18 +81,19 @@ export default function PrivacyPage() {
   // to read. Cleared once consumed so closing the sheet, a back-nav or a
   // refresh doesn't re-open it. Decision lives in `resolvePrivacyDeepLink`.
   const deepLinkTarget = searchParams.get("link");
+  const link = resolvePrivacyDeepLink(deepLinkTarget, { emailEnabled, brandingLoading });
+  const [handledLink, setHandledLink] = useState<string | null>(null);
+  const readyLink = link.consumed ? deepLinkTarget : null;
+  if (readyLink !== handledLink) {
+    setHandledLink(readyLink);
+    if (link.open !== null) setActiveSheet(link.open);
+  }
   useEffect(() => {
-    const { open, consumed } = resolvePrivacyDeepLink(deepLinkTarget, {
-      emailEnabled,
-      brandingLoading,
-    });
-    if (!consumed) return;
-    if (open !== null) setActiveSheet(open);
+    if (!readyLink) return;
     const next = new URLSearchParams(searchParams);
     next.delete("link");
     setSearchParams(next, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepLinkTarget, emailEnabled, brandingLoading]);
+  }, [readyLink, searchParams, setSearchParams]);
 
   // A login and password were just chosen: show them before anything else, as
   // every other place that sets one does. «Продолжить» goes on to where the

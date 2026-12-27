@@ -2,7 +2,8 @@ import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { BudgetedDpr, releaseFiberRoot, type FiberDpr } from './fiber-render-scale';
+import { BudgetedDpr, type FiberDpr } from './fiber-render-scale';
+import { releaseFiberRoot } from './fiber-cleanup';
 
 /** The clamp fiber would use on its own, before the device-pixel budget. */
 const BASE_DPR: FiberDpr = [1, 2];

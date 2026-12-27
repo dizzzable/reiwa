@@ -28,7 +28,6 @@
 
 import {
   act,
-  type ComponentProps,
   type ReactElement,
   type ReactNode,
 } from "react";

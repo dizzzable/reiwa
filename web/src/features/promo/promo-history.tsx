@@ -14,7 +14,7 @@
  * glow palette (violet = personal, amber = purchase), the remaining reward
  * types reuse the referrals/points reward palette.
  */
-import { useMemo, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'motion/react'
@@ -84,6 +84,14 @@ export function PromoHistory() {
 
   const activations = useMemo<PromoActivation[]>(() => data?.activations ?? [], [data])
 
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const next = Math.min(...activations.map(a => a.expiresAt ? Date.parse(a.expiresAt) : NaN).filter(at => at >= now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(1, next - Date.now() + 1)))
+    return () => window.clearTimeout(timer)
+  }, [activations, now])
+
   // Which discount activation is the one currently applied to the account.
   // Discounts are single-valued on the User row (the latest activation wins),
   // so the *most recent* row of a discount type is the active one when the
@@ -107,7 +115,7 @@ export function PromoHistory() {
   function rowState(a: PromoActivation): RowState {
     if (activeId.has(a.id)) return 'active'
     const expired =
-      !a.promocodeIsActive || (a.expiresAt !== null && new Date(a.expiresAt).getTime() < Date.now())
+      !a.promocodeIsActive || (a.expiresAt !== null && new Date(a.expiresAt).getTime() < now)
     return expired ? 'expired' : 'applied'
   }
 

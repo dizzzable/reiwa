@@ -20,6 +20,7 @@
  * functions, so the button, its label and the calls it makes are the page's own.
  */
 
+import { motionDomProps } from "./motion-dom-props";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -28,6 +29,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 const api = vi.hoisted(() => ({
   getPartnerInfo: vi.fn(),
   getPartnerEarnings: vi.fn(),
+  getPartnerReferrals: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 6 }),
   getPartnerWithdrawals: vi.fn(),
   createWithdrawal: vi.fn(),
   cancelWithdrawal: vi.fn(),
@@ -39,14 +41,10 @@ vi.mock("@/lib/api-client", () => api);
 vi.mock("react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("motion/react", async () => {
   const { createElement } = await import("react");
-  const strip = (props: Record<string, unknown>): Record<string, unknown> => {
-    const { whileTap, whileHover, initial, animate, exit, transition, layout, ...rest } = props;
-    return rest;
-  };
   return {
     motion: new Proxy(
       {},
-      { get: (_target, tag: string) => (props: Record<string, unknown>) => createElement(tag, strip(props)) },
+      { get: (_target, tag: string) => (props: Record<string, unknown>) => createElement(tag, motionDomProps(props)) },
     ),
     AnimatePresence: ({ children }: { children?: unknown }) => children,
   };

@@ -60,7 +60,7 @@ export default function WheelPage() {
   const sectors = useMemo(() => wheel.data?.sectors ?? [], [wheel.data])
   const label = useCallback(
     (sector: WheelSector) => sectorLabel(sector, t('wheel.prizeFallback'), i18n.language),
-    [t],
+    [t, i18n.language],
   )
 
   /** Everything that has to happen once the answer is on screen. */
@@ -277,7 +277,7 @@ export default function WheelPage() {
  * customer read Russian slice labels on every spin, with the English text
  * sitting unused in the same payload.
  */
-export function sectorLabel(
+function sectorLabel(
   sector: { readonly title: { ru?: string; en?: string } },
   fallback: string,
   lang: string,

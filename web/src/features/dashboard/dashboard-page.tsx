@@ -12,6 +12,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCommittedRef } from "@/hooks/use-committed-ref";
 import type { CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -160,7 +161,6 @@ export default function DashboardPage() {
     [provisioningRuntimes, subscriptions],
   );
   const carouselItemKeys = carouselItems.map((item) => item.key);
-  const carouselItemKeySignature = carouselItemKeys.join("|");
   const [activeItemKey, setActiveItemKey] = useState<string | null>(() =>
     selectNewestUnfocusedProvisioningKey(
       provisioningRuntimes,
@@ -185,10 +185,7 @@ export default function DashboardPage() {
     deleteGuardSubscription,
     setDeleteGuardSubscription,
   ] = useState<Subscription | null>(null);
-  const canonicalActiveSubscriptionRef = useRef(
-    canonicalActiveSubscription,
-  );
-  canonicalActiveSubscriptionRef.current = canonicalActiveSubscription;
+  const canonicalActiveSubscriptionRef = useCommittedRef(canonicalActiveSubscription);
   const handleDeleteGuardActiveChange = useCallback(
     (active: boolean) => {
       setDeleteGuardActive(active);
@@ -201,7 +198,7 @@ export default function DashboardPage() {
         setDeleteGuardSubscription(null);
       }
     },
-    [],
+    [canonicalActiveSubscriptionRef],
   );
   const activeSubscription =
     deleteGuardActive && deleteGuardSubscription !== null
@@ -234,15 +231,9 @@ export default function DashboardPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [deleteGuardActive, hasCarouselItems]);
 
-  useEffect(() => {
-    if (resolvedActiveItemKey !== activeItemKey) {
-      setActiveItemKey(resolvedActiveItemKey);
-    }
-  }, [
-    activeItemKey,
-    carouselItemKeySignature,
-    resolvedActiveItemKey,
-  ]);
+  if (resolvedActiveItemKey !== activeItemKey) {
+    setActiveItemKey(resolvedActiveItemKey);
+  }
 
   useEffect(() => {
     const focusKey = selectNewestUnfocusedProvisioningKey(
@@ -271,27 +262,27 @@ export default function DashboardPage() {
   // a reload or Back never runs it twice.
   const addressPath = typeof window === "undefined" ? "" : window.location.pathname;
   const addressSearch = typeof window === "undefined" ? "" : window.location.search;
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
-  const [connectRequest, setConnectRequest] = useState<ConnectHelpRequest | null>(null);
+  const navigateRef = useCommittedRef(navigate);
+  const pendingConnect = useRef<ConnectHelpRequest | null>(null);
   useEffect(() => {
     const request = readConnectHelpDeepLink(addressPath, addressSearch);
     if (request === null) return;
-    setConnectRequest(request);
+    pendingConnect.current = request;
     // `replace`: Back from the connect screen returns to the dashboard, not to
     // an address that would send the customer forward again.
     void navigateRef.current(request.cleanedPath, { replace: true });
-  }, [addressPath, addressSearch]);
+  }, [addressPath, addressSearch, navigateRef]);
 
   // The card the deep link pointed at, while «Подключить» is ringed for it.
   const [connectHighlight, setConnectHighlight] = useState<string | null>(null);
   useEffect(() => {
+    const connectRequest = pendingConnect.current;
     if (connectRequest === null) return;
     // It needs both answers: which cards exist, and what the operator's switch
     // says. Deciding before the switch is read would either bypass it or
     // point at a button that was about to do something else.
     if (subsLoading || !allSubsData || door.kind === null) return;
-    setConnectRequest(null);
+    pendingConnect.current = null;
     const target = pickConnectHelpSubscription(
       subscriptions,
       connectRequest.subscriptionId,
@@ -305,7 +296,7 @@ export default function DashboardPage() {
     if (door.openWithoutGesture(target) === "highlight" && target.url) {
       setConnectHighlight(target.id);
     }
-  }, [activeSubscriptionId, allSubsData, connectRequest, door, subscriptions, subsLoading]);
+  }, [activeSubscriptionId, addressPath, addressSearch, allSubsData, door, subscriptions, subsLoading]);
 
   const connectHighlighted =
     connectHighlight !== null && connectHighlight === activeSubscriptionId;
@@ -382,7 +373,7 @@ export default function DashboardPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ["session"] });
     },
-    [completeHandoff, queryClient],
+    [completeHandoff, queryClient, setActiveItemKey],
   );
 
   const handleTrialActivated = useCallback(

@@ -10,7 +10,7 @@
  */
 
 import { Renderer, Program, Mesh, Color, Triangle } from "ogl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // GLSL ES 1.00 (no `#version 300 es`). This compiles on BOTH a WebGL1 and a
 // WebGL2 context. That matters on iPhone: iOS Safari runs a SHARED GPU process
@@ -125,7 +125,9 @@ export function Aurora({
   className,
 }: AuroraProps) {
   const propsRef = useRef({ colorStops, amplitude, blend, speed });
-  propsRef.current = { colorStops, amplitude, blend, speed };
+  useLayoutEffect(() => {
+    propsRef.current = { colorStops, amplitude, blend, speed };
+  }, [colorStops, amplitude, blend, speed]);
 
   const ctnDom = useRef<HTMLDivElement>(null);
   // Bumped by `webglcontextrestored` to re-run the effect below. OGL keeps every

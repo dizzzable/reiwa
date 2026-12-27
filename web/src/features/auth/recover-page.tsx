@@ -50,8 +50,9 @@ export default function RecoverPage() {
   const [retryAfter, setRetryAfter] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  const coolingDown = retryAfter > 0
   useEffect(() => {
-    if (retryAfter <= 0) {
+    if (!coolingDown) {
       if (timerRef.current !== null) {
         clearInterval(timerRef.current)
         timerRef.current = null
@@ -67,7 +68,7 @@ export default function RecoverPage() {
         timerRef.current = null
       }
     }
-  }, [retryAfter > 0])
+  }, [coolingDown])
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()

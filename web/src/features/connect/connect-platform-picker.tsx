@@ -82,9 +82,13 @@ export function PlatformPicker({
   // re-focusing on each keystroke is a way to fight whatever else wants focus.
   useEffect(() => {
     if (!open) return
-    setActive(Math.max(0, platforms.findIndex((p) => p.id === value)))
     list.current?.focus()
-  }, [open, platforms, value])
+  }, [open])
+
+  const showList = () => {
+    setActive(Math.max(0, platforms.findIndex((p) => p.id === value)))
+    setOpen(true)
+  }
 
   // Closing has to put the focus back. Without it somebody who presses Escape
   // is returned to the top of the document, which on this screen means tabbing
@@ -108,7 +112,7 @@ export function PlatformPicker({
     if (!open) {
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
         event.preventDefault()
-        setOpen(true)
+        showList()
       }
       return
     }
@@ -146,7 +150,7 @@ export function PlatformPicker({
         aria-label={`${label}: ${line(current.title, locale)}`}
         data-testid="connect-platform-trigger"
         onKeyDown={onKeyDown}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => open ? close(false) : showList()}
         // `--radius-item`, the same corner the app chips take. It was
         // `--radius-pill` — 9999px — so on a concept with a modest radius this
         // one control sat on the screen as a lozenge among rectangles.

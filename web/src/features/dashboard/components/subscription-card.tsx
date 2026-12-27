@@ -15,7 +15,7 @@
  *   - Expiry (bottom-left) + first device (bottom-right)
  */
 
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Infinity as InfinityIcon, Wifi, WifiOff } from "lucide-react";
 
@@ -188,7 +188,7 @@ export function SubscriptionCardContent({
       className={cn("h-4 w-4 shrink-0", !isActive && "opacity-60")}
     />
   ) : PlanBuiltInIcon ? (
-    <PlanBuiltInIcon className={cn("h-4 w-4 shrink-0", !isActive && "opacity-60")} />
+    createElement(PlanBuiltInIcon, { className: cn("h-4 w-4 shrink-0", !isActive && "opacity-60") })
   ) : isActive ? (
     <Wifi className="h-4 w-4 shrink-0 opacity-90" />
   ) : (

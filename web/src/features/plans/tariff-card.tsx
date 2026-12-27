@@ -9,7 +9,7 @@ import { usesStudioMark } from "@/components/reactbits/studio-theme";
  * by the renewal picker).
  */
 import { motion } from "motion/react";
-import { useMemo, type CSSProperties } from "react";
+import { createElement, useMemo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 
@@ -55,7 +55,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
  * Lowest price for a plan in the preferred display currency (gateway prices →
  * else operator `displayPrices`). Pure display selection, no conversion.
  */
-export function getLowestPlanPrice(
+function getLowestPlanPrice(
   plan: Plan,
   preferredCurrency: string,
   /**
@@ -124,7 +124,7 @@ export function getLowestPlanPrice(
  * "render nothing": no panel field, cashback switched off, or a buyer excluded
  * from it. Non-finite values from the wire are ignored rather than trusted.
  */
-export function getMaxPlanCashbackPoints(plan: Plan): number {
+function getMaxPlanCashbackPoints(plan: Plan): number {
   return plan.durations.reduce((best, duration) => {
     const points = duration.cashbackPoints;
     return typeof points === "number" && Number.isFinite(points) && points > best
@@ -210,11 +210,11 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
   // background. The slot turns that into a ceiling; a card that does not get
   // one keeps its gradient, which is the `NONE` appearance. Canvas2d effects
   // and suppressed effects claim nothing and stay on the layer's own observer.
-  const effectSlot = useCardEffectSlot(showEffect ? effect : "NONE");
+  const { ref: effectRef, active: effectActive } = useCardEffectSlot(showEffect ? effect : "NONE");
 
   return (
     <motion.button
-      ref={effectSlot.ref}
+      ref={effectRef}
       type="button"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -251,7 +251,7 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
           effect={effect}
           props={effectProps}
           opacity={effectOpacity}
-          active={effectSlot.active}
+          active={effectActive}
           className="absolute inset-0 z-0"
         />
       )}
@@ -295,7 +295,7 @@ export function TariffCard({ plan, onClick, selected, index = 0 }: TariffCardPro
           ) : custom ? (
             <CustomIconView url={custom.url} color={custom.color} className="h-9 w-9" />
           ) : (
-            <Icon className="h-8 w-8" strokeWidth={1.75} />
+            createElement(Icon, { className: "h-8 w-8", strokeWidth: 1.75 })
           )}
         </div>
         <div className="min-w-0 flex-1">

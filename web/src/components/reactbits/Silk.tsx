@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree, RootState } from '@react-three/fiber';
 import { Color, Mesh, ShaderMaterial } from 'three';
 import { IUniform } from 'three';
 
-import { BudgetedDpr, releaseFiberRoot, type FiberDpr } from './fiber-render-scale';
+import { BudgetedDpr, type FiberDpr } from './fiber-render-scale';
+import { releaseFiberRoot } from './fiber-cleanup';
 
 type NormalizedRGB = [number, number, number];
 

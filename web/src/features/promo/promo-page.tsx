@@ -20,7 +20,7 @@ export default function PromoPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { session } = useSession()
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(() => new URLSearchParams(window.location.search).get('code')?.trim().toUpperCase() ?? '')
   const [success, setSuccess] = useState(false)
   const [resultMsg, setResultMsg] = useState('')
   // Pending step state — drives the subscription chooser / create-new confirm.
@@ -44,7 +44,6 @@ export default function PromoPage() {
     const params = new URLSearchParams(window.location.search)
     const prefill = params.get('code')?.trim()
     if (!prefill) return
-    setCode(prefill.toUpperCase())
     params.delete('code')
     const query = params.toString()
     window.history.replaceState(

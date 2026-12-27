@@ -3,11 +3,7 @@ import { UserRound } from "lucide-react";
 
 import { useSession } from "@/hooks/use-session";
 import { useProfileAvatar } from "@/hooks/use-profile-avatar";
-import type { ReiwaSession } from "@/types/api";
-
-export function profileName(session: ReiwaSession) {
-  return session.name?.trim() || session.username || session.webAccount?.login || "";
-}
+import { profileName } from './profile-name'
 
 export function ProfileAvatar({ name, className, src }: { name: string; className: string; src?: string | null }) {
   const [failed, setFailed] = useState<string>();

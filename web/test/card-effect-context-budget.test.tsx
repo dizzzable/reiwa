@@ -557,9 +557,9 @@ function SlotProbe({
   readonly effect: string;
   readonly record: (active: boolean | undefined) => void;
 }) {
-  const slot = useCardEffectSlot(effect);
-  record(slot.active);
-  return <div ref={slot.ref} data-card-index="0" />;
+  const { active, ref } = useCardEffectSlot(effect);
+  record(active);
+  return <div ref={ref} data-card-index="0" />;
 }
 
 describe("a card leaving the screen", () => {

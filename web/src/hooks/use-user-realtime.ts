@@ -28,7 +28,7 @@
  *     then dropped on the floor — which is what used to happen to this one.
  */
 import { setSupportStream } from '@/lib/support-connection';
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -85,9 +85,11 @@ export function useUserRealtime(options: UseUserRealtimeOptions = {}): void {
   // stream was mid-way through delivering.
   const { t } = useTranslation();
   const tRef = useRef(t);
-  tRef.current = t;
   const onEventRef = useRef(options.onEvent);
-  onEventRef.current = options.onEvent;
+  useLayoutEffect(() => {
+    tRef.current = t;
+    onEventRef.current = options.onEvent;
+  }, [t, options.onEvent]);
   const showToasts = options.showToasts ?? true;
 
   useEffect(() => {

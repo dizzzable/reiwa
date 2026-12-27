@@ -18,7 +18,7 @@
  * viewport throughout, and the hook is executed rather than read as text.
  */
 
-import { act } from "react";
+import { useLayoutEffect, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,8 +34,11 @@ let observed: boolean | null = null;
 const renders: boolean[] = [];
 
 function Probe() {
-  observed = useIsDesktop();
-  renders.push(observed);
+  const value = useIsDesktop();
+  useLayoutEffect(() => {
+    observed = value;
+    renders.push(value);
+  });
   return null;
 }
 

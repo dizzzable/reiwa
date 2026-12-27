@@ -48,6 +48,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   getPartnerInfo: vi.fn(),
   getPartnerEarnings: vi.fn(),
+  getPartnerReferrals: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 6 }),
   getPartnerWithdrawals: vi.fn(),
   // «Партнёрка» builds its share links through `useShareLinks`, which reads
   // the referral summary (and, under «только по приглашениям», the invite).
@@ -177,6 +178,26 @@ describe("PartnerPage — referral points carried over from before the appointme
 
     expect(text()).toContain("partner.title");
     expect(container?.querySelector("[data-testid='partner-referrals-list']")).not.toBeNull();
+  });
+
+  it("uses the full referral total and per-level counts from the same paged response", async () => {
+    api.getPartnerInfo.mockResolvedValue({ isActive: true, balance: 0, totalEarned: 0 });
+    api.getPartnerReferrals.mockResolvedValueOnce({
+      items: [{ id: "one", level: 1, label: "one" }], page: 1, limit: 6, total: 17,
+      byLevel: { 1: 11, 2: 4, 3: 2 },
+    });
+    render();
+    await settle();
+    const card = Array.from(container!.querySelectorAll("button")).find(
+      button => button.textContent?.includes("partner.referrals"),
+    );
+    expect(card?.textContent).toContain("17");
+    await act(async () => { card!.click(); });
+    const details = document.querySelector('[role="dialog"]')?.textContent;
+    expect(details).toContain("11L1");
+    expect(details).toContain("4L2");
+    expect(details).toContain("2L3");
+    expect(api.getPartnerReferrals).toHaveBeenCalledWith(1, 6);
   });
 
   it("shows the row while there is something left to spend", async () => {

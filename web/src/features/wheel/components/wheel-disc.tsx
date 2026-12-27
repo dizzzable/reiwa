@@ -13,7 +13,6 @@ import {
   toothAt,
 } from '../wheel-motion'
 
-export { rotationForIndex } from '../wheel-motion'
 
 const SIZE = 300
 const CENTER = SIZE / 2

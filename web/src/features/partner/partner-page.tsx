@@ -12,12 +12,12 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Star, Trophy, Users, Wallet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
-import { cancelWithdrawal, getPartnerInfo, getPartnerEarnings } from "@/lib/api-client";
+import { cancelWithdrawal, getPartnerInfo, getPartnerEarnings, getPartnerReferrals } from "@/lib/api-client";
 import { useBranding } from "@/lib/branding-provider";
 import { standingBalanceHold } from "@/lib/partner-balance-hold";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,8 @@ import { useShareLinks } from "../referrals/use-share-links";
 import { StatCard } from "../referrals/components/stat-card";
 import { PartnerReferralsList } from "./components/partner-referrals-list";
 import { PartnerAdvertisingSection } from "./components/partner-advertising-section";
-import { PartnerWithdrawDialog, withdrawalBlockText } from "./components/partner-withdraw-dialog";
+import { PartnerWithdrawDialog } from "./components/partner-withdraw-dialog";
+import { withdrawalBlockText } from "./components/withdrawal-block-text";
 import { PartnerWithdrawalsList } from "./components/partner-withdrawals-list";
 import { PartnerBalanceHoldNotice } from "./partner-balance-hold-notice";
 import {
@@ -57,6 +58,22 @@ export default function PartnerPage() {
     queryFn: getPartnerInfo,
     staleTime: 30_000,
   });
+
+  const [referralPage, setReferralPage] = useState(1);
+  const referrals = useQuery({
+    queryKey: ["partner", "referrals", referralPage],
+    queryFn: () => getPartnerReferrals(referralPage, 6),
+    enabled: !isLoading,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+  const countAt = (level: 1 | 2 | 3) => {
+    const data = referrals.data;
+    if (!data) return "—";
+    if (data.byLevel) return data.byLevel[level];
+    // An older panel can only be counted locally if the entire list fits on this page.
+    return data.total === data.items.length ? data.items.filter(item => item.level === level).length : "—";
+  };
 
   const { data: earningsData } = useQuery({
     queryKey: ["partner", "earnings"],
@@ -92,10 +109,9 @@ export default function PartnerPage() {
     },
   });
 
-  const info = partnerInfo as any;
+  const info = partnerInfo;
   const balance = info?.balance ?? 0;
   const totalEarned = info?.totalEarned ?? 0;
-  const totalWithdrawn = info?.totalWithdrawn ?? 0;
 
   // After a password recovery by subscription link nothing leaves the balance
   // for a while. The page says so where the balance is, and «Вывести средства»
@@ -133,7 +149,7 @@ export default function PartnerPage() {
   const currency: string | null = info?.balanceCurrency ?? null;
   const money = (minor: number): string => formatPartnerMoney(minor, currency);
 
-  const earnings = (earningsData as any)?.earnings ?? [];
+  const earnings = earningsData?.earnings ?? [];
 
   if (isLoading) {
     return (
@@ -173,7 +189,7 @@ export default function PartnerPage() {
         <StatCard
           icon={Users}
           iconColor="#8b5cf6"
-          value={info?.referralsCount ?? 0}
+          value={referrals.data?.total ?? "—"}
           label={t("partner.referrals")}
           onClick={() => setActiveSheet("referrals")}
         />
@@ -234,7 +250,13 @@ export default function PartnerPage() {
 
       {/* Referred users list */}
       <div className="mx-5 mt-5">
-        <PartnerReferralsList />
+        <PartnerReferralsList
+          data={referrals.data}
+          isLoading={referrals.isLoading}
+          isFetching={referrals.isFetching}
+          page={referralPage}
+          setPage={setReferralPage}
+        />
       </div>
 
       {/* Advertising — partner campaigns + request */}
@@ -278,15 +300,15 @@ export default function PartnerPage() {
           <div className="space-y-3 py-4">
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-3 text-center">
-                <p className="text-xl font-bold">{info?.referralsCount ?? 0}</p>
+                <p className="text-xl font-bold">{countAt(1)}</p>
                 <p className="text-[10px] text-muted-foreground">L1</p>
               </div>
               <div className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-3 text-center">
-                <p className="text-xl font-bold">{info?.level2Count ?? 0}</p>
+                <p className="text-xl font-bold">{countAt(2)}</p>
                 <p className="text-[10px] text-muted-foreground">L2</p>
               </div>
               <div className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface)] p-3 text-center">
-                <p className="text-xl font-bold">{info?.level3Count ?? 0}</p>
+                <p className="text-xl font-bold">{countAt(3)}</p>
                 <p className="text-[10px] text-muted-foreground">L3</p>
               </div>
             </div>
@@ -340,7 +362,7 @@ export default function PartnerPage() {
                 <p className="text-xs font-medium text-[var(--brand-muted-foreground)]">
                   {t("partner.recentEarnings")}
                 </p>
-                {earnings.slice(0, 10).map((e: any) => (
+                {earnings.slice(0, 10).map((e) => (
                   <div key={e.id} className="flex items-center justify-between rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-high)] p-2.5">
                     <div>
                       <p className="text-xs text-[var(--brand-foreground)]">L{e.level} • {e.percent}%</p>

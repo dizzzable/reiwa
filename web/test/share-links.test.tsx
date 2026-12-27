@@ -9,7 +9,7 @@
  * friend's registration. Each case is one way to get it wrong again.
  */
 
-import { act } from 'react'
+import { useLayoutEffect, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,7 +28,10 @@ const { useShareLinks } = await import('../src/features/referrals/use-share-link
 
 let seen: ReturnType<typeof useShareLinks> | null = null
 function Probe() {
-  seen = useShareLinks()
+  const value = useShareLinks()
+  useLayoutEffect(() => {
+    seen = value
+  })
   return null
 }
 

@@ -108,7 +108,7 @@ export function TrialCta({ knownSubscriptionIds, onActivated }: TrialCtaProps) {
   const [error, setError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   // Set when the server refuses on a ground that a retry cannot change.
-  const [ineligible, setIneligible] = useState(false);
+  const [refusedAt, setRefusedAt] = useState<number | null>(null);
   // Staged progress messages during activation. Provisioning a Remnawave
   // profile can take several seconds; a rotating status keeps the user informed
   // (and reassured it isn't stuck) instead of a bare, ambiguous "Activating…".
@@ -122,7 +122,7 @@ export function TrialCta({ knownSubscriptionIds, onActivated }: TrialCtaProps) {
     [],
   );
 
-  const { data: eligibility } = useQuery<TrialEligibility>({
+  const { data: eligibility, dataUpdatedAt } = useQuery<TrialEligibility>({
     queryKey: ["trial", "eligibility"],
     queryFn: getTrialEligibility as () => Promise<TrialEligibility>,
     staleTime: 60_000,
@@ -141,9 +141,7 @@ export function TrialCta({ knownSubscriptionIds, onActivated }: TrialCtaProps) {
   // eligibility says yes again (the operator configured the missing duration, a
   // blocking subscription is gone), the shortcut has to step aside or the offer
   // stays hidden until a full reload.
-  useEffect(() => {
-    if (eligibility?.eligible === true) setIneligible(false);
-  }, [eligibility?.eligible]);
+  const ineligible = refusedAt !== null && (eligibility?.eligible !== true || dataUpdatedAt === refusedAt);
 
   const trialPlan = useMemo(() => plans.find((p) => p.isTrial), [plans]);
   const freeEligible = eligibility?.eligible === true;
@@ -204,7 +202,7 @@ export function TrialCta({ knownSubscriptionIds, onActivated }: TrialCtaProps) {
           // the offer silently disappearing mid-spinner.
           setActivating(false);
           toast.error(t(REASON_MESSAGE_KEYS[reason] ?? "trialCta.errorGeneric"));
-          setIneligible(true);
+          setRefusedAt(dataUpdatedAt);
           await queryClient.invalidateQueries({ queryKey: ["trial", "eligibility"] });
           return;
         }

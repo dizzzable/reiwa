@@ -109,7 +109,7 @@ function usePaperContextRelease() {
     const mountedElement = elementRef.current;
 
     return () => {
-      const element = mountedElement ?? elementRef.current;
+      const element = mountedElement;
       if (element === null) return;
       const mount = element.paperShaderMount;
       const canvas = mount?.canvasElement ?? element.querySelector("canvas");

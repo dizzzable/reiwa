@@ -16,6 +16,7 @@ export interface PartnerInfo {
   /** Balance in minor units (cents/kopecks). */
   balance: number;
   totalEarned: number;
+  referralPoints?: number;
   totalWithdrawn: number;
   programAvailable: boolean;
   /** Operator allows paying for subscriptions with the partner balance. */
@@ -54,6 +55,7 @@ export interface PartnerReferralUser {
 
 export interface PartnerReferralsResponse {
   items: PartnerReferralUser[];
+  byLevel?: Record<1 | 2 | 3, number>;
   total: number;
   page: number;
   limit: number;
@@ -103,8 +105,16 @@ export const getPartnerReferrals = (page = 1, limit = 6) =>
 export const getPartnerStatus = () =>
   apiClient.get<PartnerStatus>("/partner/status").then((r) => r.data);
 
+interface PartnerEarning {
+  id: string;
+  level: number;
+  percent: number;
+  earnedAmount: number;
+  createdAt: string;
+}
+
 export const getPartnerEarnings = () =>
-  apiClient.get("/partner/earnings").then((r) => r.data);
+  apiClient.get<{ earnings: PartnerEarning[] }>("/partner/earnings").then((r) => r.data);
 
 export const getPartnerWithdrawals = () =>
   apiClient.get("/partner/withdrawals").then((r) => r.data);

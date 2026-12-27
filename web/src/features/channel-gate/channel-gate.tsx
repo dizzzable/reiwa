@@ -101,9 +101,9 @@
  *
  * The check itself still runs on those routes; only the screen waits.
  */
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { matchPath, useLocation } from "react-router";
+import { useLocation } from "react-router";
 
 import { SESSION_QUERY_KEY, useSession } from "@/hooks/use-session";
 import { useTelegramWebApp } from "@/hooks/use-telegram-webapp";
@@ -118,6 +118,7 @@ import { isTelegramMiniAppSurface } from "@/lib/telegram-launch-params";
 import type { ReiwaSession } from "@/types/api";
 
 import { ChannelGateScreen, type ChannelGateNotice } from "./channel-gate-screen";
+import { isChannelGateExemptPath } from './channel-gate-paths'
 
 /** How long the first answer is waited for, from the moment the session appears. */
 export const CHANNEL_GATE_ANSWER_BUDGET_MS = 6_000;
@@ -136,21 +137,6 @@ export const CHANNEL_GATE_RETURN_RECHECK_GAP_MS = 20_000;
 export const CHANNEL_GATE_AFTER_PRESS_QUIET_MS = 10_000;
 
 /** Paths that render whatever the gate has concluded. Why each: see the file header. */
-export const CHANNEL_GATE_EXEMPT_PATHS: readonly string[] = [
-  "/",
-  "/tma",
-  "/bootstrap",
-  "/payment-return",
-  "/legal",
-  "/recover",
-  "/recover/subscription",
-  "/reset-password",
-];
-
-/** Matched the way the router matches: whole path, trailing slash and case tolerated. */
-export function isChannelGateExemptPath(pathname: string): boolean {
-  return CHANNEL_GATE_EXEMPT_PATHS.some((path) => matchPath({ path, end: true }, pathname) !== null);
-}
 
 /**
  * Which account a session is. The panel's payload — what `/session` passes
@@ -158,7 +144,7 @@ export function isChannelGateExemptPath(pathname: string): boolean {
  * session the route falls back to carries `telegramId` and no `id`. See
  * `ReiwaSession`.
  */
-export function channelGateAccountKey(session: ReiwaSession): string {
+function channelGateAccountKey(session: ReiwaSession): string {
   if (typeof session.id === "string" && session.id.length > 0) return `id:${session.id}`;
   if (typeof session.telegramId === "string" && session.telegramId.length > 0) {
     return `telegram:${session.telegramId}`;
@@ -482,15 +468,19 @@ function MiniAppChannelGate({ children, fallback }: ChannelGateProps) {
   // sleeps and the wall clock does not, so the countdown reads the wall clock
   // whenever it is drawn and never counts below zero.
   const heldUntil = gate.phase === "walled" ? gate.retryAt : null;
-  const [, redraw] = useReducer((ticks: number) => ticks + 1, 0);
-  useEffect(() => {
-    if (heldUntil === null) return;
+  const subscribeHold = useCallback((redraw: () => void) => {
+    if (heldUntil === null) return () => {};
     const timer = setInterval(() => {
-      redraw();
       endHoldIfOver();
+      redraw();
     }, 1_000);
     return () => clearInterval(timer);
   }, [heldUntil, endHoldIfOver]);
+  const secondsLeft = useSyncExternalStore(
+    subscribeHold,
+    () => heldUntil === null ? null : Math.max(0, Math.ceil((heldUntil - Date.now()) / 1000)),
+    () => null,
+  );
 
   const view = decideView(isChannelGateExemptPath(pathname), isLoading, subject !== null, gate.phase);
 
@@ -534,7 +524,7 @@ function MiniAppChannelGate({ children, fallback }: ChannelGateProps) {
         unavailable={gate.check === "manual" || gate.notice === "rate-limited"}
         notice={gate.notice}
         toldSeconds={gate.toldSeconds}
-        secondsLeft={gate.retryAt === null ? null : Math.max(0, Math.ceil((gate.retryAt - Date.now()) / 1000))}
+        secondsLeft={secondsLeft}
         onCheck={press}
       />
     );

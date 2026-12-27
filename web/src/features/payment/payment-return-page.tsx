@@ -18,7 +18,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { Clock, ExternalLink } from "lucide-react";
@@ -33,7 +33,6 @@ import { Button } from "@/components/ui/button";
 import { useMotionPreference } from '@/lib/motion/use-motion-preference';
 import { useBranding } from "@/lib/branding-provider";
 import { formatDate, openExternalUrl } from "@/lib/utils";
-import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { readPendingCheckout, readPendingCheckoutReturnTo, readPendingCheckoutLabel, clearPendingCheckout } from "@/lib/pending-checkout";
 import { markPushPromptEligible } from "@/features/push-prompt/push-prompt-storage";
 import {
@@ -42,6 +41,7 @@ import {
   readSubscriptionProvisioningReceipt,
   shouldTrackSubscriptionProvisioningReceipt,
 } from "@/lib/subscription-provisioning-receipt";
+import { invalidatePaymentReturnSuccessQueries } from './payment-return-queries'
 
 /**
  * `awaiting-charge`: an SBP subscription confirmed in the bank whose first
@@ -62,24 +62,6 @@ const PROVISIONING_REDIRECT_MS = 900;
  * reason the delay differs — nothing else on the screen changed.
  */
 const CASHBACK_REDIRECT_MS = 6000;
-
-/**
- * Every successful payment can change both the subscription snapshot and its
- * exact action policy (notably trial -> ordinary after UPGRADE).
- */
-export async function invalidatePaymentReturnSuccessQueries(
-  queryClient: Pick<QueryClient, "invalidateQueries">,
-): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.detail }),
-    queryClient.invalidateQueries({ queryKey: subscriptionQueryKeys.all }),
-    queryClient.invalidateQueries({
-      queryKey: subscriptionQueryKeys.actionPolicyRoot,
-    }),
-    queryClient.invalidateQueries({ queryKey: ["devices"] }),
-    queryClient.invalidateQueries({ queryKey: ["session"] }),
-  ]);
-}
 
 export default function PaymentReturnPage() {
   const navigate = useNavigate();
@@ -582,7 +564,7 @@ function SuccessState({
       </div>
 
       {/* Confetti particles */}
-      {festive && <ConfettiParticles color={primary} count={mode === "expressive" ? 20 : 12} />}
+      {festive && <ConfettiParticles key={mode} color={primary} count={mode === "expressive" ? 20 : 12} />}
 
       <div role="status" aria-live="polite">
         <h2 className="text-xl font-semibold" style={{ color: primary }}>
@@ -779,7 +761,7 @@ function FailedState({
 // ─── Confetti Particles ─────────────────────────────────────────────────────
 
 function ConfettiParticles({ color, count }: { color: string; count: number }) {
-  const particles = Array.from({ length: count }, (_, i) => {
+  const [particles] = useState(() => Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * 360;
     const distance = 60 + Math.random() * 40;
     const x = Math.cos((angle * Math.PI) / 180) * distance;
@@ -787,7 +769,7 @@ function ConfettiParticles({ color, count }: { color: string; count: number }) {
     const size = 4 + Math.random() * 4;
     const delay = Math.random() * 0.3;
     return { x, y, size, delay, angle };
-  });
+  }));
 
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">

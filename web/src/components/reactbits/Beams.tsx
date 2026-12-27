@@ -16,7 +16,8 @@ import { Canvas, useFrame, RootState } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { degToRad } from 'three/src/math/MathUtils.js';
 
-import { BudgetedDpr, releaseFiberRoot, type FiberDpr } from './fiber-render-scale';
+import { BudgetedDpr, type FiberDpr } from './fiber-render-scale';
+import { releaseFiberRoot } from './fiber-cleanup';
 
 type UniformValue = THREE.IUniform<unknown> | unknown;
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, SVGProps } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +33,7 @@ export default function PointsExchangePage() {
   const [giftCode, setGiftCode] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [targetSubscriptionId, setTargetSubscriptionId] = useState<string | null>(null)
-  const [exchangeIntentKey, setExchangeIntentKey] = useState(() => createIdempotencyKey('points'))
+  const exchangeIntent = useRef<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
 
   const typeLabel = (type: string) => t(`pointsExchange.types.${type}.label`, { defaultValue: type })
@@ -60,16 +60,15 @@ export default function PointsExchangePage() {
     () => (allSubscriptions?.subscriptions ?? []).filter((subscription) => subscription.status === 'ACTIVE'),
     [allSubscriptions?.subscriptions],
   )
-  const targetSignature = activeSubscriptions.map((subscription) => subscription.id).join('|')
   const needsSubscriptionTarget = selectedType === 'SUBSCRIPTION_DAYS' || selectedType === 'TRAFFIC'
 
-  useEffect(() => {
-    if (targetSubscriptionId && activeSubscriptions.some((subscription) => subscription.id === targetSubscriptionId)) return
-    setTargetSubscriptionId(activeSubscriptions[0]?.id ?? null)
-  }, [activeSubscriptions, targetSignature, targetSubscriptionId])
+  if (!activeSubscriptions.some((item) => item.id === targetSubscriptionId)) {
+    const first = activeSubscriptions[0]?.id ?? null
+    if (first !== targetSubscriptionId) setTargetSubscriptionId(first)
+  }
 
   useEffect(() => {
-    setExchangeIntentKey(createIdempotencyKey('points'))
+    exchangeIntent.current = null
   }, [selectedType, points, targetSubscriptionId])
 
   const mutation = useMutation({
@@ -77,7 +76,7 @@ export default function PointsExchangePage() {
       selectedType!,
       parseInt(points, 10),
       needsSubscriptionTarget ? targetSubscriptionId ?? undefined : undefined,
-      exchangeIntentKey,
+      exchangeIntent.current ??= createIdempotencyKey('points'),
     ),
     onSuccess: (result) => {
       if (result.success === false) {
@@ -98,7 +97,7 @@ export default function PointsExchangePage() {
       }
       setSelectedType(null)
       setPoints('')
-      setExchangeIntentKey(createIdempotencyKey('points'))
+      exchangeIntent.current = null
     },
     onError: () => toast.error(t('pointsExchange.error')),
   })

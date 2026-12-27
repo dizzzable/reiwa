@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
@@ -184,7 +184,7 @@ export function HintController({ audience }: { readonly audience: HintDevice | n
   });
   /** The answer above, reachable from inside `ask`'s async body. */
   const tourBusy = useRef(tourIsBusy);
-  tourBusy.current = tourIsBusy;
+  useLayoutEffect(() => { tourBusy.current = tourIsBusy; }, [tourIsBusy]);
   /**
    * An ask that was turned away because the tour was on screen or due.
    *
@@ -479,7 +479,7 @@ export function HintController({ audience }: { readonly audience: HintDevice | n
       if (skippedUndrawable.current) return;
       skippedUndrawable.current = true;
       void closeHint(next.deliveryId, 'dismissed').then(() => {
-        if (alive.current) void ask();
+        if (alive.current) void askRef.current?.();
       });
       return;
     }
@@ -505,9 +505,9 @@ export function HintController({ audience }: { readonly audience: HintDevice | n
     drawn.current.add(next.deliveryId);
     setHint(next);
     void markHintShown(next.deliveryId);
-  }, [audience, claimSlot, i18n?.language, navigate, releaseSlot, t]);
+  }, [audience, claimSlot, drainSuppressed, i18n?.language, navigate, releaseSlot, t]);
 
-  askRef.current = ask;
+  useLayoutEffect(() => { askRef.current = ask; }, [ask]);
 
   // ── THE TUTORIAL LET GO ───────────────────────────────────────────────
   //

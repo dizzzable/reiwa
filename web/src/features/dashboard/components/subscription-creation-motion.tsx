@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,11 +25,6 @@ import {
 import type { ResolvedSubscriptionCardVisual } from "./subscription-card-visual";
 import "./subscription-card-motion.css";
 
-export {
-  SUBSCRIPTION_CREATION_TIMING,
-  resolveNextSubscriptionCreationWake,
-  resolveSubscriptionCreationState,
-} from "./subscription-card-motion-policy";
 export type {
   ResolveNextSubscriptionCreationWakeInput,
   ResolveSubscriptionCreationStateInput,
@@ -110,7 +106,10 @@ export function SubscriptionCreationMotion({
   const studio = !reducedMotion && selection && selection.effect !== "classic" ? selection : null;
   const scale = reducedMotion || !selection ? 1 : selection.durationMs / 5600;
   const accent = selection && selection.color !== "theme" ? accentColor(selection.color, visual.primary) : visual.primary;
-  const startTimeRef = useRef(Date.now());
+  const startTimeRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    startTimeRef.current ??= Date.now();
+  }, []);
   const canHandoff =
     !failed && backendReady && readySubscription !== null;
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -120,7 +119,7 @@ export function SubscriptionCreationMotion({
   const completedRef = useRef(false);
 
   useEffect(() => {
-    if (canHandoff && readySinceMs === null) {
+    if (canHandoff && readySinceMs === null && startTimeRef.current !== null) {
       setReadySinceMs(Math.max(0, Date.now() - startTimeRef.current) / scale);
     }
   }, [canHandoff, readySinceMs, scale]);
@@ -169,17 +168,15 @@ export function SubscriptionCreationMotion({
   );
 
   useEffect(() => {
-    if (nextWakeElapsedMs === null) return;
-    const currentElapsed = Math.max(
-      0,
-      Date.now() - startTimeRef.current,
-    );
+    const startedAt = startTimeRef.current;
+    if (nextWakeElapsedMs === null || startedAt === null) return;
+    const currentElapsed = Math.max(0, Date.now() - startedAt);
     const delay = Math.max(1, nextWakeElapsedMs * scale - currentElapsed);
     const timer = window.setTimeout(() => {
       // A rounded browser clock can still read 599 ms at the 600 ms wake.
       // Reusing the same checkpoint would leave the effect without a timer.
       // Advance at least to this boundary and catch up after a suspended tab.
-      setElapsedMs(Math.max(nextWakeElapsedMs, (Date.now() - startTimeRef.current) / scale));
+      setElapsedMs(Math.max(nextWakeElapsedMs, (Date.now() - startedAt) / scale));
     }, delay);
     return () => window.clearTimeout(timer);
   }, [nextWakeElapsedMs, scale]);
@@ -364,6 +361,8 @@ export function SubscriptionCreationMotion({
           active={effectActive !== false}
           refreshKey={showReadyContent ? "ready" : "pending"}
           frame={() => {
+            // The child reads its first frame before the parent layout effect.
+            if (startTimeRef.current === null) return { progress: 0, settled: false };
             const progress = Math.min(1, (Date.now() - startTimeRef.current) / studio.durationMs);
             return { progress, settled: progress >= 1 };
           }} />

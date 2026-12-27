@@ -643,14 +643,17 @@ export default function SupportPage() {
   // `/support?ticket=<id>` (mini-app or web). Jump straight into that ticket so
   // the user sees the reply that prompted the notification, then strip the
   // param so a refresh / back doesn't re-trigger it.
-  useEffect(() => {
-    const ticketId = searchParams.get('ticket')
-    if (!ticketId) return
+  const ticketId = searchParams.get('ticket')
+  if (ticketId && (ticketId !== selectedTicketId || view !== 'chat')) {
     setSelectedTicketId(ticketId)
     setView('chat')
-    searchParams.delete('ticket')
-    setSearchParams(searchParams, { replace: true })
-  }, [searchParams, setSearchParams])
+  }
+  useEffect(() => {
+    if (!ticketId) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('ticket')
+    setSearchParams(next, { replace: true })
+  }, [ticketId, searchParams, setSearchParams])
 
   if (view === 'create') {
     return (

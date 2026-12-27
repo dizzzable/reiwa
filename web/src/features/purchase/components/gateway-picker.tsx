@@ -42,7 +42,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 /** A price the way the quote prints it: the symbol, two decimals and the currency. */
-export function formatPaymentAmount(price: number | string, currency: string): string {
+function formatPaymentAmount(price: number | string, currency: string): string {
   return `${CURRENCY_SYMBOLS[currency] ?? ""}${Number(price).toFixed(2)} ${currency}`;
 }
 

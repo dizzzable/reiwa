@@ -181,7 +181,8 @@ export function useCardEffectSlot(
 ): CardEffectSlot {
   const rationed = requiresWebGL(effect);
   const [node, setNode] = useState<Element | null>(null);
-  const [onScreen, setOnScreen] = useState(false);
+  const [intersecting, setOnScreen] = useState(false);
+  const onScreen = intersecting || (node !== null && typeof IntersectionObserver === "undefined");
   const [granted, setGranted] = useState(false);
 
   const ref = useCallback((next: Element | null) => setNode(next), []);
@@ -191,10 +192,7 @@ export function useCardEffectSlot(
     // No observer at all (very old engine, a non-browser render target) must
     // not mean "no card ever animates". Fall back to the pre-budget answer:
     // treat it as on screen and let the budget decide.
-    if (typeof IntersectionObserver === "undefined") {
-      setOnScreen(true);
-      return;
-    }
+    if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => setOnScreen(entry?.isIntersecting === true),
       { threshold: 0.01 },

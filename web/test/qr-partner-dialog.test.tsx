@@ -25,7 +25,8 @@ vi.mock("motion/react", () => ({
   useReducedMotion: () => motion.reduce,
 }));
 
-import { ENLARGED_PARTNER_QR_PIXELS, PartnerQrDialog } from "@/features/partner/components/partner-qr-dialog";
+import { PartnerQrDialog } from "@/features/partner/components/partner-qr-dialog";
+import { ENLARGED_PARTNER_QR_PIXELS } from "@/features/partner/components/partner-qr-size";
 import { QR_STYLE_PLAIN } from "@/lib/qr-style";
 
 const LINK = "https://t.me/reiwa_bot?start=ad_abc123";

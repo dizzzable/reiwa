@@ -19,7 +19,8 @@
  * also come from this origin — a service worker can only ever be same-origin,
  * but that is a claim about browsers, and checking it is one comparison.
  */
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { useCommittedRef } from "@/hooks/use-committed-ref";
 import { useNavigate } from "react-router";
 
 import { sanitizeNextDestination } from "@/lib/next-destination";
@@ -68,8 +69,7 @@ export function useServiceWorkerNavigate(): void {
   // The latest `navigate`, read when a message arrives: react-router hands down
   // a new one on every pathname, and re-registering the listener on each would
   // be churn for nothing.
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
+  const navigateRef = useCommittedRef(navigate);
 
   useEffect(() => {
     if (typeof navigator === "undefined") return;
@@ -92,5 +92,5 @@ export function useServiceWorkerNavigate(): void {
     };
     container.addEventListener("message", onMessage);
     return () => container.removeEventListener("message", onMessage);
-  }, []);
+  }, [navigateRef]);
 }

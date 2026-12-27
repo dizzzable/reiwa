@@ -45,7 +45,8 @@ export function SpotlightOverlay({
   padding = 8,
   onClick,
 }: SpotlightOverlayProps) {
-  const [rect, setRect] = useState<Rect>(FALLBACK_RECT);
+  const [measuredRect, setRect] = useState<Rect>(FALLBACK_RECT);
+  const rect = targetSelector ? measuredRect : FALLBACK_RECT;
 
   // Continuously track the target's position via a requestAnimationFrame
   // loop. Measuring only once (on step change) left the highlight stale when
@@ -55,10 +56,7 @@ export function SpotlightOverlay({
   // cheap (a getBoundingClientRect + a guarded setState) and guarantees the
   // ring always sits exactly on the live element, including during scroll.
   useEffect(() => {
-    if (!targetSelector) {
-      setRect(FALLBACK_RECT);
-      return;
-    }
+    if (!targetSelector) return;
 
     let frame = 0;
     const measure = () => {

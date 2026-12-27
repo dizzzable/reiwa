@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { questAction } from "../src/features/dashboard/components/quests-icon";
+import { questAction } from "../src/features/dashboard/components/quest-action";
 
 /**
  * A linking quest must land on the linking form, not the settings hub.

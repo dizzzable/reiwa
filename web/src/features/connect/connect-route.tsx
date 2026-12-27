@@ -23,16 +23,10 @@ import { useQuery } from '@tanstack/react-query'
 import { getConnectPage } from '@/lib/api-client'
 import { CONNECT_PAGE_QUERY_KEY } from '@/features/dashboard/connect-door'
 
-import { readCatalog, readConnectScreenMode } from './connect-catalog'
 import ConnectPage from './connect-page'
+import { connectScreenFor } from './connect-screen'
 
 const ConnectWizard = lazy(() => import('./wizard/connect-wizard'))
-
-/** The screen a catalog payload asks for; `page` for anything the walk could not be built from. */
-export function connectScreenFor(payload: unknown, view: string | null): 'page' | 'wizard' {
-  if (view === 'page') return 'page'
-  return readConnectScreenMode(payload) === 'interactive' && readCatalog(payload) !== null ? 'wizard' : 'page'
-}
 
 export default function ConnectRoute() {
   const [searchParams] = useSearchParams()

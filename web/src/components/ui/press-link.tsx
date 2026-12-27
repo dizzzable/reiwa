@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import { cn } from '@/lib/utils'
 import { PressWatermark } from './press-watermark'
-import { stadiumClasses, type ButtonSize, type ButtonVariant } from './stadium-button'
+import { stadiumClasses, type ButtonSize, type ButtonVariant } from './stadium-classes'
 
 interface PressLinkProps {
   /** Router destination. A real `<a href>` — middle-click and "open in new tab" work. */

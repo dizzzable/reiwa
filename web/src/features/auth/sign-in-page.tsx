@@ -86,37 +86,34 @@ export default function SignInPage() {
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // A document-navigation auth flow (for example, OAuth in Telegram's
-  // browser) is redirected here by the server on 429. Preserve the same
-  // countdown UX as the regular XHR sign-in flow.
-  useEffect(() => {
-    const rawRetryAfter = searchParams.get('retry_after')
-    if (searchParams.get('rate_limited') !== '1' || !rawRetryAfter) return
-    const seconds = Number.parseInt(rawRetryAfter, 10)
-    if (!Number.isSafeInteger(seconds) || seconds <= 0) return
-    setRateLimitSeconds(seconds)
-    setError(t('auth.rateLimited', { seconds }))
-    searchParams.delete('rate_limited')
-    searchParams.delete('retry_after')
-    setSearchParams(searchParams, { replace: true })
-  }, [searchParams, setSearchParams, t])
-
-  // Surface an external-auth failure passed back by the BFF as `?error=...`
-  // (denied / ext_email_unverified / ext_state / ext_failed / ext_unavailable),
-  // then strip the param so a refresh doesn't re-show it.
-  useEffect(() => {
-    const extError = searchParams.get('error')
-    if (!extError) return
-    setError(
-      extError === 'denied'
+  // Capture a new redirect once, including a second login on this same page.
+  const retrySeconds = Number.parseInt(searchParams.get('retry_after') ?? '', 10)
+  const limited = searchParams.get('rate_limited') === '1' && Number.isSafeInteger(retrySeconds) && retrySeconds > 0
+  const externalError = searchParams.get('error')
+  const [handledLocation, setHandledLocation] = useState<string | null>(null)
+  if ((limited || externalError) && handledLocation !== location.key) {
+    setHandledLocation(location.key)
+    if (limited) {
+      setRateLimitSeconds(retrySeconds)
+      setError(t('auth.rateLimited', { seconds: retrySeconds }))
+    } else {
+      setError(externalError === 'denied'
         ? t('auth.errorExternalDenied')
-        : extError === 'ext_email_unverified'
+        : externalError === 'ext_email_unverified'
           ? t('auth.errorExternalEmailUnverified')
-          : t('auth.errorExternal'),
-    )
-    searchParams.delete('error')
-    setSearchParams(searchParams, { replace: true })
-  }, [searchParams, setSearchParams, t])
+          : t('auth.errorExternal'))
+    }
+  }
+  useEffect(() => {
+    if (!limited && !externalError) return
+    const next = new URLSearchParams(searchParams)
+    if (limited) {
+      next.delete('rate_limited')
+      next.delete('retry_after')
+    }
+    if (externalError) next.delete('error')
+    setSearchParams(next, { replace: true })
+  }, [externalError, limited, searchParams, setSearchParams])
 
   // Countdown timer for rate limiting
   useEffect(() => {

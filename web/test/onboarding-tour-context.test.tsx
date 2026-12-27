@@ -20,6 +20,7 @@
  * forever and keep everything waiting on it hidden.
  */
 
+import { motionDomProps } from "./motion-dom-props";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -46,14 +47,10 @@ vi.mock("@/hooks/use-session", () => ({
 }));
 vi.mock("motion/react", async () => {
   const { createElement } = await import("react");
-  const strip = (props: Record<string, unknown>): Record<string, unknown> => {
-    const { initial, animate, exit, transition, whileTap, whileHover, layout, ...rest } = props;
-    return rest;
-  };
   return {
     motion: new Proxy(
       {},
-      { get: (_target, tag: string) => (props: Record<string, unknown>) => createElement(tag, strip(props)) },
+      { get: (_target, tag: string) => (props: Record<string, unknown>) => createElement(tag, motionDomProps(props)) },
     ),
     AnimatePresence: ({ children }: { children?: ReactNode }) => children,
   };
