@@ -65,7 +65,7 @@ The operator controls profile photos and mobile tabs in **Rezeis → WEB Reiwa �
 
 ## Updating
 
-[Reiwa v0.9.7.73](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.73) refreshes open calculation cards and restores the offline shell. Update [Rezeis v0.9.7.91](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.91) and its worker first. Public images disable the old built-in NEIX pilot. [Check your distribution](neix-connect.md) before updating.
+[Rezeis 0.9.7.92](https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.92) + [Reiwa 0.9.7.74](https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.74) — Motion Studio, Shader Studio and the [official NEIX catalog](neix-connect.md). Back up PostgreSQL and upgrade the panel and worker first. Verify three migrations since 0.9.7.91, then upgrade Reiwa and its bot.
 
 Extensions are opt-in. Set `REZEIS_EXTENSIONS_PREVIEW=true` only in the Rezeis API environment on a test instance. Open **System → Extensions** as DEV with `settings:edit`. A profile tab appears after activation on a compatible panel. [Extensions guide](https://rezeiwa.rest/en/docs/modules/how-to/extensions/).
 

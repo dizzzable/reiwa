@@ -10,6 +10,8 @@
   <a href="docs/neix-connect.md">NEIX Connect · вход, уведомления и управление устройствами</a>
 </p>
 
+<p align="center"><a href="https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.74"><strong>v0.9.7.74</strong></a> · <a href="https://rezeiwa.rest/docs/modules/how-to/branding/">Motion Studio &amp; Shader Studio</a> · <a href="https://rezeiwa.rest/docs/modules/how-to/neix-connect/">NEIX Premium &amp; Connect</a> · <a href="https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.92">Плагины</a></p>
+
 <p align="center">
   <a name="-quick-start"></a><a name="-возможности"></a><a name="-готовые-docker-образы"></a><a name="-контракт-брендинга-web-reiwa"></a>
   <a href="https://rezeiwa.rest/docs/"><img src="https://img.shields.io/badge/%D0%94%D0%BE%D0%BA%D1%83%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F-24262b?style=flat&amp;logo=readthedocs&amp;logoColor=white" alt="Документация"></a>
