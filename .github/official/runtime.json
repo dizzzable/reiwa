@@ -1,6 +1,6 @@
 {
   "product": "reiwa",
-  "version": "0.9.7.74",
-  "source": "32708d73ceedacf55f4bf375f5159fac1b8ce1085e4a874f420d11cefb37ae7c",
-  "image": "sha256:97454aaad2b1c6db7907e920e57955cd55bcccbc1fb7229d83cbb0e1c7fcc0c8"
+  "version": "0.9.7.75",
+  "source": "367304bcac6f8db32f19e01908bd605ce36bb9a7ca8429b17f9b3a605441de5e",
+  "image": "sha256:6b9a658a7aca495f80f840ab6a7a06e4ec5ae8eb255897347bb7df344d6715bf"
 }
