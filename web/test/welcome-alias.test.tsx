@@ -130,13 +130,16 @@ function address(): string {
   return `${window.location.pathname}${window.location.search}`;
 }
 
-/** Lets the redirects, lazy pages and requests of the flow run to their end. */
-async function settle(): Promise<void> {
-  for (let pass = 0; pass < 40; pass += 1) {
+/** A cold lazy import may outlast any fixed number of event-loop turns. */
+async function settle(legal = false): Promise<void> {
+  const ready = () => legal ? container?.querySelector("header button") : renderedPage();
+  const deadline = performance.now() + 3000;
+  while (!ready() && performance.now() < deadline) {
     await act(async () => {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
     });
   }
+  expect(ready(), `Route did not settle at ${address()}`).toBeTruthy();
 }
 
 /** What `useAdAttribution` does at the app root in production: ask for the session. */
@@ -179,7 +182,7 @@ async function open(url: string): Promise<void> {
       </QueryClientProvider>,
     );
   });
-  await settle();
+  await settle(window.location.pathname === "/legal");
 }
 
 function noSession(): void {
