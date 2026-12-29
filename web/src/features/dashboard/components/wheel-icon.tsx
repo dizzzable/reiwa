@@ -20,20 +20,22 @@ import { CircleDot } from "lucide-react";
 import { getWheel } from "@/lib/api-client";
 import { useIconDecor } from "@/lib/icon-decor";
 import { cn } from "@/lib/utils";
+import { isReadDenied } from "@/lib/read-failure";
+import { activityTile } from "./quick-action-style";
 
-export function WheelIcon() {
+export function WheelIcon({ labeled = false }: { labeled?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   // Above the early return below — hook order is not linted in this tree.
   const decor = useIconDecor("wheel");
 
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["wheel"],
     queryFn: getWheel,
     staleTime: 60_000,
   });
 
-  if (!data?.enabled) return null;
+  if (!data?.enabled || isReadDenied(error)) return null;
   const WheelGlyph = decor.Glyph ?? CircleDot;
 
   return (
@@ -42,14 +44,15 @@ export function WheelIcon() {
       onClick={() => navigate("/wheel")}
       aria-label={t("wheel.title")}
       className={cn(
-        "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
+        labeled ? activityTile : "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
         decor.effectClass,
       )}
       style={decor.wrapperStyle}
     >
       <WheelGlyph className="h-4 w-4" style={decor.glyphStyle} />
+      {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("wheel.title")}</span>}
       {data.canSpin ? (
-        <span aria-hidden className="absolute right-1 top-1 flex h-2 w-2">
+        <span aria-hidden data-ready-reward="" className="absolute right-1 top-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full rounded-full bg-(--brand-ink) opacity-60 motion-safe:animate-ping" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-(--brand-ink)" />
         </span>

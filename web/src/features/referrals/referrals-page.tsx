@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { referralTerms } from "./reward-terms";
 import { ShareLinksHero } from "./components/share-links-hero";
 import { useShareLinks } from "./use-share-links";
 import { StatRow } from "./components/stat-row";
@@ -52,6 +53,8 @@ export default function ReferralsPage() {
   // приглашениям» that is a single-use invite, not the permanent code.
   const shareLinks = useShareLinks();
 
+  const terms = referralTerms(summary, t);
+  const unavailable = summary?.program?.enabled === false || summary?.programAvailable === false;
   const totalInvited = summary?.totalReferrals ?? 0;
   const qualified = summary?.qualifiedReferrals ?? 0;
   const pointsBalance = summary?.pointsBalance ?? (summary && "points" in summary && typeof summary.points === "number" ? summary.points : 0);
@@ -74,17 +77,19 @@ export default function ReferralsPage() {
       {/* Header */}
       <div className="px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
         <h1 className="text-lg font-semibold">{t("referrals.title")}</h1>
-        <p className="text-xs text-muted-foreground">{t("referrals.subtitle")}</p>
+        <p className="text-xs text-muted-foreground">{t(unavailable ? "referrals.unavailable" : "referrals.subtitle")}</p>
       </div>
 
       {/* Invite link hero */}
-      <ShareLinksHero links={shareLinks} brandName={branding.brandName} />
+      {(!unavailable || summary?.admissionRequiresInvite) && (
+        <ShareLinksHero links={shareLinks} brandName={branding.brandName} />
+      )}
 
       {/* Stat rows — each metric on its own full-width line */}
       <div className="mx-5 mt-5 space-y-2.5">
         <StatRow
           icon={Users}
-          iconColor="#8b5cf6"
+          iconColor="var(--brand-ink)"
           value={totalInvited}
           label={t("referrals.invited")}
           sublabel={`${qualified} ${t("referrals.qualified").toLowerCase()}`}
@@ -92,7 +97,7 @@ export default function ReferralsPage() {
         />
         <StatRow
           icon={Star}
-          iconColor="#f59e0b"
+          iconColor="var(--brand-ink)"
           value={pointsBalance}
           label={t("referrals.points")}
           sublabel={t("referrals.pointsBalance")}
@@ -164,7 +169,18 @@ export default function ReferralsPage() {
             <DialogDescription>{t("referrals.howItWorksSub")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
-            {[1, 2, 3, 4].map((step) => (
+            {terms.length > 0 && (
+              <dl className="divide-y divide-[var(--color-border-soft)] rounded-[var(--radius-card)] border border-[var(--color-border-soft)] bg-[var(--color-surface-high)] px-3">
+                {terms.map(({ id, label, value }) => (
+                  <div key={id} className="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm">
+                    <dt className="flex-1">{label}</dt>
+                    <dd className="font-semibold tabular-nums text-[var(--brand-ink-text)]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {unavailable && <p className="text-sm text-[var(--brand-muted-foreground)]">{t("referrals.unavailable")}</p>}
+            {!unavailable && (terms.length ? [1, 2, 3] : [1, 2]).map((step) => (
               <div key={step} className="flex items-start gap-3">
                 <div
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
@@ -176,7 +192,7 @@ export default function ReferralsPage() {
                   {step}
                 </div>
                 <p className="text-sm leading-relaxed text-[var(--brand-muted-foreground)]">
-                  {t(`referrals.step${step}`)}
+                  {step === 3 ? t("referrals.qualification") : t(`referrals.step${step}`)}
                 </p>
               </div>
             ))}

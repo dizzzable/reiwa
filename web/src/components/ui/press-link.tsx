@@ -8,6 +8,7 @@ import { stadiumClasses, type ButtonSize, type ButtonVariant } from './stadium-c
 interface PressLinkProps {
   /** Router destination. A real `<a href>` — middle-click and "open in new tab" work. */
   to: string
+  state?: unknown
   variant?: ButtonVariant
   size?: ButtonSize
   /** Holographic watermark text; the torch follows the cursor of the enclosing `<PressPlate>`. */
@@ -25,13 +26,14 @@ interface PressLinkProps {
  * `<PressPlate>` to get the dent under the cursor.
  */
 export const PressLink = forwardRef<HTMLAnchorElement, PressLinkProps>(function PressLink(
-  { to, variant = 'primary', size = 'md', watermark, className, children },
+  { to, state, variant = 'primary', size = 'md', watermark, className, children },
   ref,
 ) {
   return (
     <Link
       ref={ref}
       to={to}
+      state={state}
       className={cn(stadiumClasses({ variant, size, fullWidth: true }), className)}
     >
       {watermark ? <PressWatermark text={watermark} /> : null}

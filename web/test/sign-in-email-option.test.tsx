@@ -18,6 +18,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  locales: ["ru", "en"],
   login: vi.fn(),
   getPlatformPolicy: vi.fn(),
 }));
@@ -77,25 +78,20 @@ vi.mock("motion/react", () => {
     "layout",
     "layoutId",
   ]);
+  // Stable element types preserve the focused input across validation renders.
   return {
-    motion: new Proxy(
-      {},
-      {
-        get: (_target, tag: string) =>
-          ({ children, ...props }: { readonly children?: ReactNode } & Record<string, unknown>) =>
-            createElement(
-              tag,
-              Object.fromEntries(Object.entries(props).filter(([name]) => !MOTION_ONLY.has(name))),
-              children,
-            ),
-      },
-    ),
+    motion: Object.fromEntries(["form", "div", "p", "span"].map(tag => [
+      tag,
+      ({ children, ...props }: { readonly children?: ReactNode } & Record<string, unknown>) =>
+        createElement(tag, Object.fromEntries(Object.entries(props).filter(([name]) => !MOTION_ONLY.has(name))), children),
+    ])),
   };
 });
 vi.mock("@/lib/branding-provider", () => ({
   useBranding: () => ({
     botUsername: "reiwa_bot",
     emailEnabled: false,
+    locales: api.locales,
     // The CTA stencils the operator's brand name inside the pill; the watermark
     // layer must be present for the accessible-name case below.
     branding: { brandName: "Reiwa" },
@@ -107,13 +103,14 @@ vi.mock("@/components/ui/entry-background", () => ({ EntryBackground: () => null
 vi.mock("@/components/ui/entry-brand-tile", () => ({ EntryBrandTile: () => null }));
 
 import SignInPage from "../src/features/auth/sign-in-page";
+import { en } from "../src/i18n/en";
 import { ru } from "../src/i18n/ru";
 
 const i18n = i18next.createInstance();
 await i18n.use(initReactI18next).init({
   lng: "ru",
   fallbackLng: "ru",
-  resources: { ru: { translation: ru } },
+  resources: { ru: { translation: ru }, en: { translation: en } },
   interpolation: { escapeValue: false },
 });
 
@@ -197,6 +194,41 @@ async function submit(): Promise<void> {
   });
   await settle();
 }
+
+it("focuses missing fields without attempting authentication and keeps input when switching languages", async () => {
+  api.getPlatformPolicy.mockResolvedValue({ accessMode: "PUBLIC", emailRegistration: true });
+  mount();
+  await settle();
+  const login = field("#signin-username");
+  const password = field("#signin-password");
+  await submit();
+  expect(document.activeElement).toBe(login);
+  expect(container?.textContent).toContain(ru.auth.identifierMissing);
+  expect(container?.textContent).not.toContain(ru.auth.invalidCredentials);
+  await typeInto(login, "reader@example.org");
+  await submit();
+  expect(document.activeElement).toBe(password);
+  expect(login?.hasAttribute("aria-invalid")).toBe(false);
+  expect(password?.getAttribute("aria-invalid")).toBe("true");
+  try {
+    await act(async () => container?.querySelector<HTMLButtonElement>('button[lang="en"]')?.click());
+    expect(container?.textContent).toContain(en.auth.passwordMissing);
+    expect(login?.value).toBe("reader@example.org");
+    expect(api.login).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => { await i18n.changeLanguage("ru"); });
+    localStorage.removeItem("reiwa_locale");
+  }
+});
+
+it("respects a single language set by the operator", async () => {
+  api.locales = ["ru"];
+  try {
+    mount();
+    await settle();
+    expect(container?.querySelector('button[lang]')).toBeNull();
+  } finally { api.locales = ["ru", "en"]; }
+});
 
 describe("the sign-in form with the panel's e-mail switch", () => {
   it("names the one field «Логин или e-mail» and sends either identifier through it", async () => {

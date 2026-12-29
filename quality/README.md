@@ -1,5 +1,11 @@
 # Cabinet browser checks
 
+## Entry screens / Вход и регистрация
+
+Run `npm run test:entry` against the built SPA to check Reiwa #28. It measures the card before and after registration expands and on return to sign-in. Use `QUALITY_BROWSERS=chromium,webkit,firefox` to cover all three engines. No live API is used.
+
+После сборки кабинета запустите `npm run test:entry`. Проверка повторяет переход с экрана входа на регистрацию и обратно в классическом и двухколоночном оформлении, с плагином и без него. Учётные записи не создаются.
+
 Build web first with Node 26. Run npm ci --ignore-scripts and npm test in this folder with Chrome installed. The Chromium job uses the local Chrome channel. Set QUALITY_BROWSERS=chromium,firefox,webkit to include the Playwright browser builds matching the pinned playwright-core. QUALITY_DIST and QUALITY_REPORT optionally select the local distribution and output directory. No backend, credentials, bots or live traffic are needed.
 
 The suite measures the JavaScript requested on first display (raw bytes) and dashboard calls, records screenshots and checks the card against a small theme color reference and its own return state. It asserts the subscription request count and checks ordering of secondary reads. A synthetic trial verifies actual canvas draws, severe stalls and reduced motion. Paint intervals on a CI machine are a regression signal only. Check physical devices before release. Review any threshold or reference change alongside the screenshots and the impact on older devices. The suite does not upload images.

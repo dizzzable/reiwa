@@ -82,10 +82,12 @@ export default function PrivacyPage() {
   // refresh doesn't re-open it. Decision lives in `resolvePrivacyDeepLink`.
   const deepLinkTarget = searchParams.get("link");
   const link = resolvePrivacyDeepLink(deepLinkTarget, { emailEnabled, brandingLoading });
+  const [missedEmail, setMissedEmail] = useState(false);
   const [handledLink, setHandledLink] = useState<string | null>(null);
   const readyLink = link.consumed ? deepLinkTarget : null;
   if (readyLink !== handledLink) {
     setHandledLink(readyLink);
+    if (readyLink) setMissedEmail(readyLink === "email" && !emailEnabled);
     if (link.open !== null) setActiveSheet(link.open);
   }
   useEffect(() => {
@@ -118,6 +120,11 @@ export default function PrivacyPage() {
 
       {/* Menu items */}
       <div className="mx-5 space-y-1.5">
+        {missedEmail && !emailEnabled && (
+          <p role="status" className="rounded-(--radius-card) bg-(--color-surface-high) px-4 py-3 text-sm text-(--brand-foreground)">
+            {t("settings.emailUnavailable")}
+          </p>
+        )}
         {hasLogin ? (
           <PrivacyItem
             icon={<Key className="h-5 w-5" />}

@@ -592,6 +592,8 @@ export interface ReferralProgram {
    * one that gets granted.
    */
   reward: { type: 'POINTS' | 'EXTRA_DAYS'; amount: number } | null;
+  /** Absent on older panels and for a disabled second tier. */
+  secondReward?: { type: 'POINTS' | 'EXTRA_DAYS'; amount: number };
 }
 
 export interface ReferralSummary {

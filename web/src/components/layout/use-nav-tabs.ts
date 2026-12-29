@@ -68,7 +68,8 @@ export function useNavTabs(): readonly NavTab[] {
     const settingsPrefix = ["/settings"];
     if (!visible.has("plans")) subsPrefix.push("/plans", "/purchase");
     if (!visible.has("devices")) subsPrefix.push(DEVICE_NAV_ROUTE);
-    if (!visible.has("activity")) settingsPrefix.push("/activity");
+    const activityPrefix = ["/activity", "/events", "/wheel"];
+    if (!visible.has("activity")) settingsPrefix.push(...activityPrefix);
     if (!visible.has("promo")) settingsPrefix.push("/promo");
     if (!visible.has("support")) settingsPrefix.push("/support");
     // Referrals is the one POLYMORPHIC destination: the same slot resolves to
@@ -132,7 +133,7 @@ export function useNavTabs(): readonly NavTab[] {
         icon: Activity,
         label: t("bottomNav.activity"),
         testId: "tab-activity",
-        matchPrefix: ["/activity"],
+        matchPrefix: activityPrefix,
       },
       promo: {
         to: "/promo",

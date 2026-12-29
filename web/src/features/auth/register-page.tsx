@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { Eye, EyeOff, Mail } from 'lucide-react'
@@ -25,10 +25,11 @@ import { GuestTariffsLink } from '@/features/plans/guest-tariffs-link'
 import { postAuthDestination, readNextDestination } from '@/lib/next-destination'
 import { AccessModeBanner } from '@/components/access-mode-banner'
 import { PolicyWaitNote } from '@/components/policy-wait-note'
-import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { DEFAULT_ENTRY_SETTINGS } from '@/lib/entry-settings'
+import { entryFrame } from './entry-frame'
+import { EntryLanguage } from './entry-language'
 import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
 import { validateLoginName, validateNewPassword } from './credential-rules'
-import { cn } from '@/lib/utils'
 import { MAIN_CONTENT_ID, SkipToContentLink } from '@/components/layout/skip-to-content-link'
 
 // ── Validation ────────────────────────────────────────────────────────────────
@@ -76,8 +77,10 @@ export default function RegisterPage() {
   const { branding } = brandingContext
   // Defensive, as on the sign-in screen: a partial branding context renders the
   // shipped composition instead of crashing on the first switch read.
-  const layout = useEntryLayout('register', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS)
+  const location = useLocation()
+  const layout = useEntryLayout('register', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS, location.state)
   const { entry } = layout
+  const frame = entryFrame(entry)
   const {
     registrationBlocked,
     restricted,
@@ -370,22 +373,9 @@ export default function RegisterPage() {
       <main
         id={MAIN_CONTENT_ID}
         tabIndex={-1}
-        className={cn(
-          'relative z-10 mx-auto flex min-h-full w-full flex-col justify-center py-8',
-          // «Две панели», as on /sign-in: one row from `lg` up, the classic
-          // centred column below it, and no visual pane on a phone.
-          entry.format === 'split' && 'lg:mx-0 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-start lg:py-0',
-        )}
+        className={frame.main}
       >
-        <div
-          className={cn(
-            'flex w-full flex-col justify-center',
-            ENTRY_DENSITY_CLASS[entry.density].column,
-            entry.format === 'split'
-              ? ['lg:w-1/2 lg:max-w-none lg:px-14', entry.side === 'right' && 'lg:order-2']
-              : ENTRY_WIDTH_CLASS[entry.width],
-          )}
-        >
+        <div className={frame.column}>
         {/* The mark above the sheet, exactly as on /sign-in: the operator's
             logo (or the Reiwa mark) with a light traced from its own silhouette
             — not a "+" glyph inside a glowing square. The tile fades itself in,
@@ -407,17 +397,13 @@ export default function RegisterPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.08 }}
-          className={cn(
-            'w-full',
-            entry.format === 'split' && ENTRY_WIDTH_CLASS[entry.width],
-            ENTRY_DENSITY_CLASS[entry.density].sheet,
-            entry.sheet === 'glass' && 'entry-panel',
-          )}
+          className={frame.card}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
           data-sdk-entry={layout.skin ? '' : undefined}
           style={layout.skin}
         >
+          <EntryLanguage locales={brandingContext.locales} />
           <div className="mb-5 text-center">
             {/* The operator's own heading and line, exactly as on /sign-in: the
                 panel's «Экран входа» promises its texts on the sign-in AND the
@@ -744,7 +730,7 @@ export default function RegisterPage() {
           <div className="mt-5 flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-[color:var(--brand-muted-foreground)]">
               {t('register.hasAccount')}{' '}
-              <Link to="/sign-in" className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
+              <Link to="/sign-in" state={layout.nextFrame} className="text-(--brand-ink-text) hover:text-(--brand-ink-text) transition-colors">
                 {t('register.signIn')}
               </Link>
             </p>

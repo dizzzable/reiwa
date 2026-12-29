@@ -183,7 +183,7 @@ export const createGuestTicket = async (input: {
 
 export const getGuestConversation = (resume?: string) =>
   apiClient
-    .get<GuestTicket>("/support/guest", resume ? { params: { resume } } : undefined)
+    .get<GuestTicket | null>("/support/guest", { params: resume ? { resume } : { optional: "1" } })
     .then((r) => r.data);
 
 /**

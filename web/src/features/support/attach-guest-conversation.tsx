@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  * Rendered on both ends of that flow: `/support` (where the conversation
  * SHOULD appear once claimed) and `/support/guest` (where it already does, for
  * a visitor who is signed in). Renders nothing when there is no conversation
- * to claim — `404` is the ordinary answer for almost everybody — and nothing
+ * to claim (null on a fresh device, 404 on older servers) and nothing
  * without a session, because the route needs the account as well as the cookie.
  */
 export function AttachGuestConversation({ className }: { readonly className?: string } = {}) {

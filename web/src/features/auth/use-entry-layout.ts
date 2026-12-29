@@ -52,9 +52,13 @@ function parse(raw: unknown) {
 
 // A cosmetic request must never delay sign-in, trigger session refresh or
 // move a field after interaction. Never send the page query or credentials.
-export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings) {
+export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings, state?: unknown) {
+  // A hint from the previous form avoids painting the operator's base width
+  // between routes. No plugin data or credentials are carried into the next form.
+  const hint = state && typeof state === 'object' && 'entryWidth' in state ? state.entryWidth : null
+  const pendingWidth = hint === 'narrow' || hint === 'medium' || hint === 'wide' ? hint : null
   const { i18n } = useTranslation()
-  const [card, setCard] = useState<EntryCard>()
+  const [card, setCard] = useState<EntryCard | null>()
   const [links, setLinks] = useState(false)
   const [expanded, setExpanded] = useState<boolean>()
   useEffect(() => {
@@ -63,7 +67,11 @@ export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings
       controller.abort()
       setExpanded(old => old ?? true)
     }
-    const timer = setTimeout(() => controller.abort(), 1500)
+    const timer = setTimeout(() => {
+      if (controller.signal.aborted) return
+      controller.abort()
+      setCard(null)
+    }, 1500)
     const stop = () => {
       window.removeEventListener('keydown', interacted, true)
       window.removeEventListener('pointerdown', interacted, true)
@@ -73,17 +81,18 @@ export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings
     void fetch('/api/v1/extension-entry/cabinet.' + screen, {
       signal: controller.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     }).then(response => response.ok ? response.json() : null).then(raw => {
-      if (!controller.signal.aborted) setCard(parse(raw) ?? undefined)
-    }).catch(() => undefined).finally(() => { clearTimeout(timer); stop() })
+      if (!controller.signal.aborted) setCard(parse(raw) ?? null)
+    }).catch(() => { if (!controller.signal.aborted) setCard(null) }).finally(() => { clearTimeout(timer); stop() })
     return () => { controller.abort(); clearTimeout(timer); stop() }
   }, [screen])
   const locale = i18n.language?.startsWith('ru') ? 'ru' : 'en'
   const auth = card?.auth
   const first = auth?.layout === 'providers-first'
   const fold = !!(first && base.showProviders && links && auth?.collapse)
-  const entry = auth ? {
+  const entry: EntrySettings = auth ? {
     ...base, sheet: auth.sheet ?? base.sheet, density: auth.density ?? base.density, width: auth.width ?? base.width,
-  } : base
-  return { auth, skin: skinStyle(card?.skin), entry, first, fold, setLinks, expanded: expanded ?? false, setExpanded,
+  } : card === undefined && pendingWidth ? { ...base, width: pendingWidth } : base
+  const nextFrame = auth?.width ? { entryWidth: auth.width } : undefined
+  return { nextFrame, auth, skin: skinStyle(card?.skin), entry, first, fold, setLinks, expanded: expanded ?? false, setExpanded,
     title: card?.title[locale], subtitle: (screen === 'register' && auth?.registerMessage ? auth.registerMessage : card?.message)?.[locale] }
 }

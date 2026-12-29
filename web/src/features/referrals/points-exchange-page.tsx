@@ -6,6 +6,7 @@ import { motion } from 'motion/react'
 import { Coins, Calendar, Zap, Tag, HardDrive, History, Loader2, Check, Copy, ArrowLeft } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { getAllSubscriptions, getPointsExchangeOptions, exchangePoints, getReferralSummary } from '@/lib/api-client'
+import { exchangeRate, exchangeValue } from './reward-terms'
 import { PointsHistoryDialog } from './components/points-history-dialog'
 import { StadiumButton } from '@/components/ui/stadium-button'
 import { BackButton } from '@/components/ui/back-button'
@@ -37,7 +38,6 @@ export default function PointsExchangePage() {
   const [historyOpen, setHistoryOpen] = useState(false)
 
   const typeLabel = (type: string) => t(`pointsExchange.types.${type}.label`, { defaultValue: type })
-  const typeUnit = (type: string) => t(`pointsExchange.types.${type}.unit`, { defaultValue: '' })
 
   const { data: options, isLoading } = useQuery({
     queryKey: ['points-exchange-options'],
@@ -246,7 +246,7 @@ export default function PointsExchangePage() {
                 </div>
                 <div className="flex-1 text-left">
                   <p className="font-medium text-sm">{typeLabel(type.type)}</p>
-                  <p className="text-xs text-[var(--brand-muted-foreground)]">{t('pointsExchange.rate', { cost: type.pointsCost, unit: typeUnit(type.type) })}</p>
+                  <p className="text-xs text-[var(--brand-muted-foreground)]">{exchangeRate(t, type.type, type.pointsCost)}</p>
                 </div>
                 {!type.available && <span className="text-[10px] text-[var(--brand-muted-foreground)]">{t('pointsExchange.unavailableShort')}</span>}
               </button>
@@ -287,7 +287,7 @@ export default function PointsExchangePage() {
                 )}
               />
               {isGift ? (
-                <p className="text-[10px] text-[var(--brand-muted-foreground)]">{t('pointsExchange.giftFixedHint', { cost: selectedOption?.pointsCost })}</p>
+                <p className="text-[10px] text-[var(--brand-muted-foreground)]">{t('pointsExchange.giftFixedHint', { rate: exchangeRate(t, 'GIFT_SUBSCRIPTION', selectedOption?.pointsCost ?? 0) })}</p>
               ) : (
                 <div className="flex justify-between text-[10px] text-[var(--brand-muted-foreground)]">
                   <span>{t('pointsExchange.min', { value: selectedOption?.minPoints })}</span>
@@ -324,7 +324,7 @@ export default function PointsExchangePage() {
             <div className="rounded-xl bg-[var(--color-surface-high)] p-4 text-center">
               <p className="text-xs text-[var(--brand-muted-foreground)] mb-1">{t('pointsExchange.youReceive')}</p>
               <p className="text-2xl font-bold text-(--brand-ink-text)">
-                {computedValue} {selectedType ? typeUnit(selectedType) : ''}
+                {selectedType ? exchangeValue(t, selectedType, computedValue) : computedValue}
               </p>
             </div>
           </div>

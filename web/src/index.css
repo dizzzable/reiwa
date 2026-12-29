@@ -521,6 +521,10 @@ body {
 }
 .bottom-nav-floating .bottom-nav-pill {
   pointer-events: auto;
+  /* Overlay the operator's translucent surface on a matching tinted base.
+     This keeps the floating slot clear and the text behind the pill legible only in the scroll area. */
+  background-color: var(--brand-surface-high, var(--color-surface-high));
+  background-color: color-mix(in srgb, var(--brand-surface-high) 76%, var(--color-surface-high));
 }
 
 /* dvh height helpers (Tailwind v4 has h-dvh, but keep a class for raw CSS) */
@@ -977,6 +981,11 @@ body {
    the live pill (measured — the foil was there, just washed out); the coarse
    gradient keeps a different hue on neighbouring letters, which is what reads
    as a hologram. The fine stripes on top are sparkle, not colour. */
+/* Leave the foil visible at the edges, with a quiet area behind the label. */
+.entry-sign-in .press-wm {
+  -webkit-mask-image: linear-gradient(90deg, #fff, #fff 12%, transparent 32%, transparent 68%, #fff 88%, #fff);
+  mask-image: linear-gradient(90deg, #fff, #fff 12%, transparent 32%, transparent 68%, #fff 88%, #fff);
+}
 .press-wm {
   position: absolute;
   inset: 0;

@@ -185,6 +185,7 @@ describe("PrivacyPage cold-load deep link", () => {
       });
 
       expect(search).toBe("");
+      expect(container?.querySelector('[role="status"]')).not.toBeNull();
       expect(container?.textContent ?? "").not.toContain(EMAIL_FORM);
     } finally {
       vi.useRealTimers();

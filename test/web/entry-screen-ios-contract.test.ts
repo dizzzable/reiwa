@@ -423,8 +423,19 @@ describe("entry forms scroll inside themselves", () => {
       ).toMatch(/className="[^"]*\bentry-scroller\b/);
       // …and the column inside it fills that height and centres, so a short
       // form still looks identical with the keyboard closed.
+      const shared = screen === "sign-in-page" || screen === "register-page";
+      const frame = shared
+        ? stripComments(readFileSync(new URL("entry-frame.ts", AUTH), "utf8"), "entry-frame.ts")
+        : source;
+      if (shared) {
+        expect(source).toContain("const frame = entryFrame(entry)");
+        for (const part of ["main", "column", "card"]) expect(source).toContain("className={frame." + part + "}");
+        expect(frame).toMatch(/min-h-full w-full flex-col items-center justify-center/);
+        expect(frame).toContain("flex w-full flex-col items-center justify-center");
+        expect(frame).toContain("lg:items-stretch");
+      }
       expect(
-        source,
+        frame,
         `${screen} lost the min-h-full/justify-center column, so its content no longer centres when the keyboard is closed`,
       ).toMatch(/min-h-full[^"]*justify-center|justify-center[^"]*min-h-full/);
       // The old shell clipped instead of scrolling.

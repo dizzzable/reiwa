@@ -1204,6 +1204,7 @@ export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
     "branding.cardPattern",
     "branding.cornerRadii",
     "branding.fontFamily",
+    "branding.headerActions",
     "branding.iconColorMode",
     "branding.iconColors",
     "branding.iconDecor",

@@ -40,7 +40,10 @@ const routerState = vi.hoisted(() => ({
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
+  useTranslation: () => ({
+    t: (key: string, opts?: { lng?: string }) => opts?.lng ? opts.lng + "/" + key : key,
+    i18n: { language: "ru" },
+  }),
   // `@/i18n/i18n` installs this plugin at module scope. Its real job is to
   // re-render consumers on `languageChanged`; the module still requires
   // something of the documented `{ type: '3rdParty', init }` shape to start.
@@ -68,7 +71,7 @@ vi.mock("@/hooks/use-session", () => ({
 }));
 vi.mock("@/hooks/use-is-desktop", () => ({ useIsDesktop: () => false }));
 vi.mock("@/lib/api-client", () => ({
-  updateLanguage: vi.fn(),
+  updateLanguage: vi.fn(async () => undefined),
   getNotifications: vi.fn(async () => ({ items: [], total: 0 })),
   getPaymentMethods: vi.fn(async () => ({
     methods: paymentMethodsState.methods,
@@ -79,7 +82,7 @@ vi.mock("@/lib/api-client", () => ({
 // The module's own list, not a copy: `SettingsPage` draws the switcher from
 // `languageOptionsFor(locales)`, and a hand-written stand-in could offer
 // something the real bundle does not carry. Only the write is stubbed — it
-// touches `localStorage` and i18next, and no case here changes language.
+// touches `localStorage` and i18next.
 vi.mock("@/i18n/i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/i18n/i18n")>()),
   setLocale: vi.fn(),
@@ -115,6 +118,7 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogDescription: ({ children }: { readonly children: ReactNode }) => <p>{children}</p>,
 }));
 
+import { toast } from "sonner";
 import SettingsPage from "../src/features/settings/settings-page";
 
 let container: HTMLDivElement;
@@ -161,6 +165,24 @@ async function render(): Promise<void> {
 function dialog(): HTMLElement | null {
   return container.querySelector("[data-testid='dialog']");
 }
+
+it("keeps activity reachable and omits unavailable email linking from the profile", async () => {
+  await render();
+  expect(container.textContent).toContain("settings.privacyWithoutEmail");
+  expect(container.textContent).toContain("bottomNav.activity");
+});
+
+it("uses the chosen language for the confirmation even before i18n rerenders", async () => {
+  await render();
+  const button = (label: string) => {
+    const target = Array.from(container.querySelectorAll("button")).find(el => el.textContent?.includes(label));
+    if (!target) throw new Error("Missing " + label);
+    return target;
+  };
+  act(() => button("settings.language").click());
+  act(() => button("common.languageEn").click());
+  expect(toast.success).toHaveBeenCalledWith("en/settings.languageUpdated");
+});
 
 describe("the install deep link", () => {
   it("opens nothing when the parameter is absent", async () => {

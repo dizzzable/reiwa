@@ -51,7 +51,7 @@ async function probe(name: string) {
     default: function Probe() {
       const location = useLocation();
       return (
-        <p data-probe="page" data-location={`${location.pathname}${location.search}`}>
+        <p data-probe="page" data-location={`${location.pathname}${location.search}${location.hash}`}>
           {name}
         </p>
       );
@@ -225,10 +225,21 @@ describe("every page the panel offers for a «Mini App» button", () => {
     expect(rendered().page).toBe(page);
   });
 
+  it("resolves the contest alias without dropping the selected draw or anchor", async () => {
+    await renderApp("/contests?draw=8#results");
+    expect(rendered().page).toBe("events");
+    expect(container?.querySelector('[data-probe="page"]')?.getAttribute('data-location')).toBe("/events?draw=8#results");
+  });
+
   it("is on the list once", () => {
     const routes = MINI_APP_PAGES.map(([route]) => route);
     expect(new Set(routes).size).toBe(routes.length);
   });
+});
+
+it("keeps the query on the short FAQ link", async () => {
+  await renderApp("/faq?topic=mobile");
+  expect(rendered()).toEqual({page: "faq", location: "/settings/faq?topic=mobile"});
 });
 
 describe("a path the cabinet has no page for", () => {

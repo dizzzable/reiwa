@@ -756,6 +756,7 @@ export interface Branding {
   avatarUpload?: boolean;
   avatarUseLogo?: boolean;
   navCollapseOnScroll?: boolean;
+  headerActions?: readonly ("promo" | "quests" | "wheel" | "contests")[];
 }
 
 export interface PublicConfig {

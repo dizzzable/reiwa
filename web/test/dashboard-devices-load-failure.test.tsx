@@ -50,11 +50,12 @@ vi.mock("motion/react", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api-client", () => api);
 vi.mock("@/hooks/use-session", () => ({ useSession: () => ({ session: null }) }));
+const access = vi.hoisted(() => ({ known: true, headerActions: undefined as string[] | undefined }));
 vi.mock("@/lib/branding-provider", () => ({
-  useBranding: () => ({ branding: { brandName: "Reiwa", logoUrl: null } }),
+  useBranding: () => ({ branding: { brandName: "Reiwa", logoUrl: null, headerActions: access.headerActions } }),
 }));
 vi.mock("@/lib/use-access-mode", () => ({
-  useAccessMode: () => ({ purchasesBlocked: false, restricted: false }),
+  useAccessMode: () => ({ known: access.known, purchasesBlocked: false, restricted: false }),
 }));
 vi.mock("@/components/access-mode-banner", () => ({ AccessModeBanner: () => null }));
 vi.mock("@/components/ui/reiwa-logo", () => ({ ReiwaLogo: () => null }));
@@ -197,6 +198,8 @@ beforeEach(() => {
   // while passing in isolation. Microtasks drain ahead of timers, so this puts
   // the re-render inside the open act scope regardless of the wall clock.
   notifyManager.setScheduler(queueMicrotask);
+  access.known = true;
+  access.headerActions = undefined;
   api.getAllSubscriptions.mockReset();
   api.getActionPolicy.mockReset();
   api.getSubscriptionDevices.mockReset();
@@ -215,6 +218,19 @@ afterEach(() => {
 });
 
 describe("DashboardPage first visit with motion enabled", () => {
+  it.each(["unknown policy", "disabled shortcuts"])("hides secondary actions with %s", async (reason) => {
+    access.known = reason !== "unknown policy";
+    if (access.known) access.headerActions = [];
+    api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });
+    render();
+    await settle();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 160)); });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(container?.querySelector('[aria-label="card.actions.buy"]')).toBeTruthy();
+    expect(container?.querySelector('[aria-label="card.actions.promo"]')).toBeNull();
+    expect(container?.querySelector("[data-quests-icon]")).toBeNull();
+  });
+
   it("fails promptly and allows retry after a refused read without waiting for the slow path", async () => {
     api.getAllSubscriptions.mockRejectedValueOnce({ response: { status: 503 } });
     api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });

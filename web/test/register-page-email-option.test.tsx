@@ -38,6 +38,7 @@ vi.hoisted(() => {
 
 vi.mock("@/lib/api-client", () => api);
 vi.mock("react-router", () => ({
+  useLocation: () => ({ state: null }),
   Link: ({ children }: { readonly children?: ReactNode }) => <a>{children}</a>,
   useNavigate: () => vi.fn(),
 }));

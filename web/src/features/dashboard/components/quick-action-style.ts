@@ -1,0 +1,2 @@
+/** Larger, labelled versions of the same operator-decorated dashboard buttons. */
+export const activityTile = "relative flex min-h-14 w-full min-w-0 items-center gap-2 rounded-[var(--radius-item)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] px-3 py-2 text-start text-sm font-medium text-[color:var(--brand-foreground)] motion-safe:transition-colors hover:border-(--brand-ink)/40 [&_svg]:shrink-0 [&_svg]:text-(--brand-ink-text)";

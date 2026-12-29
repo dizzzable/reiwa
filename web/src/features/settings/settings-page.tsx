@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import {
+  Activity,
   ChevronRight,
   CircleHelp,
   BookOpen,
@@ -29,6 +30,7 @@ import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { updateLanguage, getNotifications, getPaymentMethods } from "@/lib/api-client";
 import { supportUnreadTotal } from "@/lib/support-unread";
 import { hasManageablePaymentMethods } from "@/lib/api-client/payment-methods";
+import { normalizeNavItems } from "@/components/layout/nav-config";
 import { setLocale, languageOptionsFor } from "@/i18n/i18n";
 import { profileStatusOf } from "@/lib/profile-status";
 import { useBranding } from "@/lib/branding-provider";
@@ -54,7 +56,7 @@ function SettingsHome() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { session } = useSession();
-  const { branding, locales, themeMode, canChooseThemeMode, setThemeMode } = useBranding();
+  const { branding, emailEnabled, locales, themeMode, canChooseThemeMode, setThemeMode } = useBranding();
   // The languages the OPERATOR offers, from `locales` in the public config, and
   // not the two options this dialog used to hardcode: the panel's list is an
   // operator's decision, and one who listed a single language saw a choice they
@@ -125,7 +127,7 @@ function SettingsHome() {
   function changeLang(lang: "en" | "ru") {
     setLocale(lang);
     updateLanguage(lang.toUpperCase()).catch(() => {});
-    toast.success(t("settings.languageUpdated"));
+    toast.success(t("settings.languageUpdated", { lng: lang }));
     setShowLangDialog(false);
   }
 
@@ -190,12 +192,22 @@ function SettingsHome() {
       >
         <div className="min-w-0 space-y-5">
           <ProfileGroup title={t("settings.groups.account")}>
+            {!normalizeNavItems(branding.navItems ?? []).some((item) => item.id === "activity" && item.visible) && (
+              <MenuItem
+                icon={<Activity className="h-5 w-5" />}
+                iconBg="bg-(--color-surface-high) text-(--brand-ink-text)"
+                tint={iconTint("activity")}
+                label={t("bottomNav.activity")}
+                sublabel={t("settings.activityEntry")}
+                onClick={() => navigate("/activity")}
+              />
+            )}
             <MenuItem
               icon={<Shield className="h-5 w-5" />}
               iconBg="bg-emerald-500/10 text-emerald-400"
               tint={iconTint("privacy")}
               label={t("settings.privacy")}
-              sublabel={t("settings.privacySub")}
+              sublabel={t(emailEnabled ? "settings.privacySub" : "settings.privacyWithoutEmail")}
               onClick={() => navigate("/settings/privacy")}
             />
             <MenuItem

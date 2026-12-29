@@ -57,7 +57,7 @@ const hasPanelFields = existsSync(PANEL_FIELDS);
  * two-repository change; the failure message says how.
  */
 const BRANDING_DELIVERY_DIGEST =
-  'cb4d07512618d84f60134095b4e75dd1bf124606fed479d2c726171a3026499f';
+  '3aa407e2e2e065c9a90454cc6bb899ba88ec608407916d4b66c428ee26bcebd9';
 
 const guardSource = (): string =>
   readFileSync(
@@ -102,7 +102,7 @@ describe('the panel names what the cabinet did not take', () => {
     // THE ANSWER, restated — so editing the constant above to silence a
     // failure has to be done twice, in two places that read differently.
     expect(BRANDING_DELIVERY_DIGEST).toBe(
-      'cb4d07512618d84f60134095b4e75dd1bf124606fed479d2c726171a3026499f',
+      '3aa407e2e2e065c9a90454cc6bb899ba88ec608407916d4b66c428ee26bcebd9',
     );
     expect(canonicalise(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_FORM);
     expect(digestOf(CANONICAL_FIXTURE)).toBe(CANONICAL_FIXTURE_DIGEST);

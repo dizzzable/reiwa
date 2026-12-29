@@ -211,9 +211,16 @@ export function createSupportGuestRouter(deps: {
 
   // GET /support/guest — fetch the conversation bound to the cookie/resume code.
   router.get("/support/guest", async (req: Request, res: Response) => {
+    res.set("Cache-Control", "private, no-store");
     const cookieToken = (req.cookies?.[COOKIE_NAME] as string | undefined) ?? null;
     const token = readToken(req);
     if (token === null) {
+      // Only a passive check for the device's current conversation can be empty.
+      // Keep old callers and explicit recovery links on their original contract.
+      if (req.query["optional"] === "1" && req.query["resume"] === undefined) {
+        res.json(null);
+        return;
+      }
       res.status(404).json({ error: "not_found" });
       return;
     }

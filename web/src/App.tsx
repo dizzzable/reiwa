@@ -58,6 +58,11 @@ function SubscribeAlias() {
   return <Navigate to={`/plans${search}`} replace />;
 }
 
+function ContestsAlias() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/events", search, hash }} replace />;
+}
+
 /**
  * `/welcome` is the sign-in form.
  *
@@ -72,6 +77,11 @@ function SubscribeAlias() {
 function WelcomeAlias() {
   const { search } = useLocation();
   return <Navigate to={`/sign-in${search}`} replace />;
+}
+
+function FaqAlias() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/settings/faq", search, hash }} replace />;
 }
 
 const ContextRouter = lazy(() => import("@/features/auth/context-router"));
@@ -197,6 +207,8 @@ export default function App() {
 
           {/* Public auth pages */}
           <Route path="/welcome" element={<WelcomeAlias />} />
+          <Route path="/contests" element={<ContestsAlias />} />
+          <Route path="/faq" element={<FaqAlias />} />
           <Route path="/sign-in" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/ref/:token" element={<ReferralLinkRedirect />} />

@@ -11,13 +11,13 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { useCommittedRef } from "@/hooks/use-committed-ref";
 import type { CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { motion, useReducedMotion } from "motion/react";
-import { ShoppingCart, TicketPercent } from "lucide-react";
+import { Activity, ShoppingCart, TicketPercent } from "lucide-react";
 
 import { getActionPolicy, getAllSubscriptions,
   getSubscriptionDevices } from "@/lib/api-client";
@@ -66,6 +66,33 @@ import type { Subscription } from "@/types/api";
 const ActivityShortcuts = lazy(() => import('./components/activity-shortcuts').catch(() => ({
   default: () => <></>,
 })));
+const ActivityIndicator = lazy(() => import('./components/activity-indicator').catch(() => ({
+  default: () => <></>,
+})));
+
+function useCompactHeader(enabled: boolean) {
+  const header = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (!enabled || !element) return;
+    const measure = () => {
+      const width = element.clientWidth;
+      if (width > 0) setCompact(width <= 440);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [enabled]);
+  return { header, grouped: enabled && compact };
+}
+
+const DEFAULT_HEADER_ACTIONS = ["promo", "quests", "wheel", "contests"] as const;
 const noSubscriptions: readonly Subscription[] = [];
 
 export default function DashboardPage() {
@@ -73,9 +100,11 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const { session } = useSession();
   const { branding } = useBranding();
-  const { purchasesBlocked, restricted } = useAccessMode();
+  const { purchasesBlocked, restricted, known } = useAccessMode();
   const reduceMotion = useReducedMotion();
   const buyDecor = useIconDecor("buy");
+  const shortcuts = branding.headerActions ?? DEFAULT_HEADER_ACTIONS;
+  const { header, grouped } = useCompactHeader(shortcuts.length > 1);
   const promoDecor = useIconDecor("promo");
   const BuyGlyph = buyDecor.Glyph ?? ShoppingCart;
   const PromoGlyph = promoDecor.Glyph ?? TicketPercent;
@@ -393,7 +422,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-full pb-8">
       {/* Header — brand + welcome on the left, quick-action icons on the right */}
-      <div className="flex items-center justify-between px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
+      <div ref={header} className="dashboard-header flex items-center justify-between gap-3 px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
         <div className="flex min-w-0 items-center gap-2.5">
           {branding.logoUrl ? (
             <img
@@ -449,20 +478,33 @@ export default function DashboardPage() {
               <BuyGlyph className="h-4 w-4" style={buyDecor.glyphStyle} />
             </button>
           </div>
-          <button
-            onClick={() => navigate("/promo")}
-            style={{ ...promoGlowStyle, ...promoDecor.wrapperStyle }}
-            className={cn(
-              "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
-              promoDecor.effectClass,
-            )}
-            data-motion-action=""
-            aria-label={t("card.actions.promo")}
-          >
-            <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
-          </button>
-          {extrasReady && (
-            <Suspense fallback={null}><ActivityShortcuts /></Suspense>
+          {known && !restricted && !grouped && shortcuts.map((item) => item === "promo" ? (
+                <button
+                  key={item}
+                  onClick={() => navigate("/promo")}
+                  style={{ ...promoGlowStyle, ...promoDecor.wrapperStyle }}
+                  className={cn(
+                    "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
+                    promoDecor.effectClass,
+                  )}
+                  data-motion-action=""
+                  aria-label={t("card.actions.promo")}
+                >
+                  <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
+                </button>
+            ) : extrasReady && (
+              <Suspense key={item} fallback={null}><ActivityShortcuts action={item} /></Suspense>
+          ))}
+          {known && !restricted && grouped && (
+            <button type="button" aria-label={t("activity.title")} onClick={() => navigate("/activity")}
+              style={shortcuts.includes("promo") ? promoGlowStyle : undefined}
+              className="dashboard-activity-link relative inline-flex size-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-(--brand-ink-text) transition-colors hover:bg-[color:var(--color-surface-high)]"
+              data-motion-action="">
+              <Activity aria-hidden className="size-4" />
+              {extrasReady && (
+                <Suspense fallback={null}><ActivityIndicator actions={shortcuts} /></Suspense>
+              )}
+            </button>
           )}
           <NotificationBell />
         </div>

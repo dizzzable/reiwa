@@ -348,13 +348,13 @@ function EntryPlaceStrip({ places, paneWidth }: { readonly places: readonly Entr
             className="flex w-[148px] shrink-0 items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 backdrop-blur"
           >
             <img src={flagUrl} alt="" className="h-6 w-8 rounded-[3px] object-cover" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1" title={place.city ? place.city + " · " + name : name}>
               <p className="truncate text-xs font-medium text-[color:var(--brand-foreground)]">
                 {place.city ?? name}
               </p>
-              <p className="truncate text-[11px] text-[color:var(--brand-muted-foreground)]">
-                {name}
-                {place.pingMs === null ? '' : ` · ${place.pingMs} ms`}
+              <p className="flex items-center gap-1 text-[11px] text-[color:var(--brand-muted-foreground)]">
+                {place.city && <span className="min-w-0 truncate">{name}</span>}
+                {place.pingMs !== null && <span className="shrink-0 whitespace-nowrap tabular-nums">{place.pingMs} ms</span>}
               </p>
             </div>
           </div>

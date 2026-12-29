@@ -18,7 +18,9 @@ import { EntryVisualPane } from './entry-visual'
 import { GuestSupportLink } from '@/features/support/guest-support-link'
 import { GuestTariffsLink } from '@/features/plans/guest-tariffs-link'
 import { keepQuery } from '@/lib/keep-query'
-import { DEFAULT_ENTRY_SETTINGS, ENTRY_DENSITY_CLASS, ENTRY_WIDTH_CLASS } from '@/lib/entry-settings'
+import { DEFAULT_ENTRY_SETTINGS } from '@/lib/entry-settings'
+import { entryFrame } from './entry-frame'
+import { EntryLanguage } from './entry-language'
 import { entrySubtitle, entryTitle } from '@/lib/entry-copy'
 import { cn } from '@/lib/utils'
 import { nextDestinationQuery, postAuthDestination, readNextDestination } from '@/lib/next-destination'
@@ -61,6 +63,9 @@ export default function SignInPage() {
   const [prefilledLogin] = useState(() => readSignInHandoff(location.state))
   const [username, setUsername] = useState(prefilledLogin)
   const [password, setPassword] = useState('')
+  const [validate, setValidate] = useState(false)
+  const missingUsername = validate && !username.trim()
+  const missingPassword = validate && !password
   const [error, setError] = useState<string | null>(null)
   // The account has no password yet (imported without one): where its reset
   // link went. Not an error — the way in for the real owner.
@@ -71,8 +76,9 @@ export default function SignInPage() {
   // crash on the first switch it reads.
   const brandingContext = useBranding()
   const { botUsername, branding } = brandingContext
-  const layout = useEntryLayout('login', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS)
+  const layout = useEntryLayout('login', brandingContext.entry ?? DEFAULT_ENTRY_SETTINGS, location.state)
   const { entry } = layout
+  const frame = entryFrame(entry)
   // With e-mail registration on, an address signs in through this same field —
   // the panel takes it as the login. The field, its name and what is sent stay
   // one: only the words say that both identifiers work.
@@ -95,13 +101,13 @@ export default function SignInPage() {
     setHandledLocation(location.key)
     if (limited) {
       setRateLimitSeconds(retrySeconds)
-      setError(t('auth.rateLimited', { seconds: retrySeconds }))
+      setError('auth.rateLimited')
     } else {
       setError(externalError === 'denied'
-        ? t('auth.errorExternalDenied')
+        ? 'auth.errorExternalDenied'
         : externalError === 'ext_email_unverified'
-          ? t('auth.errorExternalEmailUnverified')
-          : t('auth.errorExternal'))
+          ? 'auth.errorExternalEmailUnverified'
+          : 'auth.errorExternal')
     }
   }
   useEffect(() => {
@@ -152,10 +158,14 @@ export default function SignInPage() {
 
       // Basic client-side validation
       const trimmedUsername = username.trim()
+      setValidate(true)
       if (!trimmedUsername || !password) {
-        setError(t('auth.invalidCredentials'))
+        setError(null)
+        setPasswordNotSet(null)
+        e.currentTarget.querySelector<HTMLInputElement>(!trimmedUsername ? '#signin-username' : '#signin-password')?.focus()
         return
       }
+      setValidate(false)
 
       setError(null)
       setPasswordNotSet(null)
@@ -200,19 +210,19 @@ export default function SignInPage() {
           const retryAfter = err.response.data?.retryAfter
           const seconds = typeof retryAfter === 'number' && retryAfter > 0 ? retryAfter : 60
           setRateLimitSeconds(seconds)
-          setError(t('auth.rateLimited', { seconds }))
+          setError('auth.rateLimited')
         } else {
           // Generic error — never reveal which field is wrong
-          setError(t('auth.invalidCredentials'))
+          setError('auth.invalidCredentials')
         }
       } finally {
         setIsSubmitting(false)
       }
     },
-    [username, password, rateLimitSeconds, navigate, queryClient, t],
+    [username, password, rateLimitSeconds, navigate, queryClient],
   )
 
-  const canFold = layout.fold && !prefilledLogin && !error && !passwordNotSet && !isSubmitting
+  const canFold = layout.fold && !prefilledLogin && !validate && !error && !passwordNotSet && !isSubmitting
   const folded = canFold && !layout.expanded
   const isFormDisabled = isSubmitting || rateLimitSeconds > 0
 
@@ -229,24 +239,9 @@ export default function SignInPage() {
       <main
         id={MAIN_CONTENT_ID}
         tabIndex={-1}
-        className={cn(
-          'relative z-10 mx-auto flex min-h-full w-full flex-col items-center justify-center py-8',
-          // «Две панели» (owner, 05.12.2026): from `lg` up the screen is one row
-          // — the form on its side, the operator's visual on the other. Below
-          // `lg` it stays the classic centred column, and the visual is not
-          // rendered at all (no canvas, no clip, no download).
-          entry.format === 'split' && 'lg:mx-0 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-start lg:py-0',
-        )}
+        className={frame.main}
       >
-        <div
-          className={cn(
-            'flex w-full flex-col items-center justify-center',
-            ENTRY_DENSITY_CLASS[entry.density].column,
-            entry.format === 'split'
-              ? ['lg:w-1/2 lg:max-w-none lg:px-14', entry.side === 'right' && 'lg:order-2']
-              : ENTRY_WIDTH_CLASS[entry.width],
-          )}
-        >
+        <div className={frame.column}>
           {/* Logo — the operator can take the mark off the screen. */}
           {entry.showLogo && <EntryBrandTile />}
 
@@ -261,20 +256,13 @@ export default function SignInPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.15 }}
-          className={cn(
-            'flex w-full flex-col',
-            // In the pair the sheet keeps the operator's width instead of
-            // stretching across the half, which would read as a form stretched
-            // to fill.
-            entry.format === 'split' && ENTRY_WIDTH_CLASS[entry.width],
-            ENTRY_DENSITY_CLASS[entry.density].sheet,
-            entry.sheet === 'glass' && 'entry-panel',
-          )}
+          className={frame.card}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
           data-sdk-entry={layout.skin ? '' : undefined}
           style={layout.skin}
         >
+          <EntryLanguage locales={brandingContext.locales} />
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">
               {layout.title ?? entryTitle(entry, t('auth.signInTitle'))}
@@ -317,6 +305,9 @@ export default function SignInPage() {
             </label>
             <input
               id="signin-username"
+              required
+              aria-invalid={missingUsername || undefined}
+              aria-describedby={missingUsername ? 'signin-username-hint' : undefined}
               name="username"
               type="text"
               autoComplete="username"
@@ -327,6 +318,7 @@ export default function SignInPage() {
               placeholder={t(acceptsEmail ? 'auth.usernameOrEmailPlaceholder' : 'auth.usernamePlaceholder')}
               className="glass-input h-11 w-full rounded-xl px-4 text-sm disabled:opacity-50"
             />
+            {missingUsername && <p id="signin-username-hint" role="alert" className="text-sm text-(--brand-foreground)">{t(acceptsEmail ? 'auth.identifierMissing' : 'auth.usernameMissing')}</p>}
           </div>
 
           {/* Password field */}
@@ -341,6 +333,9 @@ export default function SignInPage() {
             </div>
             <input
               id="signin-password"
+              required
+              aria-invalid={missingPassword || undefined}
+              aria-describedby={missingPassword ? 'signin-password-hint' : undefined}
               name="password"
               type="password"
               autoComplete="current-password"
@@ -351,6 +346,7 @@ export default function SignInPage() {
               placeholder={t('auth.passwordPlaceholder')}
               className="glass-input h-11 w-full rounded-xl px-4 text-sm disabled:opacity-50"
             />
+            {missingPassword && <p id="signin-password-hint" role="alert" className="text-sm text-(--brand-foreground)">{t('auth.passwordMissing')}</p>}
           </div>
 
           {/* No password set yet: where the link to set one went. */}
@@ -388,7 +384,7 @@ export default function SignInPage() {
             >
               {rateLimitSeconds > 0
                 ? t('auth.rateLimited', { seconds: rateLimitSeconds })
-                : error}
+                : t(error)}
             </motion.div>
           )}
 
@@ -402,6 +398,9 @@ export default function SignInPage() {
               variant="primary"
               size="lg"
               fullWidth
+              className="entry-sign-in"
+              aria-label={isSubmitting ? t('auth.signingIn') : undefined}
+              aria-busy={isSubmitting}
               loading={isSubmitting}
               disabled={isFormDisabled}
               watermark={branding.brandName}
@@ -439,7 +438,7 @@ export default function SignInPage() {
             {showCreateAccount && (
               <PressPlate className="min-w-0">
                 <PressLink
-                  to={keepQuery('/register')}
+                  to={keepQuery('/register')} state={layout.nextFrame}
                   variant="secondary"
                   size="md"
                   className="px-3 text-[13px] sm:px-4 sm:text-sm"
@@ -453,13 +452,13 @@ export default function SignInPage() {
           </motion.form>
           </div></div>
           {showCreateAccount && layout.auth?.accountButton === 'accent' && (
-            <Link to={keepQuery('/register')} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-[var(--radius-pill)] border border-(--brand-primary) bg-(--brand-primary)/15 px-3 text-center text-sm font-semibold text-(--brand-foreground) transition-colors hover:bg-(--brand-primary)/25">
+            <Link to={keepQuery('/register')} state={layout.nextFrame} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-[var(--radius-pill)] border border-(--brand-primary) bg-(--brand-primary)/15 px-3 text-center text-sm font-semibold text-(--brand-foreground) transition-colors hover:bg-(--brand-primary)/25">
               {t('auth.createAccount')}
             </Link>
           )}
           {folded && showCreateAccount && layout.auth?.accountButton !== 'accent' && (
             <PressPlate className="mt-4 w-full">
-              <PressLink to={keepQuery('/register')} variant="secondary" size="md" watermark={branding.brandName}>
+              <PressLink to={keepQuery('/register')} state={layout.nextFrame} variant="secondary" size="md" watermark={branding.brandName}>
                 {t('auth.createAccount')}
               </PressLink>
             </PressPlate>

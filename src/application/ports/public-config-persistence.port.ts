@@ -557,6 +557,12 @@ function publicConfigChecks(value: Record<string, unknown>): readonly PublicConf
       value["pricingDisplay"] === undefined || isRecord(value["pricingDisplay"])),
     inBranding("planCardStyles", "not-a-valid-plan-card-style-map", () => hasOptionalPlanCardStyles(branding, "planCardStyles")),
     { fields: ["branding.navItems"], run: () => describeNavItems(branding) },
+    inBranding("headerActions", "not-an-allowed-value", () => {
+      const actions = branding["headerActions"];
+      return actions === undefined || (Array.isArray(actions) && actions.length <= 4 &&
+        new Set(actions).size === actions.length &&
+        actions.every((item: unknown) => typeof item === "string" && ["promo", "quests", "wheel", "contests"].includes(item)));
+    }),
     inBranding("navGap", "out-of-range[0..24]", () => hasOptionalNumberInRange(branding, "navGap", 0, 24)),
     inBranding("navMode", "not-an-allowed-value", () =>
       branding["navMode"] === undefined || branding["navMode"] === "classic" || branding["navMode"] === "dynamic"),

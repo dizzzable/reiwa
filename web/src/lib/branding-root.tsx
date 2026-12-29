@@ -418,8 +418,8 @@ export function BrandingProvider({ children }: PropsWithChildren) {
     meta.content = effectiveBranding.bgPrimary;
   }, [effectiveBranding.bgPrimary]);
 
-  // Synchronise i18n with the operator-configured default locale, but only
-  // when the user has not made an explicit choice yet.
+  // A stored choice wins while the operator still offers that language.
+  // Never replace it with a temporary fallback during a cold load.
   useEffect(() => {
     let userChosen: string | null = null;
     try {
@@ -427,12 +427,13 @@ export function BrandingProvider({ children }: PropsWithChildren) {
     } catch {
       /* storage unavailable */
     }
-    if (userChosen) return;
-    const candidate = config.defaultLocale;
-    if (config.locales.includes(candidate) && i18n.language !== candidate) {
-      void i18n.changeLanguage(candidate);
-    }
-  }, [config.defaultLocale, config.locales, i18n]);
+    if (userChosen && (isPlaceholderData || !isSuccess)) return;
+    const available = config.locales.filter(code => code === "ru" || code === "en");
+    const candidate = available.find(code => code === userChosen)
+      ?? available.find(code => code === config.defaultLocale)
+      ?? available[0];
+    if (candidate && i18n.language !== candidate) void i18n.changeLanguage(candidate);
+  }, [config.defaultLocale, config.locales, i18n, isPlaceholderData, isSuccess]);
 
   const value = useMemo<BrandingContextValue>(
     () => ({

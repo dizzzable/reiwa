@@ -102,28 +102,33 @@ export function BottomNav() {
       ) : (
       <div
         data-tour="bottom-nav"
-        className="bottom-nav-pill mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-3xl border-[var(--color-border-soft)] bg-[var(--color-surface-high)] px-1 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
+        className="bottom-nav-pill mx-auto max-w-[calc(100%-1.5rem)] rounded-3xl border-[var(--color-border-soft)] bg-[var(--color-surface-high)] px-1 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.18)]"
         style={{
+          // The preferred width includes both edges and px-1. max-width
+          // caps it on narrow phones before the gaps and tabs share space.
+          width: `calc(${4 * tabs.length + 0.5}rem + ${navGap * (tabs.length - 1) + 2 * BOTTOM_NAV_CAPSULE_BORDER_PX}px)`,
           marginBottom: `${BOTTOM_NAV_CAPSULE_OFFSET_PX}px`,
           borderWidth: `${BOTTOM_NAV_CAPSULE_BORDER_PX}px`,
           paddingTop: `${BOTTOM_NAV_CAPSULE_PADDING_Y_PX}px`,
           paddingBottom: `${BOTTOM_NAV_CAPSULE_PADDING_Y_PX}px`,
         }}
       >
-        <ul className="relative flex" style={{ gap: `${navGap}px` }}>
+        <ul className="relative flex" style={{
+          gap: `clamp(0px, (100% - ${tabs.length * 4}rem) / ${Math.max(1, tabs.length - 1)}, ${navGap}px)`,
+        }}>
           {tabs.map((tab) => {
             const isActive = tab.to === activeTo;
             const Icon = tab.icon;
             const badge = tab.badge ?? 0;
             return (
-              <li key={tab.to} className="relative min-w-0">
+              <li key={tab.to} className="relative min-w-0 flex-1">
                 <NavLink
                   to={tab.to}
                   {...navIntent(tab.to, isActive)}
                   data-testid={tab.testId}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "relative z-10 flex w-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 font-medium transition-colors duration-200 select-none",
+                    "relative z-10 flex w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 font-medium transition-colors duration-200 select-none",
                     isActive
                       ? "text-(--brand-primary-fg)"
                       : "text-[var(--brand-muted-foreground)] hover:text-[var(--brand-foreground)]",
@@ -210,8 +215,10 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
   const space = gapPx + "px";
   const duration = reduced || !widths.length ? "0s" : mode === "soft" ? "160ms" : mode === "expressive" ? "300ms" : "240ms";
   const timing = duration + " cubic-bezier(.22,.75,.22,1)";
-  const width = (i: number) => i === index && !collapsed
-    ? 44 + Math.min(extra - gapPx * count, widths[i] ?? 0) : 44;
+  // Don't clip half a translated word when a five-tab dock has no label room.
+  const labelFits = !available || (widths[index] ?? 0) <= extra - gapPx * count;
+  const width = (i: number) => i === index && !collapsed && labelFits
+    ? 44 + (widths[i] ?? 0) : 44;
   return (
     <div
       data-tour="bottom-nav"
@@ -222,6 +229,7 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
         borderRadius: "var(--radius-pill)",
         marginBottom: BOTTOM_NAV_CAPSULE_OFFSET_PX,
         backdropFilter: "blur(var(--glass-blur, 0px))",
+        WebkitBackdropFilter: "blur(var(--glass-blur, 0px))",
       }}
     >
       <ul ref={list} className="relative isolate flex overflow-x-auto [scrollbar-width:none]" style={{ gap: space }}>
@@ -235,7 +243,7 @@ function DynamicPill({ tabs, activeTo, gap, collapsed }: {
         )}
         {tabs.map((tab, i) => {
           const active = tab.to === activeTo;
-          const expanded = active && !collapsed;
+          const expanded = active && !collapsed && labelFits;
           const Icon = tab.icon;
           const badge = tab.badge ?? 0;
           return (

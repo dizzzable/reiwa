@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node browser.cjs",
+    "test:entry": "node entry.cjs",
     "test:webkit": "node webkit.cjs",
     "test:backgrounds": "node backgrounds.cjs"
   },

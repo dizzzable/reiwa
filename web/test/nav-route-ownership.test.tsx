@@ -72,7 +72,7 @@ const ROUTES: Record<NavDestinationId, readonly string[]> = {
   // BOTH, on purpose — see the header.
   referrals: ["/referrals", "/partner"],
   devices: [DEVICE_NAV_ROUTE],
-  activity: ["/activity"],
+  activity: ["/activity", "/events", "/wheel"],
   promo: ["/promo"],
   support: ["/support"],
   faq: ["/settings/faq"],

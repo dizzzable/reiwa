@@ -86,7 +86,7 @@ function makeApp(
  */
 async function post(
   app: express.Express,
-  opts: { path: string; body: unknown; headers?: Record<string, string>; peer?: string },
+  opts: { method?: 'GET' | 'POST'; path: string; body: unknown; headers?: Record<string, string>; peer?: string },
 ): Promise<{ readonly status: number; readonly body: unknown }> {
   const socket = new Socket();
   Object.defineProperty(socket, 'remoteAddress', {
@@ -95,7 +95,7 @@ async function post(
   });
   const request = new IncomingMessage(socket);
   const payload = Buffer.from(JSON.stringify(opts.body));
-  request.method = 'POST';
+  request.method = opts.method ?? 'POST';
   request.url = opts.path;
   request.headers = {
     host: '127.0.0.1',
@@ -130,6 +130,14 @@ async function post(
   request.push(null);
   return settled;
 }
+
+it('returns an empty optional guest conversation only on a fresh device without a resume link', async () => {
+  const app = makeApp(vi.fn());
+  const get = (suffix: string) => post(app, {method: 'GET', path: '/api/v1/support/guest' + suffix, body: {}});
+  expect(await get('?optional=1')).toEqual({status: 200, body: null});
+  expect((await get('')).status).toBe(404);
+  expect((await get('?optional=1&resume=')).status).toBe(404);
+});
 
 const okCreate = (): ReturnType<typeof vi.fn> =>
   vi.fn(async () => ({ token: 'tok-xyz', resumeCode: 'tok-xyz', ticket: { id: 't-1' } }));

@@ -21,8 +21,10 @@ import { Trophy } from "lucide-react";
 import { getContestIndicators } from "@/lib/api-client";
 import { useIconDecor } from "@/lib/icon-decor";
 import { cn } from "@/lib/utils";
+import { isReadDenied } from "@/lib/read-failure";
+import { activityTile } from "./quick-action-style";
 
-export function ContestsIcon() {
+export function ContestsIcon({ labeled = false }: { labeled?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   // Above the early return below — hook order is not linted in this tree.
@@ -35,7 +37,8 @@ export function ContestsIcon() {
   });
 
   const running = (contests.data ?? []).filter((contest) => contest.status === "ACTIVE");
-  if (running.length === 0) return null;
+  const history = labeled && contests.data?.some(item => item.status === "DRAWN" || item.status === "CANCELLED");
+  if (isReadDenied(contests.error) || (!history && running.length === 0)) return null;
   const open = running.some((contest) => !contest.entered && contest.closed === null);
   const Glyph = decor.Glyph ?? Trophy;
 
@@ -45,14 +48,15 @@ export function ContestsIcon() {
       onClick={() => navigate("/events")}
       aria-label={t("events.title")}
       className={cn(
-        "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
+        labeled ? activityTile : "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
         decor.effectClass,
       )}
       style={decor.wrapperStyle}
     >
       <Glyph className="h-4 w-4" style={decor.glyphStyle} />
+      {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("events.title")}</span>}
       {open ? (
-        <span aria-hidden className="absolute right-1 top-1 flex h-2 w-2">
+        <span aria-hidden data-ready-reward="" className="absolute right-1 top-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full rounded-full bg-(--brand-ink) opacity-60 motion-safe:animate-ping" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-(--brand-ink)" />
         </span>

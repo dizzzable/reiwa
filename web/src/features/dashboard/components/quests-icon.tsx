@@ -49,6 +49,8 @@ import {
 import { useBranding } from "@/lib/branding-provider";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { cn } from "@/lib/utils";
+import { isReadDenied } from "@/lib/read-failure";
+import { activityTile } from "./quick-action-style";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { useIconDecor } from "@/lib/icon-decor";
 import { questAction } from './quest-action'
@@ -78,7 +80,12 @@ const PRESET_ICONS: Record<string, LucideIcon> = {
   install: Download,
 };
 
-export function QuestsIcon(): JSX.Element | null {
+// A provider can be turned off after completion. Never strand an earned reward.
+function availableQuests(quests: QuestCabinetItem[], emailEnabled: boolean | undefined) {
+  return emailEnabled ? quests : quests.filter(q => q.type !== "LINK_EMAIL" || q.claimable);
+}
+
+export function QuestsIcon({ labeled = false }: { labeled?: boolean } = {}): JSX.Element | null {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -86,14 +93,15 @@ export function QuestsIcon(): JSX.Element | null {
   // and a conditional hook here took the whole cabinet down once already.
   const decor = useIconDecor("quests");
 
-  const { data } = useQuery({
+  const { emailEnabled } = useBranding();
+  const { data, error } = useQuery({
     queryKey: ["quests"],
     queryFn: getQuests,
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
-  const quests = data?.quests ?? [];
+  const quests = isReadDenied(error) ? [] : availableQuests(data?.quests ?? [], emailEnabled);
   if (quests.length === 0) return null;
   const unclaimed = quests.filter((q) => q.claimable).length;
   // The operator's glyph, or the sparkle this cabinet ships.
@@ -107,13 +115,15 @@ export function QuestsIcon(): JSX.Element | null {
           offset by `-right-1 -top-1` into the exact area the clip removes, so
           the corner of the number was sliced off. Two jobs, two boxes: the
           button clips its own animation, the wrapper carries the badge. */}
-      <span className={cn("relative inline-flex", decor.effectClass)} style={decor.wrapperStyle}>
+      <span className={cn("relative inline-flex", labeled && "min-w-0", decor.effectClass)} style={decor.wrapperStyle}>
         <button
           onClick={() => setOpen(true)}
           aria-label={t("quests.iconAria")}
-          className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-colors hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]"
+          type="button"
+          className={labeled ? cn(activityTile, "overflow-hidden") : "relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-colors hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]"}
         >
           <QuestsGlyph className="h-4 w-4" style={decor.glyphStyle} />
+          {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("quests.title")}</span>}
           {/* The built-in glint, and it stands down the moment an operator
               configures this icon — including when they configure it to have
               no effect, which is them saying so. Left unconditional it would
@@ -134,7 +144,7 @@ export function QuestsIcon(): JSX.Element | null {
           )}
         </button>
         {unclaimed > 0 && (
-          <span className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-4 min-w-[16px] items-center justify-center">
+          <span data-ready-reward="" className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-4 min-w-[16px] items-center justify-center">
             <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-(--brand-primary) px-1 text-[9px] font-bold leading-none text-(--brand-primary-fg)">
               {unclaimed > 9 ? "9+" : unclaimed}
             </span>
@@ -156,6 +166,9 @@ export function QuestsDialog({ open, onOpenChange, quests, pointsBalance, childr
   pointsBalance?: number;
 }) {
   const { t } = useTranslation();
+  const { emailEnabled } = useBranding();
+  const visible = availableQuests(quests, emailEnabled);
+  if (!visible.length) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {children && <DialogTrigger asChild>{children}</DialogTrigger>}
@@ -173,7 +186,7 @@ export function QuestsDialog({ open, onOpenChange, quests, pointsBalance, childr
         </div>}
 
         <div className="mt-2 max-h-[55vh] space-y-2 overflow-y-auto">
-          {quests.map((quest) => (
+          {visible.map((quest) => (
             <QuestRow key={quest.id} quest={quest} onClose={() => onOpenChange(false)} />
           ))}
         </div>
