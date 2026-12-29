@@ -371,7 +371,7 @@ export default function RegisterPage() {
         id={MAIN_CONTENT_ID}
         tabIndex={-1}
         className={cn(
-          'relative z-10 mx-auto flex min-h-full w-full flex-col justify-center py-8',
+          'relative z-10 mx-auto flex min-h-full w-full flex-col items-center justify-center py-8',
           // «Две панели», as on /sign-in: one row from `lg` up, the classic
           // centred column below it, and no visual pane on a phone.
           entry.format === 'split' && 'lg:mx-0 lg:max-w-none lg:flex-row lg:items-stretch lg:justify-start lg:py-0',
@@ -379,7 +379,7 @@ export default function RegisterPage() {
       >
         <div
           className={cn(
-            'flex w-full flex-col justify-center',
+            'flex w-full flex-col items-center justify-center',
             ENTRY_DENSITY_CLASS[entry.density].column,
             entry.format === 'split'
               ? ['lg:w-1/2 lg:max-w-none lg:px-14', entry.side === 'right' && 'lg:order-2']
