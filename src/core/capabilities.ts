@@ -196,6 +196,11 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     implementedBy: 'web/src/features/extensions/tabs.tsx',
   },
   {
+    id: 'web.extension-business-v35',
+    since: '0.9.7.76',
+    implementedBy: 'web/src/features/extensions/business-games.tsx',
+  },
+  {
     id: 'web.extension-packages-v33',
     since: '0.9.7.76',
     implementedBy: 'web/src/features/extensions/asset-client.ts',

@@ -88,6 +88,7 @@ export type PointsLedgerSource =
   | "QUEST_REWARD"
   | "WHEEL_PRIZE"
   | "CONTEST_PRIZE"
+  | "PLUGIN"
   | "EXCHANGE"
   | "MANUAL_ADJUSTMENT"
   | "ACCOUNT_MERGE"

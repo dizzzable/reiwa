@@ -4,6 +4,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
+import { readGame35, input35 } from '../lib/game35.js';
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
@@ -115,6 +116,18 @@ export function createProfileRouter(deps: {
   });
   router.get("/me/extension-cards", requireSession, async (_req, res) => {
     res.set("Cache-Control", "no-store").json(await notices());
+  });
+
+  router.post("/me/extension-game", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const input = input35.safeParse(req.body);
+    if (!input.success) return res.status(400).json(null);
+    try {
+      if (!adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionCards)) return res.json(null);
+      const identity = resolveUserIdentity(req);
+      const who = identity.userId ? { userId: identity.userId } : { telegramId: identity.telegramId };
+      return res.json(await readGame35(adminClient.user.getExtensionGame(who, input.data)));
+    } catch { return res.status(503).json(null); }
   });
 
   router.post("/me/extension-compute", requireSession, async (req, res) => {

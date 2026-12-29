@@ -139,6 +139,14 @@ afterEach(() => {
 });
 
 describe("points history list", () => {
+  it("recognizes plugin ledger movements", async () => {
+    api.getPointsLedger.mockResolvedValue({
+      items: [{ ...CASHBACK_ROW, source: "PLUGIN", details: { operation: "points.credit" } }], nextCursor: null,
+    });
+    await render();
+    expect(text()).toContain("pointsHistory.sources.PLUGIN");
+  });
+
   it("names every row by its source and signs the delta", async () => {
     api.getPointsLedger.mockResolvedValue(FIRST_PAGE);
     await render();

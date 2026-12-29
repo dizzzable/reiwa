@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
@@ -45,6 +45,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FlagIcon } from "@/components/ui/flag-icon";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+
+const BusinessGames = lazy(() => import("@/features/extensions/business-games"));
 
 export default function SettingsPage() {
   const [params] = useSearchParams();
@@ -182,6 +184,7 @@ function SettingsHome() {
       </motion.div>
 
       <ProfileNotices />
+      {session.id && !session.isBlocked && <Suspense fallback={null}><BusinessGames key={session.id} /></Suspense>}
 
       {/* ── Menu Items ── */}
       <motion.div

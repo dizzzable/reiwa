@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
+import { useSession } from "@/hooks/use-session";
+import { useAccessMode } from "@/lib/use-access-mode";
+import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
+import { gameRequest, gameRequestId, type Game, type GameCommand, type GameEvent, type GameReason } from "@/lib/api-client/extension-game";
+
+type Locale = "ru" | "en";
+const events: Record<GameEvent, Record<Locale, string>> = {
+  registration: { ru: "регистрация в сервисе", en: "service registration" },
+  firstPurchase: { ru: "первая покупка", en: "first purchase" },
+  renewal: { ru: "продление", en: "renewal" },
+  addon: { ru: "покупка допуслуги", en: "add-on purchase" },
+  referral: { ru: "приглашение друга", en: "referral" },
+  login: { ru: "вход раз в день", en: "daily visit" },
+  birthday: { ru: "день рождения", en: "birthday" },
+  refund: { ru: "возврат", en: "refund" },
+  chargeback: { ru: "оспаривание платежа", en: "chargeback" },
+  expiry: { ru: "окончание подписки", en: "subscription expiry" },
+  schedule: { ru: "запуск по расписанию", en: "scheduled run" },
+};
+
+const errors: Record<Exclude<GameReason, "confirm"> | "network", Record<Locale, string>> = {
+  age: { ru: "Пока не хватает стажа в сервисе.", en: "Your account is too new to play." },
+  paid: { ru: "Нужна оплаченная подписка.", en: "A paid subscription is required." },
+  plan: { ru: "Тариф не подходит для игры.", en: "This plan is not eligible." },
+  attempts: { ru: "На сегодня попытки закончились.", en: "No turns left today." },
+  points: { ru: "Недостаточно баллов.", en: "Not enough points." },
+  subscription: { ru: "Проверьте выбранную подписку.", en: "Check the selected subscription." },
+  budget: { ru: "Лимит наград исчерпан.", en: "The reward limit has been reached." },
+  invalid: { ru: "Этот ход недоступен.", en: "This move is unavailable." },
+  stale: { ru: "Состояние игры изменилось. Проверьте данные.", en: "The game changed. Review the current state." },
+  paused: { ru: "Игра приостановлена.", en: "This game is paused." },
+  busy: { ru: "Игра занята. Попробуйте позже.", en: "The game is busy. Try again later." },
+  network: { ru: "Ответ не получен. Проверьте состояние игры перед новым ходом.", en: "No reply. Check your game before taking another turn." },
+};
+
+// Never rely on a package-authored caption alone to describe a real award.
+function awardDetail(award: NonNullable<Game["last"]>, locale: Locale) {
+  const ru = locale === "ru";
+  const n = award.amount.toLocaleString(locale);
+  switch (award.kind) {
+    case "points.credit": return ru ? "Начислено баллов · " + n : "Points credited · " + n;
+    case "subscription.extend": return ru ? "Дней продления · " + n : "Days added · " + n;
+    case "subscription.traffic.add": return ru ? "Добавлено ГБ · " + n : "GB added · " + n;
+    case "subscription.devices.add": return ru ? "Новых слотов устройств · " + n : "Device slots added · " + n;
+    case "discount.grant": return (ru ? "Скидка · " : "Discount · ") + n + "%";
+    case "promocode.issue": return ru ? "Промокод на продление, дней · " + n : "Promo code for extra days · " + n;
+    case "notification.send.self": return ru ? "Сообщение в кабинете" : "Inbox message";
+    default: return null;
+  }
+}
+
+function pointCost(value: number, locale: Locale) {
+  const count = value.toLocaleString(locale);
+  if (locale === "en") return count + (value === 1 ? " point" : " points");
+  const category = new Intl.PluralRules("ru").select(value);
+  return count + (category === "one" ? " балл" : category === "few" ? " балла" : " баллов");
+}
+
+const actionStyle = "min-h-11 rounded-[var(--radius-pill)] px-4 py-2 text-sm font-medium disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--brand-primary) motion-safe:transition-colors";
+const primary = actionStyle + " bg-(--brand-primary) text-(--brand-primary-fg)";
+const secondary = actionStyle + " border border-(--color-border-soft) bg-(--color-surface-high) hover:border-(--brand-primary)";
+const muted = "text-sm text-(--brand-muted-foreground)";
+
+function subscribe(refresh: () => void) {
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("offline", refresh);
+  window.addEventListener("online", refresh);
+  return () => {
+    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("offline", refresh);
+    window.removeEventListener("online", refresh);
+  };
+}
+
+function visible() {
+  return navigator.onLine && !document.hidden;
+}
+
+export default function BusinessGames() {
+  const { session } = useSession();
+  const { known, restricted, purchasesBlocked } = useAccessMode();
+  const show = useSyncExternalStore(subscribe, visible, () => false);
+  if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
+  return <LiveGames key={session.id} account={session.id} />;
+}
+
+type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
+type Failure = { id: string; reason: keyof typeof errors };
+
+function LiveGames({ account }: { account: string }) {
+  const { i18n } = useTranslation();
+  const locale = i18n.language.startsWith("ru") ? "ru" : "en";
+  const client = useQueryClient();
+  const key = ["extensions", "business-games", account] as const;
+  const [confirm, setConfirm] = useState<Confirmation>();
+  const [failure, setFailure] = useState<Failure>();
+  const [pending, setPending] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const query = useQuery({
+    queryKey: key, staleTime: 0, gcTime: 0, retry: false, refetchInterval: 30_000,
+    queryFn: async ({ signal }) => (await gameRequest({ action: "list" }, signal))?.games ?? [],
+  });
+  const games = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
+  if (!games?.length) return null;
+
+  async function send(command: GameCommand, source: Game) {
+    if (request.current || !visible()) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setFailure(undefined);
+    setConfirm(undefined);
+    try {
+      await client.cancelQueries({ queryKey: key });
+      if (controller.signal.aborted) return;
+      const response = await gameRequest(command, controller.signal);
+      if (controller.signal.aborted) return;
+      await client.cancelQueries({ queryKey: key });
+      if (controller.signal.aborted) return;
+      if (!response) {
+        client.setQueryData(key, []);
+        return;
+      }
+      client.setQueryData(key, response.games);
+      const { reason, confirmation } = response;
+      if (reason === "confirm") {
+        const move = command.move && source.moves[command.move - 1];
+        const latest = response.games.find(row => row.id === command.id);
+        if (!move || !move.cost || command.confirmation || !confirmation || !latest || !latest.joined ||
+            latest.revision !== command.revision || latest.sequence !== command.sequence ||
+            latest.subscriptionId !== command.subscriptionId) {
+          setFailure({ id: command.id, reason: "stale" });
+          return;
+        }
+        // Keep the nonce only in this live view, never in the query cache or URL.
+        setConfirm({ command: { ...command, confirmation }, cost: move.cost, label: move.label });
+      } else if (reason) {
+        setFailure({ id: command.id, reason });
+      } else if (command.action === "move") {
+        const result = response.games.find(row => row.id === command.id);
+        if (result?.last || command.confirmation) {
+          for (const queryKey of [subscriptionQueryKeys.root, subscriptionQueryKeys.detail, ["referrals"], ["notifications"], ["profile", "extension-points"]]) {
+            void client.invalidateQueries({ queryKey });
+          }
+        }
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setFailure({ id: command.id, reason: "network" });
+        await query.refetch();
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setPending(false);
+      }
+    }
+  }
+
+  return <section className="mb-5 grid gap-3" lang={locale} aria-label={locale === "ru" ? "Игры" : "Games"}>
+    {games.map(game => {
+      const current = confirm?.command;
+      const match = current && game.joined && current.id === game.id && current.revision === game.revision &&
+        current.sequence === game.sequence && current.subscriptionId === game.subscriptionId &&
+        current.move && game.moves[current.move - 1]?.cost === confirm.cost;
+      return <GamePanel key={game.id + ":" + game.revision} game={game} locale={locale}
+        locked={pending} onSend={command => void send(command, game)}
+        confirm={match ? confirm : undefined} cancel={() => setConfirm(undefined)}
+        failure={failure?.id === game.id ? failure.reason : undefined} />;
+    })}
+  </section>;
+}
+
+function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure }: {
+  game: Game; locale: Locale; locked: boolean; confirm?: Confirmation; cancel: () => void;
+  onSend: (command: GameCommand) => void; failure?: keyof typeof errors;
+}) {
+  const ru = locale === "ru";
+  const [selected, setSelected] = useState("");
+  const subscription = game.subscriptions.find(s => s.id === (game.joined ? game.subscriptionId : selected));
+  const reads = [
+    ...(game.readUser ? [ru ? "возраст аккаунта в днях" : "account age in days"] : []),
+    ...(game.readSubscription ? [ru ? "дней до окончания подписки" : "days left on your subscription"] : []),
+  ];
+  function act(action: GameCommand["action"], move?: number) {
+    if (action === "leave") setSelected("");
+    onSend({ action, id: game.id, revision: game.revision, sequence: game.sequence, requestId: gameRequestId(),
+      subscriptionId: game.joined ? game.subscriptionId : subscription?.id ?? null,
+      ...(move !== undefined && { move }) });
+  }
+
+  return <details className="group min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 text-(--brand-foreground) [overflow-wrap:anywhere]"
+    onToggle={event => { if (!event.currentTarget.open && confirm) cancel(); }}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-(--brand-primary)">
+      <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-card)] bg-(--brand-primary) text-(--brand-primary-fg)">
+        <Gamepad2 aria-hidden className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1 text-sm font-semibold"><bdi>{game.title[locale]}</bdi></span>
+      <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
+    </summary>
+    <div className="mt-4 grid min-w-0 gap-4 motion-safe:animate-in motion-safe:fade-in" aria-busy={locked}>
+      <p dir="auto" className={muted}>{game.message[locale]}</p>
+      {!game.joined ? <>
+        {game.requiresSubscription && <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {ru ? "Подписка для игры" : "Subscription for this game"}
+          <span className="relative block min-w-0">
+            <select className="min-h-11 w-full min-w-0 appearance-none truncate rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface-high) pl-3 pr-9 text-base text-(--brand-foreground) focus-visible:outline-2 focus-visible:outline-(--brand-primary)"
+              disabled={locked || !game.subscriptions.length} value={subscription?.id ?? ""}
+              onChange={event => setSelected(event.target.value)}>
+              <option value="">{game.subscriptions.length
+                ? (ru ? "Выберите подписку" : "Choose a subscription")
+                : (ru ? "Нет подходящих подписок" : "No eligible subscriptions")}</option>
+              {game.subscriptions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2" />
+          </span>
+        </label>}
+        <div className={muted + " space-y-1"}>
+          <p>{ru ? "Игра сохранит ваш прогресс." : "This game saves your progress."}</p>
+          {!!reads.length && <p>{ru ? "Игра получит " : "The game will receive "}{reads.join(", ")}.</p>}
+          {!!game.events.length && <p>{ru ? "События для игры — " : "Game events — "}{game.events.map(e => events[e][locale]).join(", ")}.</p>}
+          {game.moves.some(m => m.cost > 0) && <p>{ru ? "Ходы за баллы потребуют отдельного подтверждения." : "Spending points requires a separate confirmation."}</p>}
+        </div>
+        <button type="button" className={primary} disabled={locked || (game.requiresSubscription && !subscription)}
+          onClick={() => act("join")}>{ru ? "Присоединиться" : "Join game"}</button>
+      </> : <>
+        {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
+        <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
+          {game.state.map((value, i) => <div key={i} className="min-w-0 rounded-[var(--radius-card)] bg-(--color-surface-high) px-2 py-3 text-center">
+            <dt className="text-xs text-(--brand-muted-foreground)"><bdi>{game.labels[i][locale]}</bdi></dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-(--brand-ink-text)">{value.toLocaleString(locale)}</dd>
+          </div>)}
+        </dl>
+        <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
+          <span>{ru ? "Осталось ходов" : "Turns left"} · {game.remaining}</span>
+          {game.points !== null && <span>{ru ? "Баланс баллов" : "Point balance"} · {game.points.toLocaleString(locale)}</span>}
+        </div>
+        {confirm ? <div className="grid gap-3 rounded-[var(--radius-card)] border border-(--brand-primary) p-3" role="group">
+          <p role="alert">{ru ? "Списать баллы за ход" : "Spend points on"} «<bdi>{confirm.label[locale]}</bdi>»?</p>
+          <button type="button" className={secondary} disabled={locked} onClick={cancel}>{ru ? "Отмена" : "Cancel"}</button>
+          <button type="button" className={primary} disabled={locked || !game.remaining || (game.points !== null && game.points < confirm.cost)}
+            onClick={() => onSend(confirm.command)}>{ru ? "Подтвердить списание" : "Confirm charge"} · {pointCost(confirm.cost, locale)}</button>
+        </div> : <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          {game.moves.map((move, index) => <button key={index} type="button"
+            className={move.cost ? secondary : primary}
+            disabled={locked || !game.remaining || (move.cost > 0 && game.points !== null && move.cost > game.points)}
+            onClick={() => act("move", index + 1)}>
+            <bdi>{move.label[locale]}</bdi>{move.cost > 0 && <span> · {pointCost(move.cost, locale)}</span>}
+          </button>)}
+        </div>}
+        {game.last && <div className="flex items-start gap-2 rounded-[var(--radius-card)] bg-(--color-surface-high) p-3 text-sm">
+          <Gift aria-hidden className="size-5 shrink-0 text-(--brand-ink-text)" />
+          <div className="min-w-0"><p className={muted}>{ru ? "Последняя награда" : "Last reward"}</p>
+            <bdi>{game.last.label[locale]}</bdi>
+            <p className="font-semibold tabular-nums">{awardDetail(game.last, locale)}</p>
+            {game.last.promoCode && <p><code className="select-all">{game.last.promoCode}</code></p>}
+          </div>
+        </div>}
+        {!!game.leaders.length && <details>
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+            <Trophy aria-hidden className="size-4" />{ru ? "Рейтинг" : "Leaderboard"}
+          </summary>
+          <ol className="space-y-2 text-sm">
+            {game.leaders.map(({ rank, score, self }) => <li key={rank} className="flex justify-between gap-3 tabular-nums">
+              <span>#{rank} {self && (ru ? "· Вы" : "· You")}</span><strong>{score.toLocaleString(locale)}</strong>
+            </li>)}
+          </ol>
+        </details>}
+        {game.requiresSubscription && <p className={muted}>{ru ? "Для смены подписки выйдите из игры и присоединитесь снова. Прогресс и лимиты сохранятся." :
+          "To switch subscriptions, leave and rejoin. Progress and limits are preserved."}</p>}
+        <button type="button" disabled={locked} className={secondary} onClick={() => act("leave")}>{ru ? "Выйти из игры" : "Leave game"}</button>
+      </>}
+      {failure && <p role="alert" className={muted}>{errors[failure][locale]}</p>}
+    </div>
+  </details>;
+}

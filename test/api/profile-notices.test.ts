@@ -32,6 +32,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getExtensionPlacement = vi.fn<() => Promise<unknown>>();
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
+  const getExtensionGame = vi.fn<() => Promise<unknown>>();
   const getExtensionCompute = vi.fn<() => Promise<unknown>>();
   const getExtensionFlow = vi.fn<() => Promise<unknown>>();
   const app = express();
@@ -41,7 +42,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
+    adminClient: { user: { getExtensionGame, getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
     sessionStore: null,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -54,6 +55,10 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     getExtensionTabs,
     tabs: (body?: unknown) => sendSocketless(app, { method: body ? 'POST' : 'GET', url: '/me/extension-tabs', body }),
     getProfileNotices, getExtensionPoints,
+    getExtensionGame,
+    game: (body: unknown, account = 'a') => sendSocketless(app, {
+      method: 'POST', url: '/me/extension-game', body, headers: { 'x-fixture': account },
+    }),
     getExtensionCompute,
     compute: (body: unknown) => sendSocketless(app, { method: 'POST', url: '/me/extension-compute', body }),
     getExtensionFlow,
@@ -67,6 +72,22 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
 
 describe('subscriber notice projection', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('binds game calls to a session, projects only safe fields and rejects fabricated game events', async () => {
+    const { game, getExtensionGame } = fixture();
+    const move = { id: card.id, action: 'move', revision: 3, sequence: 0, requestId: card.id, move: 1, subscriptionId: null };
+    expect((await fixture(false).game(move)).status).toBe(401);
+    for (const extra of [{ userId: 'other' }, { roll: 1 }, { points: 2 }, { event: 'renewal' }, { state: [1, 0, 0] }]) {
+      expect((await game({ ...move, ...extra })).status).toBe(400);
+    }
+    expect(getExtensionGame).not.toHaveBeenCalled();
+    getExtensionGame.mockResolvedValue({ games: [], reason: 'stale', receipt: { private: true } });
+    expect((await game(move, 'b')).body).toEqual({ games: [], reason: 'stale' });
+    expect(getExtensionGame).toHaveBeenCalledWith({ userId: 'user-b' }, move);
+    getExtensionGame.mockResolvedValue({ games: [{ id: 'bad' }] });
+    expect((await game({ action: 'list' })).body).toBeNull();
+    expect((await fixture(true, []).game(move)).body).toBeNull();
+  });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {
     const { tabs, getExtensionTabs } = fixture(true, ['panel.extension-placements']);

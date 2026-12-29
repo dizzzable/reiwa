@@ -1,0 +1,55 @@
+import { z } from "zod/v4";
+import { apiClient } from "./transport";
+
+const event = z.enum(["registration", "firstPurchase", "renewal", "addon", "referral", "login",
+  "birthday", "refund", "chargeback", "expiry", "schedule"]);
+const reason = z.enum(["age", "paid", "plan", "attempts", "points", "subscription", "budget",
+  "invalid", "stale", "paused", "busy", "confirm"]);
+const number = z.int().nonnegative();
+const text = z.string().min(1).max(1000);
+const localized = z.object({ ru: text, en: text });
+const game = z.object({
+  id: z.uuid(), revision: z.int().positive(), sequence: number, title: localized, message: localized,
+  moves: z.array(z.object({ label: localized, cost: number.max(1_000_000) })).min(1).max(8),
+  events: z.array(event).max(11), readUser: z.boolean(), readSubscription: z.boolean(),
+  joined: z.boolean(), requiresSubscription: z.boolean(), subscriptionId: text.nullable(),
+  subscriptions: z.array(z.object({ id: text, name: text })).max(500),
+  state: z.tuple([number, number, number]), labels: z.tuple([localized, localized, localized]),
+  remaining: number, points: number.nullable(),
+  leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
+  last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
+});
+const reply = z.object({
+  games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
+  reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),
+});
+
+export type Game = z.infer<typeof game>;
+export type GameEvent = z.infer<typeof event>;
+export type GameReason = z.infer<typeof reason>;
+export type GameCommand = {
+  action: "join" | "leave" | "move";
+  id: string;
+  revision: number;
+  sequence: number;
+  subscriptionId: string | null;
+  requestId: string;
+  move?: number;
+  confirmation?: string;
+};
+
+export function gameRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(bytes, (n, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0")).join("");
+}
+
+export async function gameRequest(command: GameCommand | { action: "list" }, signal: AbortSignal) {
+  const { data } = await apiClient.post<unknown>("/me/extension-game", command, { signal, timeout: 12_000 });
+  if (data === null) return null;
+  const parsed = reply.safeParse(data);
+  if (!parsed.success) throw new Error("Invalid game response");
+  return parsed.data;
+}

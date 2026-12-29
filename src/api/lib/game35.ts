@@ -1,0 +1,42 @@
+import { z } from "zod/v4";
+import { firstAnswer } from "../../infrastructure/config-versions/within-budget.js";
+
+const command = { id: z.uuid(), revision: z.int().positive(), sequence: z.int().nonnegative(),
+  subscriptionId: z.string().min(1).max(96).nullable(), requestId: z.uuid() };
+export const input35 = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('list') }),
+  z.strictObject({ action: z.literal('leave'), ...command }),
+  z.strictObject({ action: z.literal('join'), ...command }),
+  z.strictObject({ action: z.literal('move'), ...command, move: z.int().min(1).max(8),
+    confirmation: z.string().regex(/^\d{13}\.[a-f0-9]{64}$/).optional() }),
+]);
+const event = z.enum(["registration", "firstPurchase", "renewal", "addon", "referral", "login",
+  "birthday", "refund", "chargeback", "expiry", "schedule"]);
+const reason = z.enum(["age", "paid", "plan", "attempts", "points", "subscription", "budget",
+  "invalid", "stale", "paused", "busy", "confirm"]);
+const number = z.int().nonnegative();
+const text = z.string().min(1).max(1000);
+const localized = z.object({ ru: text, en: text });
+const game = z.object({
+  id: z.uuid(), revision: z.int().positive(), sequence: number, title: localized, message: localized,
+  moves: z.array(z.object({ label: localized, cost: number.max(1_000_000) })).min(1).max(8),
+  events: z.array(event).max(11), readUser: z.boolean(), readSubscription: z.boolean(),
+  joined: z.boolean(), requiresSubscription: z.boolean(), subscriptionId: text.nullable(),
+  subscriptions: z.array(z.object({ id: text, name: text })).max(500),
+  state: z.tuple([number, number, number]), labels: z.tuple([localized, localized, localized]),
+  remaining: number, points: number.nullable(),
+  leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
+  last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
+});
+const reply = z.object({
+  games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
+  reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),
+});
+
+// Project only the player's own controls. Never relay an arbitrary object from an upstream plugin.
+export async function readGame35(fetched: Promise<unknown>) {
+  const response = await firstAnswer({ fetched, budgetMs: 9000 });
+  if (response === null) return null;
+  const parsed = reply.safeParse(response);
+  return parsed.success ? parsed.data : null;
+}

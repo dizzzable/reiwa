@@ -2728,6 +2728,7 @@ export const ru = {
       REFERRAL_REWARD_REVOKED: 'Отзыв награды за друга',
       QUEST_REWARD: 'Задание',
       WHEEL_PRIZE: 'Колесо фортуны',
+      PLUGIN: 'Расширение',
       CONTEST_PRIZE: 'Конкурс',
       EXCHANGE: 'Обмен баллов',
       MANUAL_ADJUSTMENT: 'Правка оператора',
