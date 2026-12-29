@@ -2,8 +2,22 @@ import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createProfileRouter } from '../../src/api/routes/profile.js';
-import { profileNoticeReader } from '../../src/api/lib/profile-notices.js';
+import { profileNoticeReader, readExtensionCompute } from '../../src/api/lib/profile-notices.js';
 import { sendSocketless } from './socketless-request.js';
+
+it('allows a full-length WASM call but still bounds a stalled compute reply', async () => {
+  vi.useFakeTimers();
+  try {
+    const expected = { revision: 3, results: [37] };
+    const pending = readExtensionCompute(new Promise(resolve => setTimeout(() => resolve(expected), 5500)), 3);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(await pending).toEqual(expected);
+    const stalled = readExtensionCompute(new Promise(() => {}), 3);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(await stalled).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
 
 const card = {
   id: '39efe288-bf79-4a3c-b66c-48def01298af',

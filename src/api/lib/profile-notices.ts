@@ -157,10 +157,11 @@ export const extensionComputeInput = z.strictObject({
   id: z.uuid(), revision: z.int().positive(), inputs: z.array(quantity).min(1).max(4),
 });
 
+// A compute-v2 call can use 5 s plus authenticated archive reads and transport.
 export async function readExtensionCompute(fetched: Promise<unknown>, revision: number) {
   const result = z.object({
     revision: z.literal(revision), results: z.array(z.int32()).min(1).max(4),
-  }).safeParse(await firstAnswer({ fetched, budgetMs: 2500 }));
+  }).safeParse(await firstAnswer({ fetched, budgetMs: 9000 }));
   return result.success ? result.data : null;
 }
 

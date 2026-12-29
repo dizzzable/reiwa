@@ -373,7 +373,7 @@ it("opens a calculation tab, requests a result on submit and drops it on revisio
       container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     await submit();
-    expect(post).toHaveBeenCalledWith("/me/extension-compute", { id: "tool", revision: 1, inputs: [5] }, expect.anything());
+    expect(post).toHaveBeenCalledWith("/me/extension-compute", { id: "tool", revision: 1, inputs: [5] }, expect.objectContaining({ timeout: 12000 }));
     expect(container.querySelector("dd")?.textContent).toBe("10");
     get.mockResolvedValue({ data: [{ ...card, revision: 2 }] });
     await tick();

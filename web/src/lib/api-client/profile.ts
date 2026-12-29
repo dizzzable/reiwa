@@ -105,7 +105,7 @@ function validTool(tool: ProfileTool["compute"]) {
 }
 
 export async function getExtensionCompute({ id, revision, compute }: ProfileTool, inputs: number[], signal: AbortSignal): Promise<number[] | null> {
-  const { data } = await apiClient.post<unknown>("/me/extension-compute", { id, revision, inputs }, { signal, timeout: 5000 });
+  const { data } = await apiClient.post<unknown>("/me/extension-compute", { id, revision, inputs }, { signal, timeout: 12000 });
   if (!data || typeof data !== "object" || !("revision" in data) || data.revision !== revision ||
       !("results" in data) || !Array.isArray(data.results) || data.results.length !== compute.outputs.length) return null;
   return data.results.every((n, i) => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647 &&
