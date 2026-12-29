@@ -2,9 +2,9 @@
 
 ## Entry screens / Вход и регистрация
 
-Run `npm run test:entry` against the built SPA to check Reiwa #28. It measures the card before and after registration expands and on return to sign-in. Use `QUALITY_BROWSERS=chromium,webkit,firefox` to cover all three engines. No live API is used.
+Run `npm run test:entry` against the built SPA to check Reiwa #28. It measures the card before and after registration expands and on return to sign-in. Use `QUALITY_BROWSERS=chromium,webkit,firefox` to cover all three engines. It also disables and re-enables the plugin on an open page and checks that typing keeps the original input mounted. No live API is used.
 
-После сборки кабинета запустите `npm run test:entry`. Проверка повторяет переход с экрана входа на регистрацию и обратно в классическом и двухколоночном оформлении, с плагином и без него. Учётные записи не создаются.
+После сборки кабинета запустите `npm run test:entry`. Проверка повторяет переход с экрана входа на регистрацию и обратно в классическом и двухколоночном оформлении, с плагином и без него. Затем плагин выключается и снова включается на открытой странице. Проверяется сохранность поля и введённого текста. Учётные записи не создаются.
 
 Build web first with Node 26. Run npm ci --ignore-scripts and npm test in this folder with Chrome installed. The Chromium job uses the local Chrome channel. Set QUALITY_BROWSERS=chromium,firefox,webkit to include the Playwright browser builds matching the pinned playwright-core. QUALITY_DIST and QUALITY_REPORT optionally select the local distribution and output directory. No backend, credentials, bots or live traffic are needed.
 

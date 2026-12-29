@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { Placements } from '@/features/extensions/placements';
+import { getPlacementNotices } from '@/lib/api-client/profile';
 import { ProfileNotices } from "@/features/settings/profile-notices";
 import { apiClient } from "@/lib/api-client/transport";
 
@@ -382,6 +383,50 @@ it("opens a calculation tab, requests a result on submit and drops it on revisio
     get.mockResolvedValue({ data: [] });
     await tick();
     expect(container.querySelector("form")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+  }
+});
+
+it("ignores an old off answer and rediscovers the slot when the same window is focused", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const title = { ru: "Срок", en: "Duration" };
+  const data = [{ id: "notice", title, component: "notice", tone: "info", message: title }];
+  const off = { data: [], headers: { "x-reiwa-placements": "off" } };
+  let release!: () => void;
+  const get = vi.spyOn(apiClient, "get").mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve(off);
+  })).mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce(off).mockResolvedValue({ data });
+  const stale = getPlacementNotices("cabinet.renew", new AbortController().signal);
+  await getPlacementNotices("cabinet.plans", new AbortController().signal);
+  release();
+  await stale;
+  const client = new QueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path="/plans"><input defaultValue="native" /></Placements>
+    </QueryClientProvider>));
+    await tick(10);
+    const native = container.querySelector("input");
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(container.textContent).toBe("");
+    await tick(5000);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await tick(20);
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(container.textContent).toContain("Срок");
+    get.mockResolvedValue({ data: [] });
+    await tick(30_010);
+    expect(container.textContent).toBe("");
+    expect(container.querySelector("input")).toBe(native);
   } finally {
     act(() => root.unmount());
     client.clear();

@@ -140,15 +140,20 @@ import type { StudioApp } from '../../features/extensions/studio'
 export type HomeActions = { studio?: { app: StudioApp; key: string }; order: ('connect' | 'upgrade' | 'renew' | 'topUp')[]; columns: 2 | 4 }
 export type PlacementNotice = ProfileNotice & { app?: StudioApp; revision?: number; home?: { cabinet?: HomeActions }; placement?: { position: 'before' | 'after'; order: number } };
 
-// Only remember feature absence. Never cache the previous subscriber's cards.
-let placementsOffUntil = 0;
-export function placementRequestsEnabled() {
-  return Date.now() >= placementsOffUntil;
-}
-export async function getPlacementNotices(slot: string, signal: AbortSignal): Promise<PlacementNotice[]> {
-  if (Date.now() < placementsOffUntil) return [];
+// Suppress route-change bursts on older panels, not the next regular poll.
+// An obsolete or cancelled request must never switch off a newer dashboard.
+let placementsOffAt = -Infinity;
+let placementRead = 0;
+export async function getPlacementNotices(slot: string, signal: AbortSignal): Promise<PlacementNotice[] | null> {
+  const age = performance.now() - placementsOffAt;
+  if (age >= 0 && age < 5_000) return null;
+  placementsOffAt = -Infinity;
+  const read = ++placementRead;
   const { data, headers } = await apiClient.get<unknown>('/me/extension-placements/' + encodeURIComponent(slot), { signal, timeout: 3500 });
-  if (headers?.['x-reiwa-placements'] === 'off') placementsOffUntil = Date.now() + 60_000;
+  if (headers?.['x-reiwa-placements'] === 'off') {
+    if (!signal.aborted && read === placementRead) placementsOffAt = performance.now();
+    return null;
+  }
   if (!Array.isArray(data) || data.length > 4) return [];
   return data.filter((card): card is PlacementNotice => card?.component === 'notice' && typeof card.id === 'string' &&
     localized(card.title) && localized(card.message) && ['info', 'success', 'warning'].includes(card.tone) &&

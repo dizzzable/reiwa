@@ -70,6 +70,19 @@ describe('subscriber notice projection', () => {
     expect((await fixture(false).tabs()).status).toBe(401);
   });
 
+  it('accepts native presentation separately from the legacy login payload and rejects custom URLs', async () => {
+    const { getExtensionPlacement, placement } = fixture(false, ['panel.extension-placements']);
+    const auth = { layout: 'providers-first', buttons: 'adaptive', order: ['YANDEX'], collapse: true };
+    const presentation = { registerTitle: card.title, format: 'split', side: 'right', visual: 'brand', providerShape: 'soft' };
+    const path = '/extension-entry/cabinet.register';
+    getExtensionPlacement.mockResolvedValueOnce([{ ...card, auth, presentation, settings: { internal: true } }]);
+    expect((await placement(path)).body).toEqual([{ title: card.title, message: card.message, auth, presentation }]);
+    for (const patch of [{ visual: 'media' }, { url: 'https://example.test' }, { registerTitle: { en: 'partial' } }]) {
+      getExtensionPlacement.mockResolvedValueOnce([{ ...card, auth, presentation: { ...presentation, ...patch } }]);
+      expect((await placement(path)).body).toEqual([]);
+    }
+  });
+
   it('only serves a projected sign-in layout to guests, never a private section', async () => {
     const { getExtensionPlacement, placement } = fixture(false, ['panel.extension-placements']);
     const auth = { layout: 'providers-first', buttons: 'rows', order: ['YANDEX'], collapse: true };
@@ -82,7 +95,9 @@ describe('subscriber notice projection', () => {
     getExtensionPlacement.mockResolvedValueOnce([{ ...card, auth: { ...auth, url: 'untrusted' } }]);
     expect((await placement(path)).body).toEqual([]);
     getExtensionPlacement.mockRejectedValueOnce(new Error('offline'));
-    expect((await placement(path)).body).toEqual([]);
+    const unavailable = await placement(path);
+    expect(unavailable.body).toEqual([]);
+    expect(unavailable.headers['x-reiwa-placements']).toBe('unavailable');
     const old = fixture(true);
     expect((await old.placement(path)).body).toEqual([]);
     expect(old.getExtensionPlacement).not.toHaveBeenCalled();
@@ -95,6 +110,28 @@ describe('subscriber notice projection', () => {
     expect((await placement('/me/extension-placements/cabinet.renew')).body).toEqual([ordered]);
     expect((await placement('/me/extension-placements/admin.plans')).body).toEqual([]);
     expect(getExtensionPlacement).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers guest and private slots on the same router without caching off or a completed answer', async () => {
+    const capabilities: string[] = [];
+    const { getExtensionPlacement, placement } = fixture(true, capabilities);
+    const auth = { layout: 'form-first', buttons: 'rows', order: [], collapse: false };
+    for (const path of ['/extension-entry/cabinet.login', '/extension-entry/cabinet.register', '/me/extension-placements/cabinet.renew']) {
+      const off = await placement(path);
+      expect(off.headers['x-reiwa-placements']).toBe('off');
+      expect(off.headers['cache-control']).toContain('no-store');
+      expect(off.body).toEqual([]);
+      capabilities.push('panel.extension-placements');
+      const notice = path.startsWith('/extension-entry/') ? { ...card, auth } : card;
+      getExtensionPlacement.mockResolvedValueOnce([notice]).mockResolvedValueOnce([]).mockResolvedValueOnce([notice]);
+      const on = await placement(path);
+      expect(on.headers['x-reiwa-placements']).toBeUndefined();
+      expect(on.body).toHaveLength(1);
+      expect((await placement(path)).body).toEqual([]);
+      expect((await placement(path)).body).toEqual(on.body);
+      capabilities.pop();
+    }
+    expect(getExtensionPlacement).toHaveBeenCalledTimes(9);
   });
 
   it('forwards only bounded inputs and projects the public formula fields and matching revision', async () => {

@@ -2,21 +2,30 @@ import './entry-skin.css'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EntrySettings } from '@/lib/entry-settings'
+import { watchEntryLayout } from './entry-refresh'
 
 type Copy = { ru: string; en: string }
+interface Presentation {
+  format?: EntrySettings['format']
+  side?: EntrySettings['side']
+  visual?: Exclude<EntrySettings['visual'], 'media'>
+  providerShape?: 'soft' | 'pill'
+  registerTitle?: Copy
+}
 export interface AuthLayout {
   layout: 'providers-first' | 'form-first'
   order: string[]
   buttons: 'rows' | 'icons' | 'adaptive'
   accountButton?: 'standard' | 'accent'
   registerMessage?: Copy
+  providerShape?: Presentation['providerShape']
   collapse: boolean
   sheet?: EntrySettings['sheet']
   width?: EntrySettings['width']
   density?: EntrySettings['density']
 }
 const fonts = { rounded: 'ui-rounded,system-ui,sans-serif', system: 'system-ui', serif: 'ui-serif,serif', mono: 'ui-monospace,monospace', inherit: 'inherit' }
-interface EntryCard { title: Copy; message: Copy; auth: AuthLayout; skin?: {
+interface EntryCard { presentation?: Presentation; title: Copy; message: Copy; auth: AuthLayout; skin?: {
   font: keyof typeof fonts; accent: string; gradient: string; radius: number; duration: number; easing: string
 } }
 
@@ -39,6 +48,13 @@ function parse(raw: unknown) {
   if (!Array.isArray(raw) || raw.length !== 1) return
   const card = raw[0] as EntryCard | null
   const auth = card?.auth
+  const view = card?.presentation
+  if (view !== undefined && (!view || typeof view !== 'object' ||
+    (view.registerTitle !== undefined && !isCopy(view.registerTitle)) ||
+    (view.format !== undefined && !['classic', 'split'].includes(view.format)) ||
+    (view.side !== undefined && !['left', 'right'].includes(view.side)) ||
+    (view.providerShape !== undefined && !['soft', 'pill'].includes(view.providerShape)) ||
+    (view.visual !== undefined && !['none', 'brand', 'effect', 'globe', 'globe-mesh', 'dither'].includes(view.visual)))) return
   if (!auth || !isCopy(card?.title) || !isCopy(card?.message) ||
     !['providers-first', 'form-first'].includes(auth.layout) ||
     !['icons', 'rows', 'adaptive'].includes(auth.buttons) ||
@@ -47,52 +63,44 @@ function parse(raw: unknown) {
     (auth.width !== undefined && !['narrow', 'medium', 'wide'].includes(auth.width)) ||
     (auth.sheet !== undefined && !['none', 'glass'].includes(auth.sheet)) ||
     (auth.density !== undefined && !['compact', 'regular'].includes(auth.density))) return
-  return card
+  return view?.providerShape ? { ...card, auth: { ...auth, providerShape: view.providerShape } } : card
 }
 
 // A cosmetic request must never delay sign-in, trigger session refresh or
 // move a field after interaction. Never send the page query or credentials.
 export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings, state?: unknown) {
-  // A hint from the previous form avoids painting the operator's base width
-  // between routes. No plugin data or credentials are carried into the next form.
-  const hint = state && typeof state === 'object' && 'entryWidth' in state ? state.entryWidth : null
-  const pendingWidth = hint === 'narrow' || hint === 'medium' || hint === 'wide' ? hint : null
+  // Carry geometry only, never content, media or credentials, between forms.
+  const hint = state && typeof state === 'object' ? state : {}
+  const width = 'entryWidth' in hint ? hint.entryWidth : undefined
+  const format = 'entryFormat' in hint ? hint.entryFormat : undefined
+  const side = 'entrySide' in hint ? hint.entrySide : undefined
   const { i18n } = useTranslation()
   const [card, setCard] = useState<EntryCard | null>()
   const [links, setLinks] = useState(false)
   const [expanded, setExpanded] = useState<boolean>()
-  useEffect(() => {
-    const controller = new AbortController()
-    const interacted = () => {
-      controller.abort()
-      setExpanded(old => old ?? true)
-    }
-    const timer = setTimeout(() => {
-      if (controller.signal.aborted) return
-      controller.abort()
-      setCard(null)
-    }, 1500)
-    const stop = () => {
-      window.removeEventListener('keydown', interacted, true)
-      window.removeEventListener('pointerdown', interacted, true)
-    }
-    window.addEventListener('keydown', interacted, true)
-    window.addEventListener('pointerdown', interacted, true)
-    void fetch('/api/v1/extension-entry/cabinet.' + screen, {
-      signal: controller.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
-    }).then(response => response.ok ? response.json() : null).then(raw => {
-      if (!controller.signal.aborted) setCard(parse(raw) ?? null)
-    }).catch(() => { if (!controller.signal.aborted) setCard(null) }).finally(() => { clearTimeout(timer); stop() })
-    return () => { controller.abort(); clearTimeout(timer); stop() }
-  }, [screen])
+  useEffect(() => watchEntryLayout(screen, (raw, filled) => {
+    if (filled) setExpanded(old => old ?? true)
+    if (raw === null) return setCard(old => old ?? null)
+    const next = parse(raw) ?? null
+    setCard(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
+  }), [screen])
   const locale = i18n.language?.startsWith('ru') ? 'ru' : 'en'
   const auth = card?.auth
   const first = auth?.layout === 'providers-first'
   const fold = !!(first && base.showProviders && links && auth?.collapse)
+  const view = card?.presentation
   const entry: EntrySettings = auth ? {
-    ...base, sheet: auth.sheet ?? base.sheet, density: auth.density ?? base.density, width: auth.width ?? base.width,
-  } : card === undefined && pendingWidth ? { ...base, width: pendingWidth } : base
-  const nextFrame = auth?.width ? { entryWidth: auth.width } : undefined
+    ...base, format: view?.format ?? base.format, side: view?.side ?? base.side, visual: view?.visual ?? base.visual,
+    sheet: auth.sheet ?? base.sheet, density: auth.density ?? base.density, width: auth.width ?? base.width,
+  } : card === undefined ? {
+    ...base,
+    width: width === 'narrow' || width === 'medium' || width === 'wide' ? width : base.width,
+    format: format === 'split' || format === 'classic' ? format : base.format,
+    side: side === 'left' || side === 'right' ? side : base.side,
+  } : base
+  const nextFrame = auth?.width || view?.format || view?.side
+    ? { entryWidth: entry.width, entryFormat: entry.format, entrySide: entry.side } : undefined
   return { nextFrame, auth, skin: skinStyle(card?.skin), entry, first, fold, setLinks, expanded: expanded ?? false, setExpanded,
-    title: card?.title[locale], subtitle: (screen === 'register' && auth?.registerMessage ? auth.registerMessage : card?.message)?.[locale] }
+    title: (screen === 'register' && view?.registerTitle || card?.title)?.[locale],
+    subtitle: (screen === 'register' && auth?.registerMessage ? auth.registerMessage : card?.message)?.[locale] }
 }

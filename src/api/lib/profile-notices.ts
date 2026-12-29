@@ -86,7 +86,17 @@ const auth = z.strictObject({
 const placement = z.strictObject({
   position: z.enum(['before', 'after']), order: z.int().min(0).max(99),
 });
-const publicLayout = z.object({ title: localized(64), message: localized(400), auth, skin: entrySkin.optional() });
+const presentation = z.strictObject({
+  registerTitle: localized(64).optional(),
+  format: z.enum(['classic', 'split']).optional(),
+  side: z.enum(['left', 'right']).optional(),
+  visual: z.enum(['none', 'brand', 'effect', 'globe', 'globe-mesh', 'dither']).optional(),
+  providerShape: z.enum(['pill', 'soft']).optional(),
+});
+const publicLayout = z.object({
+  title: localized(64), message: localized(400), auth, skin: entrySkin.optional(),
+  presentation: presentation.optional(),
+});
 const home = z.strictObject({
   cabinet: z.strictObject({
     order: z.array(z.enum(['connect', 'upgrade', 'renew', 'topUp']))
@@ -114,6 +124,7 @@ export function placementReader(fetchNotices: () => Promise<unknown>, guest: boo
   async function load() {
     try {
       const raw = await firstAnswer({ fetched: fetchNotices(), budgetMs: guest ? 1000 : 2500 });
+      if (raw === null) return null;
       if (!Array.isArray(raw)) return [];
       if (guest) {
         const layout = publicLayout.safeParse(raw.length === 1 ? raw[0] : null);
@@ -124,7 +135,7 @@ export function placementReader(fetchNotices: () => Promise<unknown>, guest: boo
         const result = sectionCard.safeParse(value);
         return result.success ? [result.data] : [];
       });
-    } catch { return []; }
+    } catch { return null; }
   }
   let pending: ReturnType<typeof load> | undefined;
   return () => {

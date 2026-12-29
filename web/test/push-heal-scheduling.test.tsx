@@ -44,7 +44,10 @@ vi.mock("@/hooks/use-user-realtime", () => ({ useUserRealtime: () => undefined }
 vi.mock("@/hooks/use-is-desktop", () => ({ useIsDesktop: () => false }));
 vi.mock("@/hooks/use-install-prompt", () => ({ isStandalonePwa: () => false }));
 vi.mock("@/lib/branding-provider", () => ({ useBranding: () => ({ branding: {} }) }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined }) }));
+vi.mock("@tanstack/react-query", () => {
+  const client = { refetchQueries: vi.fn().mockResolvedValue(undefined) };
+  return { useQuery: () => ({ data: undefined }), useQueryClient: () => client };
+});
 vi.mock("react-router", () => ({
   Navigate: () => null,
   Outlet: () => null,

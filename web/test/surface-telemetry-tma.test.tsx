@@ -60,10 +60,12 @@ vi.mock("@/hooks/use-install-prompt", () => ({
   isStandalonePwa: () => standalone.value,
 }));
 vi.mock("@/lib/branding-provider", () => ({ useBranding: () => ({ branding: {} }) }));
-// React Query is only used for the platform-policy probe, which decides a
-// credential gate, not a surface. Leave it unresolved — the layout treats that
-// as "no extra gate" by design.
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined }) }));
+// Leave the platform policy unresolved and isolate extension refreshes.
+// Neither should affect how the shell classifies a launch.
+vi.mock("@tanstack/react-query", () => {
+  const client = { refetchQueries: vi.fn().mockResolvedValue(undefined) };
+  return { useQuery: () => ({ data: undefined }), useQueryClient: () => client };
+});
 vi.mock("react-router", () => ({
   Navigate: () => null,
   Outlet: () => null,

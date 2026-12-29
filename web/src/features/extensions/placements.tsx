@@ -1,8 +1,8 @@
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { HomeActionLayout } from './home-actions'
-import { getPlacementNotices, placementRequestsEnabled } from '@/lib/api-client/profile'
+import { getPlacementNotices } from '@/lib/api-client/profile'
 
 const routes = {
   '/dashboard': 'cabinet.dashboard',
@@ -50,6 +50,28 @@ export function Placements({ path, children }: { path: string; children: ReactNo
   const slot = routes[path.replace(/\/$/, '') as keyof typeof routes]
   const { i18n } = useTranslation()
   const live = useSyncExternalStore(subscribe, visible, () => false)
+  // React Query watches visibility changes. Switching windows and restoring
+  // from the back-forward cache need not fire one. Refresh only mounted
+  // extension surfaces, without cancelling another read or touching forms.
+  const client = useQueryClient()
+  useEffect(() => {
+    function refresh() {
+      if (!visible()) return
+      void client.refetchQueries({
+        type: 'active',
+        predicate: ({ queryKey: [group, area], state }) =>
+          ((group === 'extensions' && (area === 'placements' || area === 'tabs')) ||
+            (group === 'profile' && area === 'extension-cards')) &&
+          Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >= 5_000,
+      }, { cancelRefetch: false })
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
+  }, [client])
   const query = useQuery({
     queryKey: ['extensions', 'placements', slot],
     queryFn: ({ signal }) => getPlacementNotices(slot, signal),
@@ -75,5 +97,5 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     order: ['connect','renew','upgrade','topUp'] as ('connect' | 'renew' | 'upgrade' | 'topUp')[],
     columns: 2 as const, studio: { app: custom.app, key: custom.id + ':' + custom.revision },
   } : actions
-  return <HomeActionLayout.Provider value={layout}>{slot === 'cabinet.dashboard' && cards && placementRequestsEnabled() && <Suspense fallback={null}><ExtensionTabs /></Suspense>}{section('before')}{children}{section('after')}</HomeActionLayout.Provider>
+  return <HomeActionLayout.Provider value={layout}>{slot === 'cabinet.dashboard' && cards && <Suspense fallback={null}><ExtensionTabs /></Suspense>}{section('before')}{children}{section('after')}</HomeActionLayout.Provider>
 }

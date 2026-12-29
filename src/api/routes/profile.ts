@@ -15,6 +15,7 @@ import { invalidateStaleUserSession } from "../lib/stale-user-session.js";
 import { getPolicyCache } from "../../infrastructure/admin-client/policy-cache.js";
 import {
   NOOP_PANEL_CAPABILITIES,
+  panelCan,
   PANEL_CAPABILITY,
   RedisPanelCapabilities,
   type PanelCapabilitiesPort,
@@ -56,8 +57,17 @@ export function createProfileRouter(deps: {
   }
   router.get("/extension-entry/:slot", async (req, res) => {
     const slot = entrySlots.find(name => name === req.params.slot);
-    const allowed = slot && await panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements);
-    res.set("Cache-Control", "no-store").json(allowed ? await placements.get(slot)?.() : []);
+    res.set("Cache-Control", "no-store");
+    if (!slot) return res.json([]);
+    // Keep the wire shape for older clients. A failed read is different
+    // from a deliberate removal for an already open cosmetic entry screen.
+    const panel = await panelCapabilities.read();
+    if (!panelCan(panel, PANEL_CAPABILITY.extensionPlacements)) {
+      return res.set("X-Reiwa-Placements", panel ? "off" : "unavailable").json([]);
+    }
+    const cards = await placements.get(slot)?.();
+    if (cards === null) res.set("X-Reiwa-Placements", "unavailable");
+    return res.json(cards ?? []);
   });
   router.get("/me/extension-placements/:slot", requireSession, async (req, res) => {
     const slot = sectionSlots.find(name => name === req.params.slot);
@@ -66,7 +76,7 @@ export function createProfileRouter(deps: {
       res.set("X-Reiwa-Placements", "off").json([]);
       return;
     }
-    res.json(slot ? await placements.get(slot)?.() : []);
+    res.json(slot ? await placements.get(slot)?.() ?? [] : []);
   });
 
   router.get("/me/extension-tabs", requireSession, async (req: AuthRequest, res) => {

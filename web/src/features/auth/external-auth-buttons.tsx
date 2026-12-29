@@ -81,7 +81,8 @@ export function ExternalAuthButtons({ className, layout, onLinks, compact }: {
                   marginTop: index === 0 ? 0 : rows ? 10 : -44,
                   transform: 'translateX(' + (rows ? 0 : (index - (count - 1) / 2) * 52) + 'px)',
                 } : undefined}
-                className={cn('flex min-h-11 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] text-(--brand-foreground) transition-colors hover:border-(--brand-ink)/50 hover:bg-[color:var(--color-surface)]',
+                className={cn('flex min-h-11 items-center justify-center border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface-high)] text-(--brand-foreground) transition-colors hover:border-(--brand-ink)/50 hover:bg-[color:var(--color-surface)]',
+                  layout?.providerShape === 'soft' ? 'rounded-[var(--radius-card)]' : layout?.providerShape === 'pill' ? 'rounded-full' : 'rounded-[var(--radius-pill)]',
                   adaptive && 'h-auto overflow-hidden motion-safe:transition-[width,margin-top,transform,background-color] motion-safe:duration-200 motion-reduce:transition-none',
                   rows ? 'w-full gap-2 px-4 py-2 text-sm font-semibold' : 'w-11')}>
                 <ProviderIcon provider={p.provider} className="h-5 w-5 shrink-0" />
