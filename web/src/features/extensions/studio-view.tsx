@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { BookOpen, ChartColumn, Clock, Gift, Headphones, Shield, Smartphone, Sparkles, Star, Users, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 import { applyEvent, matches, readValue, type StudioApp, type StudioEvent, type StudioState, type Facts, type Surface } from './studio'
+import { useStudioAssets, type AssetSource } from './studio-assets'
 import './studio.css'
 
 const icons = { book: BookOpen, chart: ChartColumn, clock: Clock, gift: Gift, support: Headphones, shield: Shield, device: Smartphone, sparkles: Sparkles, star: Star, users: Users, wallet: Wallet }
@@ -76,14 +77,14 @@ function Modal({ title, children, close }: { title: string; children: ReactNode;
   </dialog>
 }
 
-type Props = {
+type Props = AssetSource & {
   app: StudioApp; side: Surface; locale: 'ru' | 'en'; facts?: Facts; state?: StudioState
   save?: (event: StudioEvent) => Promise<StudioState | undefined>
-  preview?: boolean; children?: ReactNode
+  children?: ReactNode
 }
 
 function Range({ min, max, value, submit, label, disabled }: {
-  min: number; max: number; value: number; label: string; disabled: boolean; submit: (n: number) => void
+  min: number; max: number; value: number; label: ReactNode; disabled: boolean; submit: (n: number) => void
 }) {
   const [draft, setDraft] = useState<number>()
   function commit(n: number) {
@@ -100,10 +101,14 @@ function Range({ min, max, value, submit, label, disabled }: {
   </label>
 }
 
-export default function StudioView({ app, side, locale, state, facts = {}, save, preview, children }: Props) {
+export default function StudioView({ app, side, locale, state, facts = {}, save, preview, scope, assetFiles, children }: Props) {
   const [local, setLocal] = useState<StudioState>(() => state ?? { sequence: 0, values: app.initial })
   const [page, setPage] = useState(0)
   const [modal, setModal] = useState<number>()
+  const resources = useStudioAssets({ scope, assetFiles, preview }, app, page, modal)
+  const backdrop = app.theme?.backgroundAsset && resources.images.get(app.theme.backgroundAsset)
+  const customStyle = style(app.theme)
+  if (resources.font) customStyle.fontFamily = resources.font + ', system-ui, sans-serif'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const locked = useRef(false)
@@ -150,17 +155,27 @@ export default function StudioView({ app, side, locale, state, facts = {}, save,
           const event = { sequence, page: index, item }
           const submit = (value: number) => { void send({ ...event, value }) }
           const Icon = node.icon && icons[node.icon]
-          const caption = Icon ? <span className="rzx-caption"><Icon aria-hidden size={17} />{label}</span> : label
+          const imageIcon = node.iconAsset && resources.images.get(node.iconAsset)
+          const caption = imageIcon || Icon ? <span className="rzx-caption">
+            {imageIcon ? <img className="rzx-icon" alt="" src={imageIcon} decoding="async" /> : Icon && <Icon aria-hidden size={17} />}
+            {label}
+          </span> : label
           function content() {
             switch (node.type) {
-              case 'text': return <p data-style={node.style}>{label}</p>
+              case 'image': {
+                const src = resources.images.get(node.asset)
+                return src ? <img src={src} alt={label} className="rzx-image" data-fit={node.fit} decoding="async" />
+                  : <span className="rzx-placeholder">{label}</span>
+              }
+              case 'reset': return <button type="button" disabled={busy} onClick={() => void send(event, 0)}>{caption}</button>
+              case 'text': return <p data-style={node.style}>{caption}</p>
               case 'metric': return <p>{caption}<strong>{readValue(node.source, values, facts).toLocaleString(locale)}</strong></p>
-              case 'progress': return <label>{label}<progress max={node.max} value={Math.max(0, readValue(node.source, values, facts))} /></label>
+              case 'progress': return <label>{caption}<progress max={node.max} value={Math.max(0, readValue(node.source, values, facts))} /></label>
               case 'button': return <button type="button" disabled={busy}
                 onClick={() => node.run ? void send(event, node.page) : go(node.page ?? 0)}>{caption}</button>
-              case 'range': return <Range disabled={busy} label={label}
+              case 'range': return <Range disabled={busy} label={caption}
                 min={node.min} max={node.max} value={values[node.target]} submit={submit} />
-              case 'select': return <label>{label}
+              case 'select': return <label>{caption}
                 <select disabled={busy} value={values[node.target]} onChange={e => submit(Number(e.target.value))}>
                   {node.options.map((option, i) => <option key={i} value={i}>{option[locale]}</option>)}
                 </select>
@@ -178,7 +193,8 @@ export default function StudioView({ app, side, locale, state, facts = {}, save,
     </Animated>
   }
   return <section className="rzx-studio" data-side={side} data-preview={preview} data-surface={app.theme?.surface}
-    lang={locale} style={style(app.theme)} aria-busy={busy}>
+    lang={locale} style={customStyle} aria-busy={busy}>
+    {backdrop && <img className="rzx-backdrop" alt="" src={backdrop} decoding="async" />}
     {screen(page)}
     {children}
     {modal !== undefined && app.pages[modal] && <Modal title={app.pages[modal].title[locale]} close={() => setModal(undefined)}>{screen(modal)}</Modal>}

@@ -85,7 +85,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">
           {rows.map(card => card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
-            app={card.app} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} /> :
+            scope={{ id: card.id, revision: card.revision, slot }} app={card.app} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} /> :
             <NoticeList key={card.id} notices={[card]} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} inline />)}
         </div>
       </Suspense>
@@ -95,7 +95,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
   const custom = slot === 'cabinet.dashboard' ? cards?.find(card => card.app?.replaceActions) : undefined
   const layout = custom?.app ? {
     order: ['connect','renew','upgrade','topUp'] as ('connect' | 'renew' | 'upgrade' | 'topUp')[],
-    columns: 2 as const, studio: { app: custom.app, key: custom.id + ':' + custom.revision },
+    columns: 2 as const, studio: { app: custom.app, id: custom.id, revision: custom.revision, key: custom.id + ':' + custom.revision },
   } : actions
   return <HomeActionLayout.Provider value={layout}>{slot === 'cabinet.dashboard' && cards && <Suspense fallback={null}><ExtensionTabs /></Suspense>}{section('before')}{children}{section('after')}</HomeActionLayout.Provider>
 }

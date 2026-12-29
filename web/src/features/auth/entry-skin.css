@@ -1,3 +1,19 @@
+[data-entry-card][data-sdk-banner] { position: relative; isolation: isolate; }
+.entry-decoration {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  width: 100%;
+  height: min(42%, 12rem);
+  object-fit: cover;
+  border-radius: inherit;
+  opacity: .14;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(black, transparent);
+  mask-image: linear-gradient(black, transparent);
+}
+
 [data-entry-card][data-sdk-entry] {
   border-radius: var(--entry-radius);
   border-color: color-mix(in srgb, var(--entry-accent) 42%, var(--color-border-soft));

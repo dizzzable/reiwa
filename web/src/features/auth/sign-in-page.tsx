@@ -11,6 +11,7 @@ import { StadiumButton } from '@/components/ui/stadium-button'
 import { login } from '@/lib/api-client'
 import { hashPassword } from '@/lib/crypto'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
+import { EntryDecoration } from './entry-decoration'
 import { useEntryLayout } from './use-entry-layout'
 import { EntryFormToggle } from './entry-form-toggle'
 import { ExternalAuthButtons } from './external-auth-buttons'
@@ -259,9 +260,11 @@ export default function SignInPage() {
           className={frame.card}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
+          data-sdk-banner={layout.decoration ? '' : undefined}
           data-sdk-entry={layout.skin ? '' : undefined}
           style={layout.skin}
         >
+          {layout.decoration && <EntryDecoration {...layout.decoration} />}
           <EntryLanguage locales={brandingContext.locales} />
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-wide text-[color:var(--brand-foreground)]">

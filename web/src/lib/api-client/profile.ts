@@ -137,7 +137,7 @@ export async function getExtensionFlow({ id, revision }: ProfileModule, path: nu
 }
 
 import type { StudioApp } from '../../features/extensions/studio'
-export type HomeActions = { studio?: { app: StudioApp; key: string }; order: ('connect' | 'upgrade' | 'renew' | 'topUp')[]; columns: 2 | 4 }
+export type HomeActions = { studio?: { app: StudioApp; key: string; id: string; revision?: number }; order: ('connect' | 'upgrade' | 'renew' | 'topUp')[]; columns: 2 | 4 }
 export type PlacementNotice = ProfileNotice & { app?: StudioApp; revision?: number; home?: { cabinet?: HomeActions }; placement?: { position: 'before' | 'after'; order: number } };
 
 // Suppress route-change bursts on older panels, not the next regular poll.

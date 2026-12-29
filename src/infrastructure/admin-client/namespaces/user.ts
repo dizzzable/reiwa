@@ -81,6 +81,12 @@ export class UserNamespace {
     return this.transport.request('POST', '/api/internal/extensions/profile/flow', input);
   }
 
+  getExtensionAsset(asset: { id?: string; sha256?: string; slot: string; revision: number; path: string }, identity?: UserIdentity): Promise<unknown> {
+    return this.transport.request('POST', '/api/internal/extensions/asset', {
+      ...asset, ...(identity ? { identity: identityBody(identity) } : {}),
+    });
+  }
+
   getExtensionPlacement(slot: string): Promise<unknown> {
     return this.transport.request('GET', '/api/internal/extensions/placements/' + encodeURIComponent(slot));
   }

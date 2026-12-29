@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { extensionAsset } from "../lib/extension-assets.js";
 import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
@@ -45,6 +46,10 @@ export function createProfileRouter(deps: {
   // out a moment ago must not get its last minute in (`fresh-session-check.ts`).
   const requireFreshSession = createFreshSessionCheck(adminClient?.webAuth ?? null);
   const router = Router();
+
+  const supportsAssets = () => panelCapabilities.can(PANEL_CAPABILITY.extensionPlacements);
+  router.get("/extension-entry-assets", extensionAsset(adminClient, supportsAssets, true));
+  router.get("/me/extension-assets", requireSession, extensionAsset(adminClient, supportsAssets, false));
 
   const placements = new Map<string, ReturnType<typeof placementReader>>();
   for (const [slots, guest] of [[entrySlots, true], [sectionSlots, false]] as const) {

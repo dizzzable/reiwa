@@ -71,6 +71,7 @@ function TabContent({ tabId }: { tabId?: string }) {
       </nav>
       {current && <div className="mt-4">
         <Suspense fallback={null}>{current.app ? <StudioView key={[accountId,current.id,current.revision].join(':')}
+          scope={{ id: current.id, revision: current.revision, slot: 'cabinet.tabs' }}
           app={current.app} side="cabinet" locale={locale} state={current.state} facts={current.facts}
           save={async event => {
             try {

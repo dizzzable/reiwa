@@ -215,7 +215,8 @@ export function SubscriptionActions({
   if (!current?.studio || restricted || disabled) return controls;
   return <div className="mx-3 mt-4">
     <Suspense fallback={controls}>
-      <StudioView app={current.studio.app} key={current.studio.key} side="cabinet"
+      <StudioView scope={{ id: current.studio.id, revision: current.studio.revision, slot: 'cabinet.dashboard' }}
+        app={current.studio.app} key={current.studio.key} side="cabinet"
         locale={i18n.language.startsWith('ru') ? 'ru' : 'en'}>{controls}</StudioView>
     </Suspense>
   </div>;

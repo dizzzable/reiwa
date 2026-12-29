@@ -25,8 +25,8 @@ export interface AuthLayout {
   density?: EntrySettings['density']
 }
 const fonts = { rounded: 'ui-rounded,system-ui,sans-serif', system: 'system-ui', serif: 'ui-serif,serif', mono: 'ui-monospace,monospace', inherit: 'inherit' }
-interface EntryCard { presentation?: Presentation; title: Copy; message: Copy; auth: AuthLayout; skin?: {
-  font: keyof typeof fonts; accent: string; gradient: string; radius: number; duration: number; easing: string
+interface EntryCard { revision?: number; sha256?: string; presentation?: Presentation; title: Copy; message: Copy; auth: AuthLayout; skin?: {
+  bannerAsset?: string; font: keyof typeof fonts; accent: string; gradient: string; radius: number; duration: number; easing: string
 } }
 
 function skinStyle(skin: EntryCard['skin']): CSSProperties | undefined {
@@ -100,7 +100,11 @@ export function useEntryLayout(screen: 'login' | 'register', base: EntrySettings
   } : base
   const nextFrame = auth?.width || view?.format || view?.side
     ? { entryWidth: entry.width, entryFormat: entry.format, entrySide: entry.side } : undefined
-  return { nextFrame, auth, skin: skinStyle(card?.skin), entry, first, fold, setLinks, expanded: expanded ?? false, setExpanded,
+  const skin = skinStyle(card?.skin)
+  const decoration = skin && typeof card?.skin?.bannerAsset === 'string' && card.sha256 && card.revision
+    ? { slot: screen === 'register' ? 'cabinet.register' as const : 'cabinet.login' as const,
+        path: card.skin.bannerAsset, sha256: card.sha256, revision: card.revision } : undefined
+  return { nextFrame, auth, skin, decoration, entry, first, fold, setLinks, expanded: expanded ?? false, setExpanded,
     title: (screen === 'register' && view?.registerTitle || card?.title)?.[locale],
     subtitle: (screen === 'register' && auth?.registerMessage ? auth.registerMessage : card?.message)?.[locale] }
 }

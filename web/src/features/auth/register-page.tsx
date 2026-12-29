@@ -15,6 +15,7 @@ import { useAccessMode } from '@/lib/use-access-mode'
 import { useLegalDocuments } from '@/lib/use-legal-documents'
 import { LegalDocumentDialog } from '@/components/legal-document-dialog'
 import type { LegalDocument } from '@/lib/api-client'
+import { EntryDecoration } from './entry-decoration'
 import { useEntryLayout } from './use-entry-layout'
 import { EntryFormToggle } from './entry-form-toggle'
 import { ExternalAuthButtons } from './external-auth-buttons'
@@ -400,9 +401,11 @@ export default function RegisterPage() {
           className={frame.card}
           // The planet beside the form stands level with this card (`entry-visual.tsx`).
           data-entry-card
+          data-sdk-banner={layout.decoration ? '' : undefined}
           data-sdk-entry={layout.skin ? '' : undefined}
           style={layout.skin}
         >
+          {layout.decoration && <EntryDecoration {...layout.decoration} />}
           <EntryLanguage locales={brandingContext.locales} />
           <div className="mb-5 text-center">
             {/* The operator's own heading and line, exactly as on /sign-in: the

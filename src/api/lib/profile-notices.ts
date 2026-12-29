@@ -93,6 +93,7 @@ const presentation = z.strictObject({
   visual: z.enum(['none', 'brand', 'effect', 'globe', 'globe-mesh', 'dither']).optional(),
   providerShape: z.enum(['pill', 'soft']).optional(),
 });
+const bannerScope = z.object({ revision: z.int().positive(), sha256: z.hash("sha256") });
 const publicLayout = z.object({
   title: localized(64), message: localized(400), auth, skin: entrySkin.optional(),
   presentation: presentation.optional(),
@@ -128,7 +129,10 @@ export function placementReader(fetchNotices: () => Promise<unknown>, guest: boo
       if (!Array.isArray(raw)) return [];
       if (guest) {
         const layout = publicLayout.safeParse(raw.length === 1 ? raw[0] : null);
-        return layout.success ? [layout.data] : [];
+        if (!layout.success) return [];
+        if (!layout.data.skin?.bannerAsset) return [layout.data];
+        const banner = bannerScope.safeParse(raw[0]);
+        return banner.success ? [{ ...layout.data, ...banner.data }] : [];
       }
       if (raw.length > 4) return [];
       return raw.flatMap(value => {

@@ -1,4 +1,4 @@
-// Canonical SDK 2 contract. See scripts/sync-studio.mjs for the host copies.
+// Canonical SDK 2 / 3.3 contract. See scripts/sync-studio.mjs for the host copies.
 import { z } from 'zod/v4';
 
 export const studioPermissions = [
@@ -13,6 +13,10 @@ const label = z.strictObject({ ru: text, en: text });
 const source = z.union([index, z.enum(['points', 'subscriptions', 'deviceLimit'])]);
 const test = z.strictObject({ source, op: z.enum(['eq', 'ne', 'lt', 'gte']), value });
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+// Names are local to the package. Do not accept arbitrary URLs, dot
+// segments, escapes, case variants of an extension or absolute paths.
+export const imageAsset = z.string().max(180).regex(/^assets\/(?:[A-Za-z0-9][A-Za-z0-9_-]{0,47}\/){0,3}[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.(?:png|jpe?g|webp)$/);
+export const fontAsset = z.string().max(180).regex(/^assets\/(?:[A-Za-z0-9][A-Za-z0-9_-]{0,47}\/){0,3}[A-Za-z0-9][A-Za-z0-9_-]{0,47}\.woff2$/);
 const theme = z.strictObject({
   accent: hex.optional(), gradient: hex.optional(), angle: z.int().min(0).max(360).optional(),
   radius: z.int().min(0).max(32).optional(), spacing: z.int().min(4).max(32).optional(),
@@ -30,36 +34,40 @@ const motion = z.strictObject({
   })).min(1).max(5),
 });
 export const entrySkin = z.strictObject({
+  bannerAsset: imageAsset.optional(),
   accent: hex, gradient: hex, radius: z.int().min(0).max(32),
   font: z.enum(['inherit', 'rounded', 'system', 'serif', 'mono']),
   duration: z.int().min(80).max(500), easing: z.enum(['ease', 'ease-in-out', 'ease-out', 'linear']),
 });
-const base = { label, icon: z.enum(['star', 'users', 'device', 'support', 'wallet', 'chart', 'gift', 'sparkles', 'shield', 'clock', 'book']).optional(),
+const base = { label, iconAsset: imageAsset.optional(), icon: z.enum(['star', 'users', 'device', 'support', 'wallet', 'chart', 'gift', 'sparkles', 'shield', 'clock', 'book']).optional(),
   wide: z.boolean().optional(), when: test.optional(), theme: theme.optional(), motion: motion.optional() };
 const mutation = z.strictObject({
   target: index, op: z.enum(['set', 'add', 'multiply', 'subtract', 'divide', 'random', 'roll']),
   value: z.union([value, z.strictObject({ from: source })]), when: test.optional(),
 });
 const item = z.discriminatedUnion('type', [
+  z.strictObject({ ...base, type: z.literal('image'), asset: imageAsset, fit: z.enum(['cover', 'contain']).optional() }),
+  z.strictObject({ ...base, type: z.literal('reset') }),
   z.strictObject({ ...base, type: z.literal('text'), style: z.enum(['heading', 'note', 'body']).optional() }),
   z.strictObject({ ...base, type: z.literal('metric'), source }),
   z.strictObject({ ...base, type: z.literal('progress'), source, max: z.int().min(1).max(1000000) }),
   z.strictObject({ ...base, type: z.literal('range'), target: index, min: value, max: value }),
   z.strictObject({ ...base, type: z.literal('select'), target: index, options: z.array(label).min(2).max(8) }),
-  z.strictObject({ ...base, type: z.literal('button'), run: z.array(mutation).min(1).max(8).optional(), page: z.int().min(0).max(7).optional() }),
+  z.strictObject({ ...base, type: z.literal('button'), run: z.array(mutation).min(1).max(8).optional(), page: z.int().min(0).max(15).optional() }),
   z.strictObject({ ...base, type: z.literal('link'), to: z.enum(['subscriptions', 'devices', 'plans', 'support', 'transactions', 'analytics', 'users']) }),
 ]);
 export const studioApp = z.strictObject({
   initial: z.array(value).max(16), persist: z.boolean().optional(), replaceActions: z.boolean().optional(),
-  theme: theme.optional(), motion: motion.optional(),
+  theme: theme.extend({ fontAsset: fontAsset.optional(), backgroundAsset: imageAsset.optional() }).optional(),
+  motion: motion.optional(),
   pages: z.array(z.strictObject({
     title: label, modal: z.boolean().optional(), columns: z.union([z.literal(1), z.literal(2)]).optional(),
-    items: z.array(item).min(1).max(16),
-  })).min(1).max(8),
+    items: z.array(item).min(1).max(32),
+  })).min(1).max(16),
 });
 export const studio = z.strictObject({ admin: studioApp.optional(), cabinet: studioApp.optional() });
 export const studioEvent = z.strictObject({
-  sequence: z.int().min(0).max(2147483646), page: z.int().min(0).max(7), item: index, value: value.optional(),
+  sequence: z.int().min(0).max(2147483646), page: z.int().min(0).max(15), item: z.int().min(0).max(31), value: value.optional(),
 });
 export const studioState = z.strictObject({ sequence: z.int().nonnegative(), values: z.array(value).max(16) });
 export const studioFacts = z.strictObject({
@@ -89,6 +97,7 @@ export function studioGrants(app: StudioApp, side: Surface, slots: string[]): st
   }
   for (const page of app.pages) {
     for (const node of page.items) {
+      if ((node.iconAsset && node.icon) || (node.type === 'image' && (node.icon || node.iconAsset))) return null;
       if ((node.when && !valid(node.when.source)) || ('source' in node && !valid(node.source)) ||
           ('target' in node && !valid(node.target))) return null;
       if (node.type === 'link') {
@@ -112,14 +121,20 @@ export function studioGrants(app: StudioApp, side: Surface, slots: string[]): st
 export function sdkPermissions(api: string, ui: { slots: string[]; studio?: z.infer<typeof studio>; skin?: z.infer<typeof entrySkin>; home?: unknown; auth?: unknown;
   tab?: { questions?: unknown; destination?: string }; page?: unknown; blocks?: unknown }): string[] | null {
   if (api === '1-preview.1') return ui.studio || ui.skin ? null : [];
-  if (api === '2.0' && ui.skin) return ui.auth && !ui.studio ? [] : null;
-  if (api !== '2.0' || !ui.studio || ui.auth || ui.home || ui.page || ui.blocks ||
+  if (api !== '2.0' && api !== '3.3') return null;
+  if (ui.skin) return ui.auth && !ui.studio && (api === '3.3' || !ui.skin.bannerAsset) ? [] : null;
+  if (api === '3.3' && !ui.studio) return [];
+  if (!ui.studio || ui.auth || ui.home || ui.page || ui.blocks ||
       ui.tab?.questions || ui.tab?.destination || ui.slots.includes('cabinet.profile')) return null;
   const required = new Set<string>();
   for (const side of ['admin', 'cabinet'] as const) {
     const app = ui.studio[side];
     if (Boolean(app) !== ui.slots.some(s => s.startsWith(side + '.'))) return null;
     if (!app) continue;
+    // Do not silently extend the wire contract of historical archives.
+    if (api === '2.0' && (app.theme?.fontAsset || app.theme?.backgroundAsset || app.pages.length > 8 ||
+      app.pages.some(page => page.items.length > 16 || page.items.some(node =>
+        node.iconAsset || node.type === 'image' || node.type === 'reset')))) return null;
     const grants = studioGrants(app, side, ui.slots);
     if (!grants) return null;
     for (const grant of grants) required.add(grant);
@@ -146,6 +161,9 @@ export function applyEvent(app: StudioApp, state: StudioState, event: StudioEven
   const node = app.pages[event.page]?.items[event.item];
   const values = [...state.values];
   if (!node || state.sequence !== event.sequence || values.length !== app.initial.length || !matches(node.when, values, facts)) return null;
+  if (node.type === 'reset' && event.value === undefined) {
+    return { sequence: state.sequence + 1, values: [...app.initial] };
+  }
   if (node.type === 'range' || node.type === 'select') {
     const n = event.value;
     if (n === undefined || !Number.isInteger(n) || (node.type === 'range' ? n < node.min || n > node.max : n < 0 || n >= node.options.length)) return null;
