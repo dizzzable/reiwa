@@ -153,7 +153,7 @@ export function createApiLimiter(limit: number = API_LIMIT_PER_MINUTE_DEFAULT): 
   return rateLimit({ ...apiLimiterOptions, limit });
 }
 
-export const apiLimiter = createApiLimiter();
+export const apiLimiter: RequestHandler = createApiLimiter();
 
 /**
  * An in-memory budget counted per signed-in ACCOUNT instead of per address.

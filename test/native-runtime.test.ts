@@ -4,6 +4,25 @@ import { describe, expect, it } from "vitest";
 import { nativeRuntime } from "../src/infrastructure/native-runtime.js";
 
 describe("approved module retrieval", () => {
+  it("drops the cached module on a signed disabled response and requests both parts on reactivation", async () => {
+    const secret = "s".repeat(32);
+    const knownKeys: (string | undefined)[] = [];
+    const active = "fixture:1:" + "a".repeat(64);
+    const runtime = nativeRuntime(async ({ nonce, known }) => {
+      knownKeys.push(known);
+      const key = knownKeys.length === 2 ? "disabled" : active;
+      const leaf = key === active ? { index: "index", part: "part" } : undefined;
+      const proof = createHmac("sha256", secret).update(JSON.stringify([
+        "native36", nonce, key, leaf?.index, leaf?.part, leaf?.index, leaf?.part,
+      ])).digest("hex");
+      return { key, proof, server: leaf, web: leaf };
+    }, secret, leaf => leaf.part, () => () => ({}));
+    const first = await runtime();
+    await expect(runtime()).rejects.toThrow("NATIVE_UNAVAILABLE");
+    expect((await runtime()).unit).not.toBe(first.unit);
+    expect(knownKeys).toEqual([undefined, active, undefined]);
+  });
+
   it("authenticates every request and discards stale or replayed replies", async () => {
     const secret = "s".repeat(32);
     let version = 1;

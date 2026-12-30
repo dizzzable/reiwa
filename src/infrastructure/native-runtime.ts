@@ -8,7 +8,16 @@ function adapt(handler: RequestHandler): RequestHandler {
   return async (req, res, next) => handler(req, res, next);
 }
 
-export function nativeRouter() {
+type NativeRoute = (path: string | string[], ...handlers: RequestHandler[]) => void;
+type NativeRouter = RequestHandler & {
+  use(handler: RequestHandler): void;
+  get: NativeRoute;
+  post: NativeRoute;
+  all: NativeRoute;
+  route(path: string): { all(handler: RequestHandler): void };
+};
+
+export function nativeRouter(): NativeRouter {
   const router = Router();
   return Object.assign(function dispatch(...args: Parameters<RequestHandler>) {
     return router(...args);
@@ -41,12 +50,15 @@ export function nativeRuntime(read: Reader, secret: string,
     try {
       const result = await read({ nonce, known: previous?.key }) as Reply;
       const { key, proof, server, web } = result;
-      if (!/^[\w-]{1,128}:[1-9]\d*:[a-f0-9]{64}$/.test(key) || !/^[a-f0-9]{64}$/.test(proof))
+      if (typeof key !== "string" || typeof proof !== "string" ||
+          (key !== "disabled" && !/^[\w-]{1,128}:[1-9]\d*:[a-f0-9]{64}$/.test(key)) ||
+          !/^[a-f0-9]{64}$/.test(proof))
         throw new Error("NATIVE_IDENTITY");
       const mac = createHmac("sha256", secret).update(JSON.stringify([
         "native36", nonce, key, server?.index, server?.part, web?.index, web?.part,
       ])).digest();
       if (!timingSafeEqual(mac, Buffer.from(proof, "hex"))) throw new Error("NATIVE_MAC");
+      if (key === "disabled") throw new Error("NATIVE_DISABLED");
       if (previous?.key === key) return previous;
       if (!server || !web || server.index !== web.index) throw new Error("NATIVE_MISSING");
       const script = verify(web, "cabinet");
