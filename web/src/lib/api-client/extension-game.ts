@@ -9,6 +9,14 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
+  board: z.strictObject({
+    columns: z.int().min(1).max(5),
+    actions: z.array(z.strictObject({
+      glyph: z.enum(['orb', 'roofs', 'gift', 'star', 'target', 'coin', 'bolt', 'heart']),
+      meter: z.strictObject({ counter: z.int().min(0).max(2), goal: z.int().min(1).max(1_000_000) }).optional(),
+      blocked: z.array(z.strictObject({ counter: z.int().min(0).max(2), value: z.int().min(0).max(1_000_000) })).max(8),
+    })).min(1).max(8),
+  }).optional(),
   arena: z.object({
     scene: z.enum(['rooftops','orbit','garden','arcade','custom']),
     artwork: z.array(z.strictObject({
@@ -35,7 +43,7 @@ const game = z.object({
   remaining: number, points: number.nullable(),
   leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
   last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
-});
+}).refine(g => !g.board || (!g.arena && g.board.actions.length === g.moves.length));
 const reply = z.object({
   games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
   reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),

@@ -1,3 +1,4 @@
+import { MoveBoard } from "./move-board";
 import { Arcade } from "./arena";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -276,7 +277,9 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
           <button type="button" className={secondary} disabled={locked} onClick={cancel}>{ru ? "Отмена" : "Cancel"}</button>
           <button type="button" className={primary} disabled={locked || !game.remaining || (game.points !== null && game.points < confirm.cost)}
             onClick={() => onSend(confirm.command)}>{ru ? "Подтвердить списание" : "Confirm charge"} · {pointCost(confirm.cost, locale)}</button>
-        </div> : <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        </div> : game.board ? <MoveBoard game={game} locked={locked} locale={locale}
+          cost={amount => pointCost(amount, locale)} move={move => act("move", move)} /> :
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           {game.moves.map((move, index) => <button key={index} type="button"
             className={move.cost ? secondary : primary}
             disabled={locked || !game.remaining || (move.cost > 0 && game.points !== null && move.cost > game.points)}

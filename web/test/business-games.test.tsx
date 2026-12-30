@@ -253,3 +253,24 @@ it("keeps a canvas game out of the legacy move flow and starts only on a deliber
     });
   } finally { await h.close(); }
 });
+
+it("locks smoky zones, shows progress and still confirms a paid board move", async () => {
+  const h = await render();
+  const board: NonNullable<Game["board"]> = { columns: 1, actions: [
+    { glyph: "orb", meter: { counter: 1, goal: 1000 }, blocked: [] },
+    { glyph: "roofs", blocked: [{ counter: 2, value: 2 }] },
+  ] };
+  try {
+    h.post.mockResolvedValueOnce(reply({ ...game, board, state: [0,999,2] }))
+      .mockResolvedValueOnce(reply({ ...game, board, state: [0,1000,0], sequence: 13 }))
+      .mockResolvedValueOnce(reply({ ...game, board, state: [0,1000,0], sequence: 13 }, "confirm", "pending"));
+    await h.show();
+    expect(h.element.textContent).toContain("999 / 1000");
+    expect(h.button("Сундук").disabled).toBe(true);
+    await h.click("В путь");
+    expect(h.button("В путь").disabled).toBe(true);
+    expect(h.button("Сундук").disabled).toBe(false);
+    await h.click("Сундук");
+    expect(h.element.textContent).toContain("Подтвердить списание");
+  } finally { await h.close(); }
+});
