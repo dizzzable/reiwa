@@ -92,6 +92,15 @@ describe('subscriber notice projection', () => {
     getExtensionGame.mockResolvedValue({ games: [], reason: 'stale', receipt: { private: true } });
     expect((await game({ ...move, accountId: 'user-b' }, 'b')).body).toEqual({ games: [], reason: 'stale' });
     expect(getExtensionGame).toHaveBeenCalledWith({ userId: 'user-b' }, move);
+    const finish = { id: card.id, action: 'finish', revision: 3, sequence: 2, requestId: card.id,
+      subscriptionId: null, roundId: card.id, samples: [[250, 500, 300]] };
+    for (const extra of [{ hits: 50 }, { reward: 1 }, { samples: [] }, { samples: [[-1, 0, 0]] },
+      { samples: [[0, 0, 180001]] }, { samples: Array(241).fill([0, 0, 100]) }]) {
+      expect((await game({ ...finish, accountId: 'user-b', ...extra }, 'b')).status).toBe(400);
+    }
+    expect((await game({ ...finish, accountId: 'user-a' }, 'b')).status).toBe(409);
+    expect((await game({ ...finish, accountId: 'user-b' }, 'b')).body).toEqual({ games: [], reason: 'stale' });
+    expect(getExtensionGame).toHaveBeenLastCalledWith({ userId: 'user-b' }, finish);
     getExtensionGame.mockResolvedValue({ games: [{ id: 'bad' }] });
     expect((await game({ action: 'list', accountId: 'user-a' })).body).toBeNull();
     expect((await fixture(true, []).game({ ...move, accountId: 'user-a' })).body).toBeNull();

@@ -1,6 +1,7 @@
-import { useMemo, type ComponentType, type SVGProps } from "react";
+import { ActivityVisible } from "@/features/activity/visibility-context";
+import { hubIcons, hubTitle } from "@/features/activity/hub";
+import { useContext, useMemo, type ComponentType, type SVGProps } from "react";
 import {
-  Activity,
   CircleHelp,
   Handshake,
   LifeBuoy,
@@ -44,8 +45,10 @@ export interface NavTab {
  * active tab per route.
  */
 export function useNavTabs(): readonly NavTab[] {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const canShowActivity = useContext(ActivityVisible);
   const { branding } = useBranding();
+  const hub = branding.activityHub;
   const items = useMemo(
     () => normalizeNavItems(branding.navItems?.length ? branding.navItems : DEFAULT_NAV),
     [branding.navItems],
@@ -60,6 +63,7 @@ export function useNavTabs(): readonly NavTab[] {
     // Essentials are never hideable.
     visible.add("subscriptions");
     visible.add("settings");
+    if (!canShowActivity) visible.delete("activity");
 
     // Fold hidden destinations' routes into a visible owner so the active
     // tab stays unambiguous (the buy funnel → Subscriptions; the rest →
@@ -130,8 +134,8 @@ export function useNavTabs(): readonly NavTab[] {
       },
       activity: {
         to: "/activity",
-        icon: Activity,
-        label: t("bottomNav.activity"),
+        icon: hubIcons[hub?.icon ?? "gift"],
+        label: hubTitle(hub, i18n?.language, t("bottomNav.activity")),
         testId: "tab-activity",
         matchPrefix: activityPrefix,
       },
@@ -178,7 +182,7 @@ export function useNavTabs(): readonly NavTab[] {
     if (!seen.has("subscriptions")) tabs.unshift(registry.subscriptions);
     if (!seen.has("settings")) tabs.push(registry.settings);
     return tabs;
-  }, [partner.isActive, t, items, supportUnread]);
+  }, [partner.isActive, t, items, supportUnread, canShowActivity, hub, i18n?.language]);
 }
 
 /**

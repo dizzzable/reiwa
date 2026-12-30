@@ -237,3 +237,19 @@ it("allows only one free move in flight, displays a budget refusal and removes a
     expect(h.element.textContent).toBe("");
   } finally { await h.close(); }
 });
+
+it("keeps a canvas game out of the legacy move flow and starts only on a deliberate click", async () => {
+  const h = await render();
+  const arena = { scene: "rooftops" as const, targets: [{ x: 100, y: 200, radius: 80 }],
+    shots: 20, seconds: 30, intervalMs: 120, threshold: 15, round: null, lastHits: null, rank: null, dailyCodes: [] };
+  try {
+    h.post.mockResolvedValue(reply({ ...game, arena }));
+    await h.show();
+    expect(h.element.textContent).not.toContain("В путь");
+    expect(h.post).toHaveBeenCalledTimes(1);
+    await act(async () => h.button("Начать серию").click());
+    expect(h.post.mock.calls.at(-1)?.[1]).toMatchObject({
+      action: "start", accountId: context.account, sequence: game.sequence, subscriptionId: "B",
+    });
+  } finally { await h.close(); }
+});

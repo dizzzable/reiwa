@@ -1498,6 +1498,7 @@ describe("branding vocabulary parity with the rezeis-admin panel", () => {
       ["themeModePolicy", () => withBranding({ themeModePolicy: "operator-only" })],
       ["themeDefaultMode", () => withBranding({ themeDefaultMode: "sepia" })],
       ["navMode", () => withBranding({ navMode: "unknown" })],
+      ["activityHub", () => withBranding({ activityHub: { mode: "invalid" } })],
       ["headerActions", () => withBranding({ headerActions: ["custom"] })],
       ["duplicate headerActions", () => withBranding({ headerActions: ["wheel", "wheel"] })],
       ["navCollapseOnScroll", () => withBranding({ navCollapseOnScroll: "false" })],

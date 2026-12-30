@@ -1,0 +1,38 @@
+.rewards-section { container-type: inline-size; }
+.rewards-grid {
+  display: grid;
+  gap: .875rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rewards-grid .activity-tile > svg:first-child {
+  flex: none;
+  width: 2.625rem;
+  height: 2.625rem;
+  padding: .65rem;
+  color: var(--brand-ink-text);
+  border-radius: var(--radius-item);
+  background: var(--color-surface-high);
+  background: color-mix(in srgb, var(--brand-ink) 12%, var(--color-surface-high));
+}
+.rewards-grid .activity-tile > [data-ready-reward] {
+  inset: .95rem auto auto 3.25rem;
+}
+.rewards-grid[data-layout="cards"] .activity-tile {
+  background-image: linear-gradient(115deg, color-mix(in srgb, var(--brand-ink) 7%, transparent), transparent 75%);
+}
+@container (min-width: 20rem) {
+  .rewards-grid[data-layout="cards"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rewards-grid[data-layout="cards"] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .rewards-grid[data-layout="cards"] > :not(:last-child:nth-child(odd)):is(.activity-tile),
+  .rewards-grid[data-layout="cards"] > :not(:last-child:nth-child(odd)) .activity-tile {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .rewards-grid[data-layout="cards"] > :not(:last-child:nth-child(odd)) .activity-tile > span,
+  .rewards-grid[data-layout="cards"] > .activity-tile:not(:last-child:nth-child(odd)) > span { align-content: start; }
+  .rewards-grid[data-layout="cards"] > :not(:last-child:nth-child(odd)) .activity-chevron {
+    position: absolute;
+    top: 1.65rem;
+    right: 1rem;
+  }
+}

@@ -1,10 +1,10 @@
+import { ProfileAvailability } from "@/features/activity/visibility";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import {
-  Activity,
   ChevronRight,
   CircleHelp,
   BookOpen,
@@ -196,14 +196,14 @@ function SettingsHome() {
         <div className="min-w-0 space-y-5">
           <ProfileGroup title={t("settings.groups.account")}>
             {!normalizeNavItems(branding.navItems ?? []).some((item) => item.id === "activity" && item.visible) && (
-              <MenuItem
-                icon={<Activity className="h-5 w-5" />}
+              <ProfileAvailability>{(title, icon) => <MenuItem
+                icon={icon}
                 iconBg="bg-(--color-surface-high) text-(--brand-ink-text)"
                 tint={iconTint("activity")}
-                label={t("bottomNav.activity")}
+                label={title}
                 sublabel={t("settings.activityEntry")}
                 onClick={() => navigate("/activity")}
-              />
+              />}</ProfileAvailability>
             )}
             <MenuItem
               icon={<Shield className="h-5 w-5" />}

@@ -1186,6 +1186,7 @@ export interface PanelBrandingDelivery {
 export const PANEL_BRANDING_DELIVERY: PanelBrandingDelivery = {
   fields: [
     "botUsername",
+    "branding.activityHub",
     "branding.appBackground",
     "branding.bgEffect",
     "branding.bgPrimary",

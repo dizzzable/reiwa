@@ -6,6 +6,10 @@ const command = { accountId, id: z.uuid(), revision: z.int().positive(), sequenc
   subscriptionId: z.string().min(1).max(96).nullable(), requestId: z.uuid() };
 export const input35 = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('list'), accountId }),
+  z.strictObject({ action: z.literal('start'), ...command }),
+  z.strictObject({ action: z.literal('podium'), ...command }),
+  z.strictObject({ action: z.literal('finish'), ...command, roundId: z.uuid(),
+    samples: z.array(z.tuple([z.int().min(0).max(1000), z.int().min(0).max(1000), z.int().min(0).max(180000)])).min(1).max(240) }),
   z.strictObject({ action: z.literal('leave'), ...command }),
   z.strictObject({ action: z.literal('join'), ...command }),
   z.strictObject({ action: z.literal('move'), ...command, move: z.int().min(1).max(8),
@@ -25,6 +29,23 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
+  arena: z.object({
+    scene: z.enum(['rooftops','orbit','garden','arcade','custom']),
+    artwork: z.array(z.strictObject({
+      on: z.enum(['board', 'target', 'active', 'idle']),
+      tone: z.enum(['accent', 'ink', 'text', 'surface']),
+      motion: z.enum(['none', 'float', 'pulse', 'spin']),
+      opacity: z.int().min(1).max(100),
+      points: z.array(z.tuple([z.int().min(-100).max(100), z.int().min(-100).max(100)])).min(3).max(24),
+    })).max(16).optional(),
+    targets: z.array(z.object({ x: number.max(1000), y: number.max(1000), radius: number.min(30).max(350) })).min(1).max(32),
+    shots: number.min(1).max(240), seconds: number.min(5).max(180), intervalMs: number.min(80).max(3000),
+    threshold: number.min(1).max(240), dailyCodes: z.array(number.max(16)).max(10),
+    rank: number.min(1).max(10).nullable(), lastHits: number.max(240).nullable(),
+    round: z.object({ id: z.uuid(), targets: z.array(number.max(31)).min(1).max(240),
+      start: number, deadline: number, serverNow: number }).nullable(),
+  }).refine(a => !a.round || (a.round.targets.length === a.shots && a.round.targets.every(i => i < a.targets.length) &&
+    a.round.deadline === a.round.start + a.seconds * 1000)).optional(),
   id: z.uuid(), revision: z.int().positive(), sequence: number, title: localized, message: localized,
   moves: z.array(z.object({ label: localized, cost: number.max(1_000_000) })).min(1).max(8),
   events: z.array(event).max(11), readUser: z.boolean(), readSubscription: z.boolean(),

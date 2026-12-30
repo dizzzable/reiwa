@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
  *     COPY src/application/ports/public-config-persistence.port.ts \
  *          /app/src/application/ports/public-config-persistence.port.ts
  *     COPY src/application/ports/motion-studio.ts /app/src/application/ports/motion-studio.ts
+ *     COPY src/application/ports/activity-hub.ts /app/src/application/ports/activity-hub.ts
  *     RUN npm run build
  *
  * `web/`, and exactly two files from the backend. On a developer's machine and
@@ -94,7 +95,11 @@ const CARRIED_ACROSS_THE_BOUNDARY: ReadonlyMap<string, string> = new Map([
       "the bootstrap payload must be accepted by exactly the predicate the API " +
       "writes against, so `web/src/lib/public-config-snapshot.ts` imports " +
       "`isPublicConfigSnapshot` instead of re-deriving it and drifting away. " +
-      "Its only dependency is the motion configuration contract.",
+      "It depends on the motion and activity configuration contracts.",
+  ],
+  [
+    "src/application/ports/activity-hub.ts",
+    "Pure activity configuration shared by the snapshot reader and the cabinet.",
   ],
   [
     "src/application/ports/motion-studio.ts",

@@ -22,9 +22,9 @@ import { getContestIndicators } from "@/lib/api-client";
 import { useIconDecor } from "@/lib/icon-decor";
 import { cn } from "@/lib/utils";
 import { isReadDenied } from "@/lib/read-failure";
-import { activityTile } from "./quick-action-style";
+import { activityTile, TileText } from "./quick-action-style";
 
-export function ContestsIcon({ labeled = false }: { labeled?: boolean } = {}) {
+export function ContestsIcon({ labeled = false, includeHistory = false }: { labeled?: boolean; includeHistory?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   // Above the early return below — hook order is not linted in this tree.
@@ -37,7 +37,7 @@ export function ContestsIcon({ labeled = false }: { labeled?: boolean } = {}) {
   });
 
   const running = (contests.data ?? []).filter((contest) => contest.status === "ACTIVE");
-  const history = labeled && contests.data?.some(item => item.status === "DRAWN" || item.status === "CANCELLED");
+  const history = (labeled || includeHistory) && contests.data?.some(item => item.status === "DRAWN" || item.status === "CANCELLED");
   if (isReadDenied(contests.error) || (!history && running.length === 0)) return null;
   const open = running.some((contest) => !contest.entered && contest.closed === null);
   const Glyph = decor.Glyph ?? Trophy;
@@ -54,7 +54,8 @@ export function ContestsIcon({ labeled = false }: { labeled?: boolean } = {}) {
       style={decor.wrapperStyle}
     >
       <Glyph className="h-4 w-4" style={decor.glyphStyle} />
-      {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("events.title")}</span>}
+      {labeled && <TileText label={t("events.title")}
+        detail={running.length ? t("activity.contests", { amount: running.length }) : t("activity.results")} />}
       {open ? (
         <span aria-hidden data-ready-reward="" className="absolute right-1 top-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full rounded-full bg-(--brand-ink) opacity-60 motion-safe:animate-ping" />

@@ -1,0 +1,28 @@
+.dashboard-surface { container-type: inline-size; }
+.dashboard-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: .5rem;
+  align-items: center;
+}
+.dashboard-bonuses:empty { display: none; }
+
+/* Keep purchase and the bell beside the brand even when rewards arrive late. */
+.dashboard-bonuses:has(> :nth-child(6)) {
+  order: 1;
+  flex-basis: 100%;
+  justify-content: center;
+}
+@container (max-width: 440px) {
+  .dashboard-bonuses:has(> :nth-child(2)) {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    gap: .75rem;
+  }
+  .dashboard-bonuses:has(> :nth-child(2)) :is(button, a) {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}

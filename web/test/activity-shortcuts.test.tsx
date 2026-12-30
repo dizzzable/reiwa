@@ -1,18 +1,21 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider, notifyManager, defaultScheduler } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import ActivityIndicator from "@/features/dashboard/components/activity-indicator";
+import ManagedActions from "@/features/activity/managed-actions";
+import { DEFAULT_HUB, type Branding } from "@/types/branding";
 import ActivityPage from "@/features/activity/activity-page";
 
 const api = vi.hoisted(() => ({ getQuests: vi.fn(), getWheel: vi.fn(), getContestIndicators: vi.fn() }));
-const state = vi.hoisted(() => ({ emailEnabled: false, restricted: false }));
+const state = vi.hoisted(() => ({ emailEnabled: false, restricted: false, branding: {} as Partial<Branding>, tabs: vi.fn() }));
+vi.mock("@/hooks/use-session", () => ({ useSession: () => ({ session: { id: "alice" } }) }));
+vi.mock("@/lib/api-client/transport", () => ({ apiClient: { get: state.tabs } }));
 vi.mock("@/lib/use-access-mode", () => ({ useAccessMode: () => ({ known: true, restricted: state.restricted }) }));
 vi.mock("@/lib/api-client", () => api);
 vi.mock("@/lib/api-client/quests", () => api);
-vi.mock("@/lib/branding-provider", () => ({ useBranding: () => ({ ...state, branding: {} }) }));
+vi.mock("@/lib/branding-provider", () => ({ useBranding: () => ({ ...state }) }));
 vi.mock("@/features/settings/transactions-page", () => ({ default: () => <div data-transactions /> }));
 vi.mock("@/features/settings/notifications-feed-page", () => ({ default: () => <div data-feed /> }));
 vi.mock("react-i18next", () => ({
@@ -26,6 +29,7 @@ let client: QueryClient;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
+  state.branding = {};
   state.emailEnabled = false;
   state.restricted = false;
   host = document.createElement("div");
@@ -48,12 +52,15 @@ function Path() {
   const { pathname, search } = useLocation();
   return <output>{pathname}{search}</output>;
 }
-async function render(allowShortcuts = true) {
+async function render(allowShortcuts = true, path = "/activity") {
   await act(async () => root.render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/activity"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Path />
-        <ActivityPage allowShortcuts={allowShortcuts} />
+        <Routes>
+          <Route path="/activity" element={<ActivityPage allowShortcuts={allowShortcuts} />} />
+          <Route path="*" element={<div />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   ));
@@ -63,57 +70,73 @@ function action(key: string) {
   return host.querySelector<HTMLButtonElement>('[aria-label="' + key + '"]');
 }
 
-async function renderBadge(actions: ("promo" | "quests" | "wheel" | "contests")[]) {
+async function header(compact = true) {
   await act(async () => root.render(
-    <QueryClientProvider client={client}><ActivityIndicator actions={actions} /></QueryClientProvider>,
+    <QueryClientProvider client={client}><MemoryRouter>
+      <ManagedActions compact={compact} promo={<a key="promo" href="/promo">Code</a>} />
+    </MemoryRouter></QueryClientProvider>,
   ));
-  expect(client.isFetching()).toBe(0);
 }
 
-it("sends no availability reads without optional actions or when the operator restricts access", async () => {
-  await renderBadge([]);
-  await renderBadge(["promo"]);
+it("does not fetch or expose actions for a restricted account", async () => {
   state.restricted = true;
   await render();
-  expect(host.querySelector("a")).toBeNull();
+  expect(host.querySelector('a[href="/promo"]')).toBeNull();
   for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
 });
 
-it("stops at the first positive badge, shares the result with Activity and skips retry on denied reads", async () => {
+it("uses the only available action directly in auto, even with four configured", async () => {
+  state.branding.activityHub = { ...DEFAULT_HUB, mode: 'auto' };
+  await header();
+  expect(host.querySelector('a[href="/promo"]')).toBeTruthy();
+  expect(host.querySelector('.dashboard-activity-link')).toBeNull();
+});
+
+it("groups only on compact screens in auto and surfaces the reward", async () => {
+  state.branding.activityHub = { ...DEFAULT_HUB, mode: 'auto', titleEn: 'Play' };
+  state.branding.headerActions = ['quests', 'promo'];
   api.getQuests.mockResolvedValue({ quests: [{ type: "LINK_EMAIL", claimable: true }] });
-  await renderBadge(["quests", "wheel", "contests"]);
-  expect(host.querySelector("[data-ready-reward]")).toBeTruthy();
-  expect(api.getWheel).not.toHaveBeenCalled();
-  expect(api.getContestIndicators).not.toHaveBeenCalled();
-  await render();
+  await header();
+  expect(action('Play')?.querySelector('[data-ready-reward]')).toBeTruthy();
+  await header(false);
+  expect(action('Play')).toBeNull();
+  expect(action('quests.iconAria')).toBeTruthy();
   expect(api.getQuests).toHaveBeenCalledTimes(1);
+  expect(api.getWheel).not.toHaveBeenCalled();
 });
 
-it("only checks configured rewards and stops on a denied response", async () => {
-  api.getWheel.mockRejectedValue({ status: 403 });
-  await renderBadge(["wheel", "contests"]);
-  expect(host.querySelector("[data-ready-reward]")).toBeNull();
-  expect(api.getQuests).not.toHaveBeenCalled();
-  expect(api.getWheel).toHaveBeenCalledTimes(1);
-  expect(api.getContestIndicators).not.toHaveBeenCalled();
-});
-
-it("ignores disabled or finished items and shows an active contest after a negative quest check", async () => {
-  api.getContestIndicators.mockResolvedValue([{ status: "ACTIVE", entered: false, closed: null }]);
-  await renderBadge(["quests", "wheel", "contests"]);
-  expect(host.querySelector("[data-ready-reward]")).toBeTruthy();
-  for (const fn of Object.values(api)) expect(fn).toHaveBeenCalledTimes(1);
-});
-
-it("keeps limited sessions on the feed and transactions without any promotion requests", async () => {
-  await render(false);
-  expect(host.querySelector("[data-feed]")).toBeTruthy();
-  expect(host.querySelector("a")).toBeNull();
-  const tx = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "activity.tabTransactionsLabel");
-  await act(async () => tx?.click());
-  expect(host.querySelector("[data-transactions]")).toBeTruthy();
-  expect(host.querySelector("output")?.textContent).toBe("/activity?tab=transactions");
+it("keeps explicit grouping for one action and hides a completely empty group", async () => {
+  state.branding.activityHub = { ...DEFAULT_HUB, mode: 'grouped' };
+  state.branding.headerActions = ['promo'];
+  await header(false);
+  expect(action('activity.title')).toBeTruthy();
+  state.branding.headerActions = [];
+  await header();
+  expect(host.querySelector('button,a')).toBeNull();
   for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
+});
+
+it.each(['transactions', 'notifications'])('routes old %s links to their canonical screen', async tab => {
+  await render(false, '/activity?tab=' + tab);
+  expect(host.querySelector("output")?.textContent).toBe(tab === 'transactions' ? '/settings/transactions' : '/settings/notifications/feed');
+  for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
+});
+
+it('preserves order, rechecks plugin audience and drops revoked or cross-account tabs', async () => {
+  const id = 'ada26614-dee5-4db8-aeff-ef8df891254a';
+  state.branding.activityHub = { ...DEFAULT_HUB, layout: 'list', plugins: [{ id, position: 0 }] };
+  state.branding.headerActions = ['promo'];
+  const cards = [{ id, title: { en: 'Quiz' }, icon: 'game' }, { id: 'excluded', title: { en: 'Hidden' } }];
+  state.tabs.mockResolvedValue({ data: { accountId: 'alice', cards } });
+  await render();
+  expect(host.querySelector('[data-layout=list]')?.firstElementChild?.getAttribute('href')).toBe('/extensions/' + id);
+  expect(host.textContent).not.toContain('Hidden');
+  for (const data of [{ accountId: 'alice', cards: [] }, { accountId: 'bob', cards }]) {
+    state.tabs.mockResolvedValue({ data });
+    await act(async () => { await client.invalidateQueries({ queryKey: ['extensions', 'tabs'] }); });
+    expect(host.textContent).not.toContain('Quiz');
+  }
+  expect(host.querySelector('[data-feed],[data-transactions]')).toBeNull();
 });
 
 it("hides unavailable modules, including disabled email, without losing the promo link", async () => {
@@ -122,7 +145,7 @@ it("hides unavailable modules, including disabled email, without losing the prom
   expect(action("quests.iconAria")).toBeNull();
   expect(action("wheel.title")).toBeNull();
   expect(action("events.title")).toBeNull();
-  expect(host.querySelector("a")?.getAttribute("href")).toBe("/promo");
+  expect(host.querySelector(".rewards-grid a")?.getAttribute("href")).toBe("/promo");
 });
 
 it("keeps earned rewards and previous results available when enrollment ends", async () => {
@@ -142,4 +165,13 @@ it("shows the linking action again once the operator turns email on", async () =
   api.getQuests.mockResolvedValue({ quests: [{ type: "LINK_EMAIL", claimable: false }] });
   await render();
   expect(action("quests.iconAria")).toBeTruthy();
+});
+
+it('keeps the only available past draw accessible without a blank compact shortcut', async () => {
+  state.branding.activityHub = { ...DEFAULT_HUB, mode: 'auto' };
+  state.branding.headerActions = ['contests','wheel'];
+  api.getContestIndicators.mockResolvedValue([{ status: 'DRAWN' }]);
+  await header();
+  expect(action('events.title')).toBeTruthy();
+  expect(host.querySelector('.dashboard-activity-link')).toBeNull();
 });

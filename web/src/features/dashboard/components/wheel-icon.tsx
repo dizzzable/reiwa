@@ -21,7 +21,7 @@ import { getWheel } from "@/lib/api-client";
 import { useIconDecor } from "@/lib/icon-decor";
 import { cn } from "@/lib/utils";
 import { isReadDenied } from "@/lib/read-failure";
-import { activityTile } from "./quick-action-style";
+import { activityTile, TileText } from "./quick-action-style";
 
 export function WheelIcon({ labeled = false }: { labeled?: boolean } = {}) {
   const { t } = useTranslation();
@@ -50,7 +50,8 @@ export function WheelIcon({ labeled = false }: { labeled?: boolean } = {}) {
       style={decor.wrapperStyle}
     >
       <WheelGlyph className="h-4 w-4" style={decor.glyphStyle} />
-      {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("wheel.title")}</span>}
+      {labeled && <TileText label={t("wheel.title")}
+        detail={data.canSpin ? t("activity.spins", { amount: Math.max(1, (data.spinBalance ?? 0) + Number(!!data.freeSpin?.available)) }) : t("activity.wheelInfo")} />}
       {data.canSpin ? (
         <span aria-hidden data-ready-reward="" className="absolute right-1 top-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full rounded-full bg-(--brand-ink) opacity-60 motion-safe:animate-ping" />

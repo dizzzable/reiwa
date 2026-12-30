@@ -1,3 +1,4 @@
+import { Arcade } from "./arena";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -81,12 +82,12 @@ function visible() {
   return navigator.onLine && !document.hidden;
 }
 
-export default function BusinessGames() {
+export default function BusinessGames({ selectedId }: { selectedId?: string } = {}) {
   const { session } = useSession();
   const { known, restricted, purchasesBlocked } = useAccessMode();
   const show = useSyncExternalStore(subscribe, visible, () => false);
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
-  return <LiveGames key={session.id} account={session.id} />;
+  return <LiveGames key={session.id} account={session.id} selectedId={selectedId} />;
 }
 
 type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
@@ -99,7 +100,7 @@ function matchesCharge({ command, cost, label }: Confirmation, game: Game) {
     move?.cost === cost && move.label.ru === label.ru && move.label.en === label.en;
 }
 
-function LiveGames({ account }: { account: string }) {
+function LiveGames({ account, selectedId }: { account: string; selectedId?: string }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("ru") ? "ru" : "en";
   const client = useQueryClient();
@@ -165,7 +166,7 @@ function LiveGames({ account }: { account: string }) {
         setConfirm({ command: { ...command, confirmation }, cost: move.cost, label: move.label });
       } else if (reason) {
         setFailure({ id: command.id, reason });
-      } else if (command.action === "move") {
+      } else if (["move", "finish", "podium"].includes(command.action)) {
         const result = response.games.find(row => row.id === command.id);
         if (result?.last || command.confirmation) {
           for (const queryKey of [subscriptionQueryKeys.root, subscriptionQueryKeys.detail, ["referrals"], ["notifications"], ["profile", "extension-points"]]) {
@@ -192,8 +193,8 @@ function LiveGames({ account }: { account: string }) {
   }
 
   return <section className="mb-5 grid gap-3" lang={locale} aria-label={locale === "ru" ? "Игры" : "Games"}>
-    {games.map(game => {
-      return <GamePanel key={game.id + ":" + game.revision} game={game} locale={locale}
+    {games.filter(game => !selectedId || game.id === selectedId).map(game => {
+      return <GamePanel expanded={!!selectedId} key={game.id + ":" + game.revision} game={game} locale={locale}
         locked={pending} onSend={command => void send(command, game)}
         confirm={confirm?.command.id === game.id ? confirm : undefined} cancel={() => setConfirm(undefined)}
         failure={failure?.id === game.id ? failure.reason : undefined} />;
@@ -201,7 +202,8 @@ function LiveGames({ account }: { account: string }) {
   </section>;
 }
 
-function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure }: {
+function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, expanded }: {
+  expanded: boolean;
   game: Game; locale: Locale; locked: boolean; confirm?: Confirmation; cancel: () => void;
   onSend: (command: GameCommand) => void; failure?: keyof typeof errors;
 }) {
@@ -219,7 +221,7 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure }: {
       ...(move !== undefined && { move }) });
   }
 
-  return <details className="group min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 text-(--brand-foreground) [overflow-wrap:anywhere]"
+  return <details open={expanded || undefined} className="group min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 text-(--brand-foreground) [overflow-wrap:anywhere]"
     onToggle={event => { if (!event.currentTarget.open && confirm) cancel(); }}>
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-(--brand-primary)">
       <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-card)] bg-(--brand-primary) text-(--brand-primary-fg)">
@@ -229,7 +231,7 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure }: {
       <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
     </summary>
     <div className="mt-4 grid min-w-0 gap-4 motion-safe:animate-in motion-safe:fade-in" aria-busy={locked}>
-      <p dir="auto" className={muted}>{game.message[locale]}</p>
+      {!game.arena?.round && <p dir="auto" className={muted}>{game.message[locale]}</p>}
       {!game.joined ? <>
         {game.requiresSubscription && <label className="grid min-w-0 gap-2 text-sm font-medium">
           {ru ? "Подписка для игры" : "Subscription for this game"}
@@ -255,17 +257,21 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure }: {
           onClick={() => act("join")}>{ru ? "Присоединиться" : "Join game"}</button>
       </> : <>
         {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
-        <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
+        {!game.arena?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
           {game.state.map((value, i) => <div key={i} className="min-w-0 rounded-[var(--radius-card)] bg-(--color-surface-high) px-2 py-3 text-center">
             <dt className="text-xs text-(--brand-muted-foreground)"><bdi>{game.labels[i][locale]}</bdi></dt>
             <dd className="mt-1 text-lg font-semibold tabular-nums text-(--brand-ink-text)">{value.toLocaleString(locale)}</dd>
           </div>)}
-        </dl>
+        </dl>}
         <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
-          <span>{ru ? "Осталось ходов" : "Turns left"} · {game.remaining}</span>
+          <span>{game.arena ? (ru ? "Осталось серий" : "Rounds left") : (ru ? "Осталось ходов" : "Turns left")} · {game.remaining}</span>
           {game.points !== null && <span>{ru ? "Баланс баллов" : "Point balance"} · {game.points.toLocaleString(locale)}</span>}
         </div>
-        {confirm ? <div className="grid gap-3 rounded-[var(--radius-card)] border border-(--brand-primary) p-3" role="group">
+        {game.arena ? <Arcade arena={game.arena} ru={ru} remaining={game.remaining} pending={locked}
+          start={() => act("start")} claim={() => act("podium")}
+          finish={(roundId, samples) => onSend({ action: "finish", id: game.id, revision: game.revision,
+            subscriptionId: game.subscriptionId, sequence: game.sequence, requestId: gameRequestId(), roundId, samples })} />
+          : confirm ? <div className="grid gap-3 rounded-[var(--radius-card)] border border-(--brand-primary) p-3" role="group">
           <p role="alert">{ru ? "Списать баллы за ход" : "Spend points on"} «<bdi>{confirm.label[locale]}</bdi>»?</p>
           <button type="button" className={secondary} disabled={locked} onClick={cancel}>{ru ? "Отмена" : "Cancel"}</button>
           <button type="button" className={primary} disabled={locked || !game.remaining || (game.points !== null && game.points < confirm.cost)}

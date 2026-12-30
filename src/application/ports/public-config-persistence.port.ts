@@ -1,3 +1,4 @@
+import { isActivityHub } from "./activity-hub.js";
 import { isMotionStudio, isInterfaceMotion } from './motion-studio.js';
 
 /**
@@ -557,6 +558,7 @@ function publicConfigChecks(value: Record<string, unknown>): readonly PublicConf
       value["pricingDisplay"] === undefined || isRecord(value["pricingDisplay"])),
     inBranding("planCardStyles", "not-a-valid-plan-card-style-map", () => hasOptionalPlanCardStyles(branding, "planCardStyles")),
     { fields: ["branding.navItems"], run: () => describeNavItems(branding) },
+    inBranding("activityHub", "not-an-allowed-value", () => branding["activityHub"] === undefined || isActivityHub(branding["activityHub"])),
     inBranding("headerActions", "not-an-allowed-value", () => {
       const actions = branding["headerActions"];
       return actions === undefined || (Array.isArray(actions) && actions.length <= 4 &&

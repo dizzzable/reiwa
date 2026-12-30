@@ -1,25 +1,15 @@
 import { lazy, Suspense, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { BarChart3, BookOpen, CircleHelp, Gamepad2, Gift, Star } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
+import { Star } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '@/hooks/use-session'
 import { useAccessMode } from '@/lib/use-access-mode'
 import { apiClient } from '@/lib/api-client/transport'
-import type { ProfileNotice } from '@/lib/api-client/profile'
-
-import type { StudioApp, StudioState, Facts } from './studio'
+import { icons, useTabQuery, type TabResponse as Response, type Tab } from './tab-query'
+import { useBranding } from '@/lib/branding-provider'
 const StudioView = lazy(() => import('./studio-view'))
-const icons = { chart: BarChart3, book: BookOpen, help: CircleHelp, game: Gamepad2, gift: Gift, star: Star }
 const NoticeList = lazy(() => import('../settings/profile-notices').then(m => ({ default: m.NoticeList })))
-type Text = ProfileNotice['title']
-type Tab = ProfileNotice & {
-  app?: StudioApp; state?: StudioState; facts?: Facts
-  revision: number; icon: keyof typeof icons; destination?: 'quests' | 'plans' | 'exchange'
-  total: number; step: number; scored?: number; score?: number
-  prompt?: { label: Text; choices: Text[] }
-}
-type Response = { accountId: string; cards: Tab[] }
 const button = 'flex min-h-11 items-center gap-2 rounded-[var(--radius-pill)] border border-(--color-border-soft) bg-(--color-surface-high) px-4 py-2 text-start text-sm font-medium text-(--brand-foreground) motion-safe:transition-colors hover:border-(--brand-primary) disabled:opacity-60 [overflow-wrap:anywhere]'
 
 export default function ExtensionTabs({ page = false }: { page?: boolean }) {
@@ -33,6 +23,7 @@ function TabPage() {
 
 function TabContent({ tabId }: { tabId?: string }) {
   const page = !!tabId
+  const { branding } = useBranding()
   const { session } = useSession()
   const { known, restricted } = useAccessMode()
   const { i18n } = useTranslation()
@@ -40,26 +31,22 @@ function TabContent({ tabId }: { tabId?: string }) {
   const locale = ru ? 'ru' : 'en'
   const accountId = session?.id
   const allowed = !!accountId && !session?.isBlocked && known && !restricted
-  const query = useQuery({
+  const { query, tabs } = useTabQuery(accountId, allowed, {
     queryKey: ['extensions', 'tabs', accountId, page ? tabId : 'menu'],
-    enabled: allowed, retry: false, gcTime: 0, staleTime: 0, refetchInterval: 30000,
-    queryFn: async ({ signal }) => {
-      const { data } = await apiClient.get<Response | null>('/me/extension-tabs', { signal, timeout: 4500 })
-      return data && data.accountId === accountId && Array.isArray(data.cards) ? data.cards : []
-    },
   })
-  const tabs = allowed && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined
   const current = page ? tabs?.find(tab => tab.id === tabId) : undefined
   if (page && (!allowed || !current)) {
     if (!known || (allowed && query.isFetching)) return null
     return <Navigate to="/dashboard" replace />
   }
-  if (!tabs?.length || !accountId) return null
+  // The operator may move selected service tabs to the dashboard shortcuts.
+  const menu = page ? tabs : tabs?.filter(tab => !branding.activityHub?.plugins.some(item => item.id === tab.id))
+  if (!menu?.length || !accountId) return null
   return (
     <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">
       <nav className="flex flex-wrap gap-2" aria-label={ru ? 'Разделы сервиса' : 'Service sections'}>
         {page && <Link to="/dashboard" className={button}>{ru ? 'На главную' : 'Home'}</Link>}
-        {tabs.map(tab => {
+        {menu.map(tab => {
           const Icon = icons[tab.icon] ?? Star
           return <Link key={tab.id} to={'/extensions/' + tab.id} aria-current={current?.id === tab.id ? 'page' : undefined}
             className={button + ' max-w-full aria-[current=page]:border-(--brand-primary)'}>

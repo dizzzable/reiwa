@@ -35,6 +35,7 @@ COPY web/ ./
 # isolated web build, without bringing backend dependencies into the stage.
 COPY src/application/ports/public-config-persistence.port.ts /app/src/application/ports/public-config-persistence.port.ts
 COPY src/application/ports/motion-studio.ts /app/src/application/ports/motion-studio.ts
+COPY src/application/ports/activity-hub.ts /app/src/application/ports/activity-hub.ts
 RUN npm run build
 
 # ── Production deps only — no tsx / vitest / typescript in the runtime image ─

@@ -12,12 +12,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { DEFAULT_HEADER_ACTIONS } from "../activity/hub";
+import "./dashboard-shortcuts.css";
 import { useCommittedRef } from "@/hooks/use-committed-ref";
 import type { CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { motion, useReducedMotion } from "motion/react";
-import { Activity, ShoppingCart, TicketPercent } from "lucide-react";
+import { ShoppingCart, TicketPercent } from "lucide-react";
 
 import { getActionPolicy, getAllSubscriptions,
   getSubscriptionDevices } from "@/lib/api-client";
@@ -66,9 +68,7 @@ import type { Subscription } from "@/types/api";
 const ActivityShortcuts = lazy(() => import('./components/activity-shortcuts').catch(() => ({
   default: () => <></>,
 })));
-const ActivityIndicator = lazy(() => import('./components/activity-indicator').catch(() => ({
-  default: () => <></>,
-})));
+const ManagedActions = lazy(() => import('../activity/managed-actions').catch(() => ({ default: () => <></> })));
 
 function useCompactHeader(enabled: boolean) {
   const header = useRef<HTMLDivElement>(null);
@@ -89,10 +89,9 @@ function useCompactHeader(enabled: boolean) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [enabled]);
-  return { header, grouped: enabled && compact };
+  return { header, compact: enabled && compact };
 }
 
-const DEFAULT_HEADER_ACTIONS = ["promo", "quests", "wheel", "contests"] as const;
 const noSubscriptions: readonly Subscription[] = [];
 
 export default function DashboardPage() {
@@ -104,7 +103,9 @@ export default function DashboardPage() {
   const reduceMotion = useReducedMotion();
   const buyDecor = useIconDecor("buy");
   const shortcuts = branding.headerActions ?? DEFAULT_HEADER_ACTIONS;
-  const { header, grouped } = useCompactHeader(shortcuts.length > 1);
+  const hub = branding.activityHub;
+  const { header, compact } = useCompactHeader(hub?.mode === 'auto');
+  const managed = !!hub && (hub.mode !== 'separate' || hub.plugins.length > 0);
   const promoDecor = useIconDecor("promo");
   const BuyGlyph = buyDecor.Glyph ?? ShoppingCart;
   const PromoGlyph = promoDecor.Glyph ?? TicketPercent;
@@ -419,94 +420,91 @@ export default function DashboardPage() {
     [startTrialProvisioning, subscriptions.length],
   );
 
+  const promoButton = (
+    <button
+      key="promo"
+      onClick={() => navigate("/promo")}
+      style={{ ...promoGlowStyle, ...promoDecor.wrapperStyle }}
+      className={cn(
+        "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
+        promoDecor.effectClass,
+      )}
+      data-motion-action=""
+      aria-label={t("card.actions.promo")}
+    >
+      <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
+    </button>
+  );
+
   return (
     <div className="min-h-full pb-8">
       {/* Header — brand + welcome on the left, quick-action icons on the right */}
-      <div ref={header} className="dashboard-header flex items-center justify-between gap-3 px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {branding.logoUrl ? (
-            <img
-              src={branding.logoUrl}
-              alt={branding.brandName}
-              className="h-8 w-8 shrink-0 rounded-lg object-contain"
-            />
-          ) : (
-            <ReiwaLogo className="h-8 w-8 shrink-0 text-(--brand-ink)" title={branding.brandName} />
-          )}
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-[color:var(--brand-foreground)]">
-              {branding.brandName}
-            </p>
-            <p className="truncate text-[11px] tracking-wide text-muted-foreground">
-              {t("dashboard.welcome", {
-                name:
-                  session?.name ||
-                  session?.username ||
-                  session?.webAccount?.login ||
-                  "",
-              })}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <div
-            className={cn("relative shrink-0", buyDecor.effectClass)}
-            style={buyDecor.wrapperStyle}
-          >
-            {!purchasesBlocked && !buyLimitReached && !reduceMotion && (
-              <motion.span
-                aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)]"
-                style={{ border: "1.5px solid var(--brand-ink)" }}
-                initial={{ opacity: 0.5, scale: 1 }}
-                animate={{ opacity: 0, scale: 1.75 }}
-                transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+      <div className="dashboard-surface">
+        <div ref={header} className="dashboard-header flex flex-wrap items-center gap-x-2 gap-y-3 px-5 pt-[calc(2.5rem+var(--page-safe-top))] pb-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={branding.brandName}
+                className="h-8 w-8 shrink-0 rounded-lg object-contain"
               />
+            ) : (
+              <ReiwaLogo className="h-8 w-8 shrink-0 text-(--brand-ink)" title={branding.brandName} />
             )}
-            <button
-              onClick={handleBuy}
-              disabled={purchasesBlocked}
-              className={cn(
-                "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border transition-all disabled:pointer-events-none disabled:opacity-40",
-                purchasesBlocked || buyLimitReached
-                  ? "border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)]"
-                  : "border-(--brand-ink)/40 bg-(--brand-ink)/15 text-(--brand-ink-text) hover:bg-(--brand-ink)/25",
-              )}
-              aria-label={t("card.actions.buy")}
-              title={buyLimitReached ? subscriptionLimitMessage(t, actionPolicy) : undefined}
-            >
-              <BuyGlyph className="h-4 w-4" style={buyDecor.glyphStyle} />
-            </button>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-semibold text-[color:var(--brand-foreground)]">
+                {branding.brandName}
+              </p>
+              <p className="truncate text-[11px] tracking-wide text-muted-foreground">
+                {t("dashboard.welcome", {
+                  name:
+                    session?.name ||
+                    session?.username ||
+                    session?.webAccount?.login ||
+                    "",
+                })}
+              </p>
+            </div>
           </div>
-          {known && !restricted && !grouped && shortcuts.map((item) => item === "promo" ? (
-                <button
-                  key={item}
-                  onClick={() => navigate("/promo")}
-                  style={{ ...promoGlowStyle, ...promoDecor.wrapperStyle }}
-                  className={cn(
-                    "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-all hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]",
-                    promoDecor.effectClass,
-                  )}
-                  data-motion-action=""
-                  aria-label={t("card.actions.promo")}
-                >
-                  <PromoGlyph className="h-4 w-4" style={promoDecor.glyphStyle} />
-                </button>
-            ) : extrasReady && (
-              <Suspense key={item} fallback={null}><ActivityShortcuts action={item} /></Suspense>
-          ))}
-          {known && !restricted && grouped && (
-            <button type="button" aria-label={t("activity.title")} onClick={() => navigate("/activity")}
-              style={shortcuts.includes("promo") ? promoGlowStyle : undefined}
-              className="dashboard-activity-link relative inline-flex size-9 items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-(--brand-ink-text) transition-colors hover:bg-[color:var(--color-surface-high)]"
-              data-motion-action="">
-              <Activity aria-hidden className="size-4" />
-              {extrasReady && (
-                <Suspense fallback={null}><ActivityIndicator actions={shortcuts} /></Suspense>
+          <div className="dashboard-shortcuts contents">
+            <div
+              className={cn("relative shrink-0", buyDecor.effectClass)}
+              style={buyDecor.wrapperStyle}
+            >
+              {!purchasesBlocked && !buyLimitReached && !reduceMotion && (
+                <motion.span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)]"
+                  style={{ border: "1.5px solid var(--brand-ink)" }}
+                  initial={{ opacity: 0.5, scale: 1 }}
+                  animate={{ opacity: 0, scale: 1.75 }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+                />
               )}
-            </button>
-          )}
-          <NotificationBell />
+              <button
+                onClick={handleBuy}
+                disabled={purchasesBlocked}
+                className={cn(
+                  "relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-pill)] border transition-all disabled:pointer-events-none disabled:opacity-40",
+                  purchasesBlocked || buyLimitReached
+                    ? "border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)]"
+                    : "border-(--brand-ink)/40 bg-(--brand-ink)/15 text-(--brand-ink-text) hover:bg-(--brand-ink)/25",
+                )}
+                aria-label={t("card.actions.buy")}
+                title={buyLimitReached ? subscriptionLimitMessage(t, actionPolicy) : undefined}
+              >
+                <BuyGlyph className="h-4 w-4" style={buyDecor.glyphStyle} />
+              </button>
+            </div>
+            <div className="dashboard-bonuses">
+              {known && !restricted && !session?.isBlocked && (managed ? (
+                extrasReady && <Suspense fallback={null}><ManagedActions compact={compact} glow={promoGlowStyle} promo={promoButton} /></Suspense>
+              ) : shortcuts.map(item => item === "promo" ? promoButton : extrasReady && (
+                <Suspense key={item} fallback={null}><ActivityShortcuts action={item} /></Suspense>
+              )))}
+            </div>
+            <NotificationBell />
+          </div>
         </div>
       </div>
 

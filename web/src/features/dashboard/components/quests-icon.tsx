@@ -50,7 +50,8 @@ import { useBranding } from "@/lib/branding-provider";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { cn } from "@/lib/utils";
 import { isReadDenied } from "@/lib/read-failure";
-import { activityTile } from "./quick-action-style";
+import { availableQuests } from "../../activity/available-quests";
+import { activityTile, TileText } from "./quick-action-style";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { useIconDecor } from "@/lib/icon-decor";
 import { questAction } from './quest-action'
@@ -80,11 +81,6 @@ const PRESET_ICONS: Record<string, LucideIcon> = {
   install: Download,
 };
 
-// A provider can be turned off after completion. Never strand an earned reward.
-function availableQuests(quests: QuestCabinetItem[], emailEnabled: boolean | undefined) {
-  return emailEnabled ? quests : quests.filter(q => q.type !== "LINK_EMAIL" || q.claimable);
-}
-
 export function QuestsIcon({ labeled = false }: { labeled?: boolean } = {}): JSX.Element | null {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
@@ -103,6 +99,7 @@ export function QuestsIcon({ labeled = false }: { labeled?: boolean } = {}): JSX
 
   const quests = isReadDenied(error) ? [] : availableQuests(data?.quests ?? [], emailEnabled);
   if (quests.length === 0) return null;
+  const completed = quests.filter(q => q.status === 'COMPLETED' || q.claimable).length;
   const unclaimed = quests.filter((q) => q.claimable).length;
   // The operator's glyph, or the sparkle this cabinet ships.
   const QuestsGlyph = decor.Glyph ?? Sparkles;
@@ -123,7 +120,9 @@ export function QuestsIcon({ labeled = false }: { labeled?: boolean } = {}): JSX
           className={labeled ? cn(activityTile, "overflow-hidden") : "relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[var(--radius-pill)] border border-[color:var(--color-border-soft)] bg-[color:var(--color-surface)] text-[color:var(--brand-muted-foreground)] transition-colors hover:bg-[color:var(--color-surface-high)] hover:text-[color:var(--brand-foreground)]"}
         >
           <QuestsGlyph className="h-4 w-4" style={decor.glyphStyle} />
-          {labeled && <span className="min-w-0 [overflow-wrap:anywhere]">{t("quests.title")}</span>}
+          {labeled && <TileText label={t("quests.title")} progress={completed / quests.length}
+            detail={unclaimed ? t("activity.claim", { amount: unclaimed }) :
+              t("activity.progress", { done: completed, total: quests.length })} />}
           {/* The built-in glint, and it stands down the moment an operator
               configures this icon — including when they configure it to have
               no effect, which is them saying so. Left unconditional it would
@@ -144,7 +143,7 @@ export function QuestsIcon({ labeled = false }: { labeled?: boolean } = {}): JSX
           )}
         </button>
         {unclaimed > 0 && (
-          <span data-ready-reward="" className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-4 min-w-[16px] items-center justify-center">
+          <span data-ready-reward="" className={cn("pointer-events-none absolute z-10 flex h-4 min-w-[16px] items-center justify-center", labeled ? "start-12 top-3" : "-right-1 -top-1")}>
             <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-(--brand-primary) px-1 text-[9px] font-bold leading-none text-(--brand-primary-fg)">
               {unclaimed > 9 ? "9+" : unclaimed}
             </span>

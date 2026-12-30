@@ -1,3 +1,4 @@
+import type { ActivityHub } from '../../../src/application/ports/activity-hub'
 /**
  * Branding payload shape — mirrors `BrandingSettingsInterface` on the backend.
  * Kept in `types/` so it can be imported by both the runtime provider and
@@ -756,6 +757,7 @@ export interface Branding {
   avatarUpload?: boolean;
   avatarUseLogo?: boolean;
   navCollapseOnScroll?: boolean;
+  activityHub?: ActivityHub;
   headerActions?: readonly ("promo" | "quests" | "wheel" | "contests")[];
 }
 
@@ -1205,3 +1207,6 @@ export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   platformBranding: { projectName: null, webTitle: null },
   emailEnabled: false,
 };
+
+export type { ActivityHub } from '../../../src/application/ports/activity-hub'
+export const DEFAULT_HUB: ActivityHub = { mode: 'separate', layout: 'cards', icon: 'gift', titleRu: '', titleEn: '', plugins: [] };

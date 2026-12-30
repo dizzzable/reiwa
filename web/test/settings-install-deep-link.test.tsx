@@ -70,7 +70,12 @@ vi.mock("@/hooks/use-session", () => ({
   useSession: () => ({ session: { user: { id: "u-1" } } }),
 }));
 vi.mock("@/hooks/use-is-desktop", () => ({ useIsDesktop: () => false }));
+vi.mock("@/lib/use-access-mode", () => ({
+  useAccessMode: () => ({ known: true, restricted: false }),
+}));
 vi.mock("@/lib/api-client", () => ({
+  getWheel: vi.fn(),
+  getContestIndicators: vi.fn(),
   updateLanguage: vi.fn(async () => undefined),
   getNotifications: vi.fn(async () => ({ items: [], total: 0 })),
   getPaymentMethods: vi.fn(async () => ({

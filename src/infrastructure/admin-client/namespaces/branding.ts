@@ -150,6 +150,7 @@ export interface BrandingPayload {
   readonly navGap?: number;
   readonly navMode?: "classic" | "dynamic";
   readonly navCollapseOnScroll?: boolean;
+  readonly activityHub?: import("../../../application/ports/activity-hub.js").ActivityHub;
   readonly headerActions?: readonly ("promo" | "quests" | "wheel" | "contests")[];
 }
 

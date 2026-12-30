@@ -1,3 +1,4 @@
+import { NavAvailability } from "@/features/activity/nav-availability";
 /**
  * StealthLayout
  * ─────────────
@@ -448,7 +449,7 @@ export default function StealthLayout() {
               the element the spotlight should ring, and here that element
               is this slot, which hugs `<SideNav>` exactly. */}
           <div className="relative z-20 shrink-0" data-tour="bottom-nav">
-            <SideNav />
+            <NavAvailability><SideNav /></NavAvailability>
           </div>
           {/* The ground a route asked for, on `<main>` rather than inside the
               column. A concept painted in the column is a themed rectangle
@@ -604,7 +605,7 @@ export default function StealthLayout() {
               `SpotlightOverlay` rings whatever `[data-tour="bottom-nav"]`
               measures. Left here it would ring the whole width. */}
           <div className="bottom-nav-floating z-20">
-            <BottomNav />
+            <NavAvailability><BottomNav /></NavAvailability>
           </div>
         </div>
       </div>
