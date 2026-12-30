@@ -46,8 +46,8 @@ export function gameRequestId(): string {
   return Array.from(bytes, (n, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0")).join("");
 }
 
-export async function gameRequest(command: GameCommand | { action: "list" }, signal: AbortSignal) {
-  const { data } = await apiClient.post<unknown>("/me/extension-game", command, { signal, timeout: 12_000 });
+export async function gameRequest(accountId: string, command: GameCommand | { action: "list" }, signal: AbortSignal) {
+  const { data } = await apiClient.post<unknown>("/me/extension-game", { ...command, accountId }, { signal, timeout: 12_000 });
   if (data === null) return null;
   const parsed = reply.safeParse(data);
   if (!parsed.success) throw new Error("Invalid game response");

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
-import { useSession } from "@/hooks/use-session";
+import { SESSION_QUERY_KEY, useSession } from "@/hooks/use-session";
+import { readFailureStatus } from "@/lib/read-failure";
 import { useAccessMode } from "@/lib/use-access-mode";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { gameRequest, gameRequestId, type Game, type GameCommand, type GameEvent, type GameReason } from "@/lib/api-client/extension-game";
@@ -91,6 +92,13 @@ export default function BusinessGames() {
 type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
 type Failure = { id: string; reason: keyof typeof errors };
 
+function matchesCharge({ command, cost, label }: Confirmation, game: Game) {
+  const move = command.move ? game.moves[command.move - 1] : undefined;
+  return game.joined && command.id === game.id && command.revision === game.revision &&
+    command.sequence === game.sequence && command.subscriptionId === game.subscriptionId &&
+    move?.cost === cost && move.label.ru === label.ru && move.label.en === label.en;
+}
+
 function LiveGames({ account }: { account: string }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("ru") ? "ru" : "en";
@@ -103,10 +111,28 @@ function LiveGames({ account }: { account: string }) {
   useEffect(() => () => request.current?.abort(), []);
   const query = useQuery({
     queryKey: key, staleTime: 0, gcTime: 0, retry: false, refetchInterval: 30_000,
-    queryFn: async ({ signal }) => (await gameRequest({ action: "list" }, signal))?.games ?? [],
+    queryFn: async ({ signal }) => {
+      try {
+        return (await gameRequest(account, { action: "list" }, signal))?.games ?? [];
+      } catch (error) {
+        if (!signal.aborted && readFailureStatus(error) === 409) void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+        throw error;
+      }
+    },
   });
   const games = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
-  if (!games?.length) return null;
+  // Drop the challenge as soon as the game is revoked or the snapshot no
+  // longer matches. Re-enabling the same revision must not revive it.
+  if (confirm && !games?.some(game => matchesCharge(confirm, game))) setConfirm(undefined);
+  if (!games?.length) {
+    if (failure?.reason !== "network") return null;
+    return <div className="mb-5 grid gap-2" lang={locale}>
+      <p role="alert" className={muted}>{errors.network[locale]}</p>
+      <button type="button" className={secondary} disabled={query.isFetching} onClick={() => void query.refetch()}>
+        {locale === "ru" ? "Проверить состояние игры" : "Check game status"}
+      </button>
+    </div>;
+  }
 
   async function send(command: GameCommand, source: Game) {
     if (request.current || !visible()) return;
@@ -118,22 +144,20 @@ function LiveGames({ account }: { account: string }) {
     try {
       await client.cancelQueries({ queryKey: key });
       if (controller.signal.aborted) return;
-      const response = await gameRequest(command, controller.signal);
+      const response = await gameRequest(account, command, controller.signal);
       if (controller.signal.aborted) return;
       await client.cancelQueries({ queryKey: key });
       if (controller.signal.aborted) return;
-      if (!response) {
-        client.setQueryData(key, []);
-        return;
-      }
+      // A timeout can race a committed move. Refresh the list only, never
+      // retry a charge or keep active controls based on a stale snapshot.
+      if (!response) throw new Error("Missing game response");
       client.setQueryData(key, response.games);
       const { reason, confirmation } = response;
       if (reason === "confirm") {
         const move = command.move && source.moves[command.move - 1];
         const latest = response.games.find(row => row.id === command.id);
-        if (!move || !move.cost || command.confirmation || !confirmation || !latest || !latest.joined ||
-            latest.revision !== command.revision || latest.sequence !== command.sequence ||
-            latest.subscriptionId !== command.subscriptionId) {
+        if (!move || !move.cost || command.confirmation || !confirmation || !latest ||
+            !matchesCharge({ command, cost: move.cost, label: move.label }, latest)) {
           setFailure({ id: command.id, reason: "stale" });
           return;
         }
@@ -149,8 +173,13 @@ function LiveGames({ account }: { account: string }) {
           }
         }
       }
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted) {
+        if (readFailureStatus(error) === 409) {
+          client.setQueryData(key, []);
+          void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+          return;
+        }
         setFailure({ id: command.id, reason: "network" });
         await query.refetch();
       }
@@ -164,13 +193,9 @@ function LiveGames({ account }: { account: string }) {
 
   return <section className="mb-5 grid gap-3" lang={locale} aria-label={locale === "ru" ? "Игры" : "Games"}>
     {games.map(game => {
-      const current = confirm?.command;
-      const match = current && game.joined && current.id === game.id && current.revision === game.revision &&
-        current.sequence === game.sequence && current.subscriptionId === game.subscriptionId &&
-        current.move && game.moves[current.move - 1]?.cost === confirm.cost;
       return <GamePanel key={game.id + ":" + game.revision} game={game} locale={locale}
         locked={pending} onSend={command => void send(command, game)}
-        confirm={match ? confirm : undefined} cancel={() => setConfirm(undefined)}
+        confirm={confirm?.command.id === game.id ? confirm : undefined} cancel={() => setConfirm(undefined)}
         failure={failure?.id === game.id ? failure.reason : undefined} />;
     })}
   </section>;

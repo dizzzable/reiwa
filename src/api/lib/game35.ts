@@ -1,15 +1,22 @@
 import { z } from "zod/v4";
 import { firstAnswer } from "../../infrastructure/config-versions/within-budget.js";
 
-const command = { id: z.uuid(), revision: z.int().positive(), sequence: z.int().nonnegative(),
+const accountId = z.string().min(1).max(96);
+const command = { accountId, id: z.uuid(), revision: z.int().positive(), sequence: z.int().nonnegative(),
   subscriptionId: z.string().min(1).max(96).nullable(), requestId: z.uuid() };
 export const input35 = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('list') }),
+  z.strictObject({ action: z.literal('list'), accountId }),
   z.strictObject({ action: z.literal('leave'), ...command }),
   z.strictObject({ action: z.literal('join'), ...command }),
   z.strictObject({ action: z.literal('move'), ...command, move: z.int().min(1).max(8),
     confirmation: z.string().regex(/^\d{13}\.[a-f0-9]{64}$/).optional() }),
 ]);
+
+// Legacy Telegram sessions store a numeric userId, not the cabinet account ID.
+export async function legacyGameAccount(fetched: Promise<unknown>) {
+  const session = z.object({ id: accountId }).safeParse(await firstAnswer({ fetched, budgetMs: 2000 }));
+  return session.success ? session.data.id : undefined;
+}
 const event = z.enum(["registration", "firstPurchase", "renewal", "addon", "referral", "login",
   "birthday", "refund", "chargeback", "expiry", "schedule"]);
 const reason = z.enum(["age", "paid", "plan", "attempts", "points", "subscription", "budget",

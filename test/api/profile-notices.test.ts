@@ -33,17 +33,22 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
   const getExtensionGame = vi.fn<() => Promise<unknown>>();
+  const getSession = vi.fn<() => Promise<unknown>>();
   const getExtensionCompute = vi.fn<() => Promise<unknown>>();
   const getExtensionFlow = vi.fn<() => Promise<unknown>>();
   const app = express();
   app.use(express.json());
   if (signedIn) app.use((req, _res, next) => {
+    if (req.headers['x-fixture'] === 'legacy') {
+      req.cookies = { reiwa_session: 'legacy' };
+      return next();
+    }
     req.webSession = { userId: req.headers['x-fixture'] === 'b' ? 'user-b' : 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getExtensionGame, getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
-    sessionStore: null,
+    adminClient: { user: { getSession, getExtensionGame, getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
+    sessionStore: { get: async () => ({ telegramId: '123', userId: 7 }), refresh: async () => {} } as never,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
       get: async () => JSON.stringify({ kind: 'declared', version: '0.9.7.86', capabilities, at: Date.now() }),
@@ -55,7 +60,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     getExtensionTabs,
     tabs: (body?: unknown) => sendSocketless(app, { method: body ? 'POST' : 'GET', url: '/me/extension-tabs', body }),
     getProfileNotices, getExtensionPoints,
-    getExtensionGame,
+    getSession, getExtensionGame,
     game: (body: unknown, account = 'a') => sendSocketless(app, {
       method: 'POST', url: '/me/extension-game', body, headers: { 'x-fixture': account },
     }),
@@ -77,16 +82,30 @@ describe('subscriber notice projection', () => {
     const { game, getExtensionGame } = fixture();
     const move = { id: card.id, action: 'move', revision: 3, sequence: 0, requestId: card.id, move: 1, subscriptionId: null };
     expect((await fixture(false).game(move)).status).toBe(401);
+    expect((await game(move)).status).toBe(400);
     for (const extra of [{ userId: 'other' }, { roll: 1 }, { points: 2 }, { event: 'renewal' }, { state: [1, 0, 0] }]) {
-      expect((await game({ ...move, ...extra })).status).toBe(400);
+      expect((await game({ ...move, accountId: 'user-a', ...extra })).status).toBe(400);
     }
+    expect((await game({ ...move, accountId: 'user-a' }, 'b')).status).toBe(409);
+    expect((await game({ action: 'list', accountId: 'user-a' }, 'b')).status).toBe(409);
     expect(getExtensionGame).not.toHaveBeenCalled();
     getExtensionGame.mockResolvedValue({ games: [], reason: 'stale', receipt: { private: true } });
-    expect((await game(move, 'b')).body).toEqual({ games: [], reason: 'stale' });
+    expect((await game({ ...move, accountId: 'user-b' }, 'b')).body).toEqual({ games: [], reason: 'stale' });
     expect(getExtensionGame).toHaveBeenCalledWith({ userId: 'user-b' }, move);
     getExtensionGame.mockResolvedValue({ games: [{ id: 'bad' }] });
-    expect((await game({ action: 'list' })).body).toBeNull();
-    expect((await fixture(true, []).game(move)).body).toBeNull();
+    expect((await game({ action: 'list', accountId: 'user-a' })).body).toBeNull();
+    expect((await fixture(true, []).game({ ...move, accountId: 'user-a' })).body).toBeNull();
+  });
+
+  it('resolves a legacy Telegram player to the current panel ID before reading or acting', async () => {
+    const { game, getSession, getExtensionGame } = fixture();
+    getSession.mockResolvedValue({ id: 'user-b' });
+    expect((await game({ accountId: '7', action: 'list' }, 'legacy')).status).toBe(409);
+    expect(getExtensionGame).not.toHaveBeenCalled();
+    getExtensionGame.mockResolvedValue({ games: [], reason: null });
+    await game({ accountId: 'user-b', action: 'list' }, 'legacy');
+    expect(getSession).toHaveBeenCalledWith({ telegramId: '123' });
+    expect(getExtensionGame).toHaveBeenCalledWith({ userId: 'user-b' }, { action: 'list' });
   });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {

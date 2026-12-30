@@ -50,7 +50,7 @@ vi.mock("@tanstack/react-query", () => {
 });
 vi.mock("react-router", () => ({
   Navigate: () => null,
-  Outlet: () => null,
+  Outlet: () => <input data-fixture="extension-draft" />,
   useLocation: () => ({ pathname: "/dashboard", search: "" }),
   useNavigate: () => () => undefined,
 }));
@@ -120,6 +120,18 @@ afterEach(() => {
   container = null;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+it("preserves cabinet drafts on refresh but drops them on a new sign-in in another tab", async () => {
+  mount();
+  await act(async () => { await Promise.resolve(); });
+  const field = () => container!.querySelector<HTMLInputElement>("[data-fixture=extension-draft]")!;
+  field().value = "private input";
+  sessionInvalidated();
+  expect(field().value).toBe("private input");
+  sessionState.session = { id: "another", telegramId: "43" };
+  await act(async () => { root?.render(<StealthLayout />); });
+  expect(field().value).toBe("");
 });
 
 describe("the shell's push heal", () => {

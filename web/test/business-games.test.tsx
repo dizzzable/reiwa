@@ -9,6 +9,7 @@ import type { Game } from "../src/lib/api-client/extension-game";
 
 const context = vi.hoisted(() => ({ account: "player", blocked: false, language: "ru", restricted: false, purchasesBlocked: false }));
 vi.mock("@/hooks/use-session", () => ({
+  SESSION_QUERY_KEY: ["session"],
   useSession: () => ({ session: context.account ? { id: context.account, isBlocked: context.blocked } : null }),
 }));
 vi.mock("@/lib/use-access-mode", () => ({ useAccessMode: () => ({ known: true, restricted: context.restricted, purchasesBlocked: context.purchasesBlocked }) }));
@@ -114,7 +115,7 @@ it("shows the requested facts before joining, never chooses a subscription silen
     });
     await h.click("Присоединиться");
     expect(h.post).toHaveBeenNthCalledWith(2, "/me/extension-game", {
-      action: "join", id: game.id, subscriptionId: "B", requestId: expect.any(String), revision: 3, sequence: 12,
+      accountId: "player", action: "join", id: game.id, subscriptionId: "B", requestId: expect.any(String), revision: 3, sequence: 12,
     }, expect.objectContaining({ timeout: 12000 }));
     expect(h.element.textContent).toContain("Beta");
     expect(h.element.textContent).toContain("#1 · Вы");
@@ -139,7 +140,7 @@ it("confirms a paid turn separately, preserves the request ID, prevents double t
     expect(h.post).toHaveBeenCalledTimes(2);
     await h.click("Chest");
     const fresh = h.post.mock.calls[2][1];
-    expect(fresh).toEqual({ action: "move", id: game.id, revision: 3, subscriptionId: "B", sequence: 12, requestId: expect.any(String), move: 2 });
+    expect(fresh).toEqual({ accountId: "player", action: "move", id: game.id, revision: 3, subscriptionId: "B", sequence: 12, requestId: expect.any(String), move: 2 });
     expect(fresh).not.toEqual(h.post.mock.calls[1][1]);
     expect(JSON.stringify(h.client.getQueriesData({ queryKey: ["extensions"] }))).not.toContain("opaque");
     expect(h.element.textContent).not.toContain("opaque");
@@ -165,10 +166,59 @@ it("invalidates the confirmation on account change and refuses approval with a s
     expect(h.element.textContent).toContain("Подтвердить списание");
     context.account = "another";
     await h.show();
+    expect(h.post.mock.calls[2][1]).toEqual({ action: "list", accountId: "another" });
     expect(h.element.textContent).not.toContain("Подтвердить списание");
     await h.click("Сундук");
     expect(h.element.textContent).not.toContain("Подтвердить списание");
     expect(h.element.textContent).toContain("Состояние игры изменилось");
+  } finally { await h.close(); }
+});
+
+it("clears the old player and rechecks the sign-in on an account mismatch", async () => {
+  const h = await render();
+  h.post.mockResolvedValueOnce(reply(game)).mockRejectedValueOnce({ response: { status: 409 } });
+  h.client.setQueryData(["session"], { id: "player" });
+  try {
+    await h.show();
+    await h.click("В путь");
+    expect(h.element.textContent).toBe("");
+    expect(h.client.getQueryState(["session"])?.isInvalidated).toBe(true);
+    expect(h.post).toHaveBeenCalledTimes(2);
+  } finally { await h.close(); }
+});
+
+it("recovers a lost charge response with read-only checks, without resending the turn", async () => {
+  const h = await render();
+  h.post.mockResolvedValueOnce(reply(game)).mockResolvedValueOnce(reply(game, "confirm", "opaque"))
+    .mockResolvedValueOnce({ data: null }).mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(reply({ ...game, sequence: 13, points: 10 }));
+  try {
+    await h.show();
+    await h.click("Сундук");
+    await h.click("Подтвердить списание");
+    expect(h.element.querySelector("[role=alert]")?.textContent).toContain("Ответ не получен");
+    expect(h.element.textContent).not.toContain("Подтвердить списание");
+    await h.click("Проверить состояние игры");
+    expect(h.element.textContent).toContain("Баланс баллов · 10");
+    expect(h.post.mock.calls.slice(3).map(call => call[1])).toEqual([
+      { action: "list", accountId: "player" }, { action: "list", accountId: "player" },
+    ]);
+  } finally { await h.close(); }
+});
+
+it("does not restore a pending charge after the game disappears and returns", async () => {
+  const h = await render();
+  h.post.mockResolvedValueOnce(reply(game)).mockResolvedValueOnce(reply(game, "confirm", "opaque"))
+    .mockResolvedValueOnce({ data: { games: [], reason: null } }).mockResolvedValueOnce(reply(game));
+  try {
+    await h.show();
+    await h.click("Сундук");
+    expect(h.element.textContent).toContain("Подтвердить списание");
+    await h.tick(30_010);
+    expect(h.element.textContent).toBe("");
+    await h.tick(30_010);
+    expect(h.element.textContent).toContain("Сундук");
+    expect(h.element.textContent).not.toContain("Подтвердить списание");
   } finally { await h.close(); }
 });
 

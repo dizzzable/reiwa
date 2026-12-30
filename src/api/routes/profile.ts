@@ -4,7 +4,7 @@ import type { AdminClient } from "../../lib/admin-client.js";
 import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
-import { readGame35, input35 } from '../lib/game35.js';
+import { readGame35, input35, legacyGameAccount } from '../lib/game35.js';
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
@@ -125,8 +125,14 @@ export function createProfileRouter(deps: {
     try {
       if (!adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionCards)) return res.json(null);
       const identity = resolveUserIdentity(req);
-      const who = identity.userId ? { userId: identity.userId } : { telegramId: identity.telegramId };
-      return res.json(await readGame35(adminClient.user.getExtensionGame(who, input.data)));
+      // Another tab can switch the cookie while this screen still shows the
+      // previous player. Pin both reads and commands to the authenticated ID.
+      const { accountId, ...command } = input.data;
+      const userId = identity.userId ?? (identity.telegramId
+        ? await legacyGameAccount(adminClient.user.getSession({ telegramId: identity.telegramId }))
+        : undefined);
+      if (!userId || accountId !== userId) return res.status(409).json(null);
+      return res.json(await readGame35(adminClient.user.getExtensionGame({ userId }, command)));
     } catch { return res.status(503).json(null); }
   });
 

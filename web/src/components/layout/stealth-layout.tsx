@@ -153,6 +153,9 @@ function ShellLoading({ policyWait = false }: { readonly policyWait?: boolean } 
 
 export default function StealthLayout() {
   const { session, isLoading, error: sessionError } = useSession();
+  // Session refreshes preserve drafts. A different subscriber must get a
+  // fresh outlet and fresh extension state, including any private blob URLs.
+  const accountKey = pushResyncAccountKey(session);
   // The number on the home-screen icon, kept in step while the app is open.
   // Mounted HERE rather than on the dashboard: the subscriber reads their
   // notifications from wherever they happen to be, and an icon that only
@@ -469,7 +472,7 @@ export default function StealthLayout() {
             >
               <PageRail colour={backdrop?.rail ?? null} />
               <PageTransition path={location.pathname} wide>
-                <RouteContentBoundary>
+                <RouteContentBoundary key={accountKey}>
                   <Placements path={location.pathname}><Outlet /></Placements>
                 </RouteContentBoundary>
               </PageTransition>
@@ -553,7 +556,7 @@ export default function StealthLayout() {
           >
             <PageRail colour={backdrop?.rail ?? null} />
             <PageTransition path={location.pathname}>
-              <RouteContentBoundary>
+              <RouteContentBoundary key={accountKey}>
                 <Placements path={location.pathname}><Outlet /></Placements>
               </RouteContentBoundary>
               {/* The pill's room, a SECOND time, and not a duplicate of the
