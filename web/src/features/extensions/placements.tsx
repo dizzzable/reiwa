@@ -59,7 +59,7 @@ function Launch({ notice, replaceKey, replacing, setReplacement }: {
         {replacing ? (lang === 'ru' ? 'Вернуть стандартный вид' : 'Restore standard view')
           : (lang === 'ru' ? 'Показать вместо раздела' : 'Replace section content')}
       </button>}
-      <Games selectedId={notice.id} placement={notice.runtime}
+      <Games selectedId={notice.id} selectedRevision={notice.revision} placement={notice.runtime}
         replacement={replaceKey && notice.revision ? {revision:notice.revision,onReadyChange} : undefined} />
     </Suspense></div>}
   </section>
@@ -126,6 +126,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
   const replacing = !!replaceKey && replacement === replaceKey
   function section(position: 'before' | 'after') {
     const rows = cards?.filter(card => !card.app?.replaceActions && (card.placement?.position ?? 'before') === position)
+      .sort((a,b) => (a.placement?.order ?? 50) - (b.placement?.order ?? 50))
     return rows?.length ? (
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">

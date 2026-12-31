@@ -772,7 +772,7 @@ export function createApp(deps: CreateAppDeps) {
             // Keep the SPA's own script and worker policies unchanged.
             res.setHeader("Content-Security-Policy", [
               "sandbox allow-scripts", "default-src 'none'",
-              "script-src 'sha256-vFGFP4AtrsuzFpKpeKoj9f5jVuA09hYvRAod9hk9TUc='",
+              "script-src 'sha256-JaODlwHSq8xIEHd3LIO6loNNtiOdFBd4amZgmAK7x5I='",
               "style-src 'unsafe-inline'", "worker-src blob:", "base-uri 'none'", "form-action 'none'",
               "img-src data:", "font-src data:", "media-src data:",
               "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me",

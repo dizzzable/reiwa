@@ -92,6 +92,28 @@ it("uses the current account and CSRF boundary, without accepting guest identity
   expect((await h.send(input)).body).toBeNull();
 });
 
+it("suppresses one-shot replies when the Web or Telegram session changed during the operation", async () => {
+  const h = fixture();
+  h.call.mockImplementationOnce(async () => {
+    h.check.mockResolvedValue(false);
+    return payload;
+  });
+  const result = await h.send(input);
+  expect(result.status).toBe(409);
+  expect(result.body).toBeNull();
+  expect(h.call).toHaveBeenCalledTimes(1);
+
+  const legacy = fixture();
+  legacy.call.mockImplementationOnce(async () => {
+    legacy.getSession.mockResolvedValue({id:"other"});
+    return payload;
+  });
+  const switched = await legacy.send(input, {"x-legacy":"1"});
+  expect(switched.status).toBe(409);
+  expect(switched.body).toBeNull();
+  expect(legacy.call).toHaveBeenCalledTimes(1);
+});
+
 it("caps open readers and suppresses an in-flight reply on sign-out", async () => {
   const h = fixture();
   const server = createServer(h.app);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vFGFP4AtrsuzFpKpeKoj9f5jVuA09hYvRAod9hk9TUc='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JaODlwHSq8xIEHd3LIO6loNNtiOdFBd4amZgmAK7x5I='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin SDK 4.0</title>
@@ -381,7 +381,9 @@
           sdk.text = (id,text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
           sdk.visible = (id,visible) => { const n = document.getElementById(id); if (n) n.hidden = !visible; };
           click = id => {
-            const target = document.getElementById(id);
+            const target = fullstack && typeof id === "number"
+              ? [...body.walk()].find(node => node.uid === id)
+              : document.getElementById(id);
             if (!target || target.disabled || target.localName !== "button") return;
             const path = [];
             for (let n = target; n; n = n.parentNode) path.push(n);
@@ -401,7 +403,9 @@
           function serialize(n) {
             if (n.nodeType === 3) return n.textContent;
             if (fullstack && n.nodeType === 8) return "";
-            return {tag:n.localName,id:n.id,classes:n.className.split(/\s+/).filter(Boolean),
+            return {tag:n.localName,id:n.id,
+              ...(fullstack && n.localName === "button" && !n.id && {uid:n.uid}),
+              classes:n.className.split(/\s+/).filter(Boolean),
               hidden:n.hidden,disabled:n.disabled,children:n.childNodes.map(serialize)};
           }
           render = now => {
@@ -424,7 +428,12 @@
           handler?.(result);
           return;
         }
-        if (data.type === "click") click?.(data.value);
+        if (data.type === "click") {
+          click?.(data.value);
+          // Anonymous framework buttons dispatch DOM events only. Preserve
+          // the documented string identifier for sdk.on("click").
+          if (typeof data.value !== "string") return;
+        }
         if (data.type === "state") state = data.value;
         listeners[data.type]?.(data.value);
       };
@@ -542,14 +551,15 @@
       let gesture = -Infinity, moved = -Infinity, sounded = -Infinity;
       const name = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
       let totalNodes = 0;
-      function build(parentNode, data, depth = 1) {
-        if (typeof data === "string" && dynamic && depth > 1 && data.length <= 512) {
+      const buttonText = new Set(["span","strong","small","em","b","i","code","time"]);
+      function build(parentNode, data, depth = 1, inButton = false) {
+        if (typeof data === "string" && dynamic && (depth > 1 || fullstack) && data.length <= 512) {
           if (++totalNodes > nodeLimit) throw new Error();
           parentNode.append(document.createTextNode(data));
           return;
         }
         if (depth > (fullstack ? 16 : 8) || ++totalNodes > nodeLimit || !data || typeof data !== "object" ||
-            parentNode.localName === "button") throw new Error();
+            (inButton && !(dynamic && fullstack && buttonText.has(data.tag)))) throw new Error();
         if (!tags.has(data.tag)) throw new Error();
         const item = document.createElement(data.tag);
         parentNode.append(item);
@@ -569,24 +579,29 @@
         }
         item.hidden = data.hidden === true;
         if (data.tag === "button") {
-          if (!item.id) throw new Error();
+          const ref = item.id || data.uid;
+          if (!item.id) {
+            if (!fullstack || !dynamic || !Number.isSafeInteger(ref) || ref <= 0 || nodes.has(ref)) throw new Error();
+            nodes.set(ref,item);
+          }
           item.disabled = data.disabled === true;
           item.type = "button";
           item.onclick = e => {
             if (!e.isTrusted) return;
             gesture = now();
-            send("click", data.id);
+            send("click", ref);
           };
         }
         if (data.children && !Array.isArray(data.children)) throw new Error();
-        for (const child of data.children ?? []) build(item, child, depth+1);
+        for (const child of data.children ?? []) build(item, child, depth+1, inButton || data.tag === "button");
       }
       for (const node of app.nodes) build(panel, node);
       function redraw(packed) {
         if (typeof packed !== "string" || packed.length > treeLimit) throw new Error();
         const next = JSON.parse(packed);
         if (!Array.isArray(next)) throw new Error();
-        const focused = panel.activeElement?.id;
+        const active = panel.activeElement;
+        const focused = active?.id || (active && [...nodes].find(([,node]) => node === active)?.[0]);
         const fragment = document.createDocumentFragment();
         nodes.clear();
         totalNodes = 0;

@@ -5,7 +5,7 @@ import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
 import { readGame35, input35, legacyGameAccount } from '../lib/game35.js';
-import { platform50 } from "../lib/platform50.js";
+import { platform50, pluginSessionValid } from "../lib/platform50.js";
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
@@ -139,7 +139,13 @@ export function createProfileRouter(deps: {
         ? await legacyGameAccount(adminClient.user.getSession({ telegramId: identity.telegramId }))
         : undefined);
       if (!userId || accountId !== userId) return res.status(409).json(null);
-      return res.json(await readGame35(adminClient.user.getExtensionGame({ userId }, command)));
+      const result = await readGame35(adminClient.user.getExtensionGame({ userId }, command));
+      // A list or move response can include an approved program, private
+      // progress or a charge challenge. Drop it if the account changed.
+      if (result && (!await pluginEnabled() || !await pluginSessionValid(req, userId, adminClient, sessionStore))) {
+        return res.status(409).json(null);
+      }
+      return res.json(result);
     } catch { return res.status(503).json(null); }
   });
 

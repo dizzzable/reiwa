@@ -14,9 +14,9 @@ import { input50, live50, reply50 } from "./runtime40.js";
 const active = new Map<string, number>();
 let streams = 0;
 
-/** Recheck the session that opened a stream. Never rebind an old subscription
- * to a new cookie, user, app generation or fallback legacy session. */
-async function stillValid(req: AuthRequest, userId: string, admin: AdminClient, store: SessionStore | null) {
+/** Recheck the same signed-in account after an in-flight plugin call or
+ * stream read. Never retry a write when the session changes mid-call. */
+export async function pluginSessionValid(req: AuthRequest, userId: string, admin: AdminClient, store: SessionStore | null) {
   if (req.webSession) {
     if (!req.webSessionId || req.webSession.userId !== userId ||
         !await req.revalidateWebSession?.() || !admin.webAuth) return false;
@@ -50,7 +50,13 @@ export function platform50(admin: AdminClient | null, store: SessionStore | null
           ...((stream || parsed.data.readonly) && {readonly:true}),
         }),
       }));
-      if (!stream) return res.json(await read(requestId));
+      if (!stream) {
+        const result = await read(requestId);
+        if (result && (!await enabled() || !await pluginSessionValid(req,userId,admin,store))) {
+          return res.status(409).json(null);
+        }
+        return res.json(result);
+      }
       if (!("intervalMs" in parsed.data) || typeof parsed.data.intervalMs !== "number") return res.status(400).json(null);
       if ((active.get(userId) ?? 0) >= 3 || streams >= 96) return res.status(429).json(null);
       active.set(userId,(active.get(userId) ?? 0) + 1);
@@ -73,12 +79,12 @@ export function platform50(admin: AdminClient | null, store: SessionStore | null
         let last = "";
         let first = true;
         while (!signal.aborted && !res.destroyed && !res.writableNeedDrain) {
-          if (!await enabled() || !await stillValid(req,userId,admin,store)) break;
+          if (!await enabled() || !await pluginSessionValid(req,userId,admin,store)) break;
           if (signal.aborted) return;
           const result = await read(first ? requestId : randomUUID());
           if (signal.aborted) return;
           // A sign-out while waiting on a query must suppress its result.
-          if (!result || !await stillValid(req,userId,admin,store)) break;
+          if (!result || !await enabled() || !await pluginSessionValid(req,userId,admin,store)) break;
           if (signal.aborted || res.destroyed) return;
           const next = JSON.stringify(result);
           if (next !== last) res.write("data:" + next + "\n\n");

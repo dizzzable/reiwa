@@ -43,11 +43,13 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
       req.cookies = { reiwa_session: 'legacy' };
       return next();
     }
+    req.webSessionId = 'synthetic';
+    req.revalidateWebSession = async () => true;
     req.webSession = { userId: req.headers['x-fixture'] === 'b' ? 'user-b' : 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
     next();
   });
   app.use(createProfileRouter({
-    adminClient: { user: { getSession, getExtensionGame, getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
+    adminClient: { webAuth: { sessionsState: async () => ({ sessionsRevokedAt: null }) }, user: { getSession, getExtensionGame, getExtensionTabs, getExtensionPlacement, getProfileNotices, getExtensionPoints, getExtensionCompute, getExtensionFlow } } as never,
     sessionStore: { get: async () => ({ telegramId: '123', userId: 7 }), refresh: async () => {} } as never,
     config: { NODE_ENV: 'test' } as never,
     webSessionStore: { getRedis: () => ({
@@ -115,6 +117,16 @@ describe('subscriber notice projection', () => {
     await game({ accountId: 'user-b', action: 'list' }, 'legacy');
     expect(getSession).toHaveBeenCalledWith({ telegramId: '123' });
     expect(getExtensionGame).toHaveBeenCalledWith({ userId: 'user-b' }, { action: 'list' });
+  });
+
+  it('does not deliver an in-flight game reply after the Telegram account changes', async () => {
+    const { game, getSession, getExtensionGame } = fixture();
+    getSession.mockResolvedValueOnce({ id: 'user-a' }).mockResolvedValueOnce({ id: 'user-b' });
+    getExtensionGame.mockResolvedValue({ games: [], reason: 'confirm', confirmation: 'demo' });
+    const result = await game({ accountId: 'user-a', action: 'list' }, 'legacy');
+    expect(result.status).toBe(409);
+    expect(result.body).toBeNull();
+    expect(getExtensionGame).toHaveBeenCalledTimes(1);
   });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {

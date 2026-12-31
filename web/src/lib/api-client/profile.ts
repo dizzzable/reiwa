@@ -162,6 +162,8 @@ export async function getPlacementNotices(slot: string, signal: AbortSignal): Pr
   if (!Array.isArray(data) || data.length > 4) return [];
   return data.filter((card): card is PlacementNotice => card?.component === 'notice' && typeof card.id === 'string' &&
     localized(card.title) && localized(card.message) && ['info', 'success', 'warning'].includes(card.tone) &&
+    (card.placement === undefined || (Number.isSafeInteger(card.placement?.order) && card.placement.order >= 0 &&
+      card.placement.order <= 99 && ["before","after"].includes(card.placement.position))) &&
     (card.replace === undefined || (card.runtime !== undefined && card.replace === true)) &&
     (card.runtime === undefined || (Number.isSafeInteger(card.revision) && card.revision > 0 &&
       (typeof card.runtime === 'string' && Object.hasOwn(runtimeSlots, card.runtime) &&

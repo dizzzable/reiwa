@@ -4,7 +4,7 @@ import { platformProvider } from "@/lib/api-client/platform50";
 import type { PlatformProvider } from "./runtime40/bridge";
 import { MoveBoard } from "./move-board";
 import { Arcade } from "./arena";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Component, type ReactNode, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AppWindow, ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
@@ -19,9 +19,21 @@ const GameSeason = lazy(() => import("./game-season"));
 const Runtime40 = lazy(() => import("./runtime40"));
 
 type Locale = "ru" | "en";
+
+// Loading a plugin chunk must not strand the cabinet, its native actions or
+// a user's existing form. Unmounting the guest also clears replacement mode.
+class RuntimeBoundary extends Component<{ locale: Locale; children: ReactNode }, {failed:boolean}> {
+  state = {failed:false};
+  static getDerivedStateFromError() { return {failed:true}; }
+  render() {
+    return this.state.failed ? <p role="status" className={muted}>{this.props.locale === "ru" ?
+      "Не удалось открыть плагин. Обновите страницу и попробуйте ещё раз." :
+      "Could not open the plugin. Refresh the page and try again."}</p> : this.props.children;
+  }
+}
 type Placement = Exclude<NonNullable<Game["runtime"]>["placements"][number], "admin">;
 type GameSelection = {
-  selectedId?: string; placement?: Placement; preferred?: string;
+  selectedId?: string; selectedRevision?: number; placement?: Placement; preferred?: string;
   replacement?: {revision:number; onReadyChange:(ready:boolean) => void};
 };
 const events: Record<GameEvent, Record<Locale, string>> = {
@@ -96,12 +108,12 @@ function visible() {
   return navigator.onLine && !document.hidden;
 }
 
-export default function BusinessGames({ selectedId, preferred, replacement, placement = "profile" }: GameSelection = {}) {
+export default function BusinessGames({ selectedId, selectedRevision, preferred, replacement, placement = "profile" }: GameSelection = {}) {
   const { session } = useSession();
   const { known, restricted, purchasesBlocked } = useAccessMode();
   const show = useSyncExternalStore(subscribe, visible, () => false);
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
-  return <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId} replacement={replacement} placement={placement} />;
+  return <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId} selectedRevision={selectedRevision} replacement={replacement} placement={placement} />;
 }
 
 type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
@@ -115,7 +127,7 @@ function matchesCharge({ command, cost, label }: Confirmation, game: Game) {
     move?.cost === cost && move.label.ru === label.ru && move.label.en === label.en;
 }
 
-function LiveGames({ account, selectedId, preferred, replacement, placement = "profile" }: GameSelection & { account: string }) {
+function LiveGames({ account, selectedId, selectedRevision, preferred, replacement, placement = "profile" }: GameSelection & { account: string }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("ru") ? "ru" : "en";
   const client = useQueryClient();
@@ -141,7 +153,9 @@ function LiveGames({ account, selectedId, preferred, replacement, placement = "p
     },
   });
   const games = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
+  // Do not open a newly installed revision under an old launch card.
   const placed = games?.filter(game => (!selectedId || game.id === selectedId) &&
+    (selectedRevision === undefined || game.revision === selectedRevision) &&
     (game.runtime ? game.runtime.placements.includes(placement) : placement === "profile" || placement === "bonuses"));
   useEffect(() => {
     if (games) reconcileDrafts(games);
@@ -151,6 +165,10 @@ function LiveGames({ account, selectedId, preferred, replacement, placement = "p
   if (confirm && !placed?.some(game => matchesCharge(confirm, game))) setConfirm(undefined);
   if (!placed?.length) {
     const interrupted = query.isError && (selectedId || query.data?.some(game => game.studio?.round));
+    if (selectedId && selectedRevision && games) return <p role="status" className={muted}>
+      {locale === "ru" ? "Плагин изменён или отключён. Откройте раздел ещё раз."
+        : "The plugin changed or was disabled. Reopen this section."}
+    </p>;
     if (!interrupted && failure?.reason !== "network") return null;
     return <div className="mb-5 grid gap-2" lang={locale}>
       <p role="alert" className={muted}>{errors.network[locale]}</p>
@@ -334,7 +352,7 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
           <span>{game.arena || game.studio ? (ru ? "Осталось серий" : "Rounds left") : (ru ? "Осталось ходов" : "Turns left")} · {game.remaining}</span>
           {game.points !== null && <span>{ru ? "Баланс баллов" : "Point balance"} · {game.points.toLocaleString(locale)}</span>}
         </div>}
-        {game.runtime && (game.runtime.js ? expanded && <Suspense fallback={null}>
+        {game.runtime && (game.runtime.js ? expanded && <RuntimeBoundary locale={locale}><Suspense fallback={null}>
           <div className="min-w-0" hidden={!!confirm && !!game.runtime.platform}>
           <Runtime40 key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
             remaining={game.remaining} onPlatform={onPlatform}
@@ -347,7 +365,7 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
               ...(game.runtime?.room && {roomVersion:game.runtime.room.version}),
             })} />
           </div>
-        </Suspense> : <p role="status" className={muted}>{app ?
+        </Suspense></RuntimeBoundary> : <p role="status" className={muted}>{app ?
           (ru ? "Доступ к приложению приостановлен. Проверьте подписку." : "App access is paused. Check your subscription.") : ru
           ? "Доступ к игре приостановлен. Проверьте подписку и условия участия."
           : "Game access is paused. Check your subscription and eligibility."}</p>)}

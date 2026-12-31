@@ -27,6 +27,7 @@ vi.mock("@/features/extensions/runtime40", () => ({
       onReadyChange?.(true);
       return () => onReadyChange?.(false);
     }, [onReadyChange]);
+    if (p.app.js === "unavailable") throw new Error("Missing renderer");
     return <button type="button" disabled={p.locked} onClick={() => p.onMove?.(1,[402])}>Throw</button>;
   },
 }));
@@ -230,8 +231,63 @@ it("requires both live replacement grants, keeps native forms and restores them 
     await refresh();
     expect(button("Replace section")).toBeUndefined();
     expect(native.closest("[hidden]")).toBeNull();
+    expect(button("Throw")).toBeUndefined();
+    expect(element.textContent).toContain("The plugin changed or was disabled");
     expect(element.querySelector("input")).toBe(native);
     expect(native.value).toBe("draft");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
+it("orders app launches within both sides and rejects malformed placement hints", async () => {
+  const hint = {id:game.id,title:label,message:label,tone:"info",component:"notice",revision:5,runtime:"support"};
+  const card = (name:string, position:string, order:number) => ({
+    ...hint, id:name, title:{en:name,ru:name}, placement:{position,order},
+  });
+  vi.spyOn(apiClient,"get").mockResolvedValue({data:[
+    card("Last","after",99),card("Second","before",42),card("First","before",2),card("Bad","before",-3),
+  ]});
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  const client = new QueryClient();
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path="/support"><p>Standard</p></Placements>
+    </QueryClientProvider>));
+    await act(async () => { await vi.advanceTimersByTimeAsync(35); });
+    expect(element.textContent).toContain("FirstOpenSecondOpenStandardLastOpen");
+    expect(element.textContent).not.toContain("Bad");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
+it("keeps the native section mounted when the isolated rendering component fails", async () => {
+  const hint = {id:game.id,title:label,message:label,tone:"info",component:"notice",revision:5,runtime:"support",replace:true};
+  vi.spyOn(apiClient,"get").mockResolvedValue({data:[hint]});
+  const platform = {ui:"dom",routes:["list"],readonly:["list"],shared:false,webhook:false,fullstack:true,replace:true};
+  const app = {...game, runtime:{...runtime,js:"unavailable",placements:["support"],platform}};
+  vi.spyOn(apiClient,"post").mockResolvedValue({data:{games:[app],reason:null}});
+  const element = document.createElement("div");
+  const root = createRoot(element,{onCaughtError:vi.fn()});
+  const client = new QueryClient();
+  const tick = async () => act(async () => { await vi.advanceTimersByTimeAsync(25); });
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path="/support"><input defaultValue="draft" /></Placements>
+    </QueryClientProvider>));
+    await tick();
+    const native = element.querySelector("input")!;
+    await act(async () => element.querySelector("button")!.click());
+    await tick();
+    await tick();
+    expect(element.textContent).toContain("Could not open the plugin");
+    expect(element.querySelector("input")).toBe(native);
+    expect(native.closest("[hidden]")).toBeNull();
+    expect(element.textContent).not.toContain("Replace section");
   } finally {
     await act(async () => root.unmount());
     client.clear();

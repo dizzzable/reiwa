@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parseMarkup } from "./markup";
 import { platformBridge, playTone, preferences, readMove, snapshot, type RuntimeProps } from "./bridge";
 
+// Telegram overlays its own controls in addition to the system inset.
+const viewport = "var(--brand-bg-primary,var(--background,Canvas))";
 const button = "min-h-11 flex-[1_1_9rem] rounded-[var(--radius-pill,1rem)] border border-[var(--color-border-soft,var(--border,currentColor))] bg-[var(--color-surface-high,var(--muted,transparent))] px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors disabled:opacity-50";
 const launch = "min-h-11 rounded-[var(--radius-pill,1rem)] bg-[var(--brand-primary,var(--primary,Highlight))] px-4 py-2 text-sm font-semibold text-[color:var(--brand-primary-fg,var(--primary-foreground,HighlightText))] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-opacity disabled:opacity-50";
 
@@ -208,8 +210,8 @@ export default function Runtime40(props: RuntimeProps) {
         className="m-0 grid w-full min-w-0 gap-3 border-0 text-inherit"
         style={expanded ? {
           position:"fixed", inset:0, width:"100%", height:"100%", maxWidth:"100%", maxHeight:"100%",
-          gridTemplateRows:"auto minmax(0,1fr)", background:"var(--color-surface-high,var(--card,Canvas))",
-          padding:"max(.75rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))",
+          gridTemplateRows:"auto minmax(0,1fr)", background:"linear-gradient(" + viewport + "," + viewport + "),Canvas",
+          padding:"max(.75rem,var(--app-safe-top,env(safe-area-inset-top,0px))) max(.75rem,env(safe-area-inset-right,0px)) max(.75rem,env(safe-area-inset-bottom,0px)) max(.75rem,env(safe-area-inset-left,0px))",
         } : {position:"static", background:"transparent", padding:0, maxWidth:"100%"}}>
         {content}
       </dialog>}
