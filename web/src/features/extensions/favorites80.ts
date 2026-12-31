@@ -40,9 +40,10 @@ export function useFavorites80(accountId:string|undefined, items:CatalogItem[]|u
   })
   useEffect(()=>()=>{ mutation.current?.abort(); mutation.current=null },[accountId])
   // A stale generation cannot pin its replacement, even during polling.
-  const favorites = new Set((items ?? []).filter(item=>query.data?.includes(targetKey(item))).map(targetKey))
+  const supported = enabled && Array.isArray(query.data) && !query.isError && !query.isPaused && !failed
+  const favorites = new Set((supported ? items ?? [] : []).filter(item=>query.data?.includes(targetKey(item))).map(targetKey))
   async function toggle({id,revision}:Target) {
-    if (!accountId || mutation.current || !query.data || !items?.some(item=>item.id===id && item.revision===revision)) return
+    if (!supported || !accountId || mutation.current || !query.data || !items?.some(item=>item.id===id && item.revision===revision)) return
     const controller=new AbortController()
     mutation.current=controller
     setPending(true)
@@ -58,6 +59,6 @@ export function useFavorites80(accountId:string|undefined, items:CatalogItem[]|u
       if (!controller.signal.aborted) {mutation.current=null;setPending(false)}
     }
   }
-  return {favorites,toggle,pending,supported:enabled && Array.isArray(query.data),failed:failed||query.isError,
+  return {favorites,toggle,pending,supported,failed:failed||query.isError,
     retry:()=>{setFailed(false);void query.refetch()}}
 }

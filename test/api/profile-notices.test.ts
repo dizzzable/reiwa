@@ -469,3 +469,20 @@ it('projects only granted SDK 2 facts and accepts events only for the current su
   getExtensionTabs.mockResolvedValueOnce({ accountId: 'user-a', cards: [{ ...screen, facts: { subscriptions: 1 } }] });
   expect((await tabs(request)).status).toBe(409);
 });
+
+it('only hints a catalog retry at cold start before the first panel declaration', async () => {
+  const { RedisPanelCapabilities } = await import('../../src/infrastructure/config-versions/panel-capabilities.js');
+  const age = vi.spyOn(process, 'uptime').mockReturnValue(2);
+  const known = vi.spyOn(RedisPanelCapabilities.prototype, 'read').mockResolvedValueOnce(null);
+  try {
+    const cold = fixture();
+    const reply = await cold.catalog();
+    expect(reply.body).toEqual({ version: 1, items: [] });
+    expect(reply.headers['x-reiwa-catalog-warming']).toBe('1');
+    expect((await fixture(true, []).catalog()).headers['x-reiwa-catalog-warming']).toBeUndefined();
+    age.mockReturnValue(30);
+    known.mockResolvedValueOnce(null);
+    expect((await cold.catalog()).headers['x-reiwa-catalog-warming']).toBeUndefined();
+    expect(cold.getExtensionGame).not.toHaveBeenCalled();
+  } finally { known.mockRestore(); age.mockRestore(); }
+});

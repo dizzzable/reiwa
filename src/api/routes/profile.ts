@@ -138,7 +138,12 @@ export function createProfileRouter(deps: {
     res.set("Cache-Control", "private, no-store");
     const empty = {version:1,items:[]};
     try {
-      if (!adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionCatalog)) return res.json(empty);
+      if (!adminClient) return res.json(empty);
+      const known = await panelCapabilities.read();
+      // Right after boot the first capability poll may not have run yet.
+      // Keep denying access. Only the read-only directory can retry early.
+      if (!known && redis && process.uptime() < 20) res.set("X-Reiwa-Catalog-Warming", "1");
+      if (!panelCan(known, PANEL_CAPABILITY.extensionCatalog)) return res.json(empty);
       const identity = resolveUserIdentity(req);
       if (!hasUserIdentity(req)) return res.status(401).json(null);
       const account = identity.userId ?? (identity.telegramId

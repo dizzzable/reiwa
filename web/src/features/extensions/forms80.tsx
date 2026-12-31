@@ -1,7 +1,8 @@
-import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronDown, ImagePlus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { z } from "zod/v4";
+import { gameRequestId } from "@/lib/api-client/extension-game";
 import { apiClient } from "@/lib/api-client/transport";
 import { formsReply80, formAction80 } from "@/lib/api-client/forms80";
 
@@ -19,14 +20,32 @@ const hint = "text-sm text-(--brand-muted-foreground)";
 // The file name and the original bytes are never sent to the host or guest.
 async function image80(file: File) {
   if (file.type !== "image/png" || file.size > 2 * 1024 * 1024) throw Error();
-  const header = new DataView(await file.slice(0, 24).arrayBuffer());
+  const header = new DataView(await file.arrayBuffer());
   if (
     header.getUint32(0) !== 0x89504e47 ||
     header.getUint32(4) !== 0x0d0a1a0a ||
+    header.getUint32(8) !== 13 ||
+    header.getUint32(12) !== 0x49484452 ||
+    !header.getUint32(16) ||
+    !header.getUint32(20) ||
     header.getUint32(16) > 2048 ||
     header.getUint32(20) > 2048
   )
     throw Error();
+  // Reject animated PNG before native decoding. The screenshot submitted
+  // must be the one static image the sender can review in the dialog.
+  for (let at = 8; at + 12 <= header.byteLength; ) {
+    const length = header.getUint32(at);
+    const type = header.getUint32(at + 4);
+    if (
+      at + length + 12 > header.byteLength ||
+      type === 0x6163544c ||
+      type === 0x6663544c ||
+      type === 0x66644154
+    )
+      throw Error();
+    at += length + 12;
+  }
   const img = new Image();
   const url = URL.createObjectURL(file);
   try {
@@ -61,7 +80,16 @@ async function image80(file: File) {
   }
 }
 
-export default function Forms80({ scope, locale }: { scope: Scope; locale: string }) {
+function invalidText(value: string) {
+  return value.length > 256 || /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value);
+}
+
+export default function Forms80(props: { scope: Scope; locale: string }) {
+  const { accountId, id, revision, sequence } = props.scope;
+  return <RequestDialog key={JSON.stringify([accountId, id, revision, sequence])} {...props} />;
+}
+
+function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
   const lang = locale === "ru" ? "ru" : "en";
   const t = (ru: string, en: string) => (lang === "ru" ? ru : en);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -71,23 +99,44 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
   const [draft, edit] = useState<Form>();
   const [values, set] = useState<Record<string, string>>({});
   const [consent, agree] = useState(false);
-  const started = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      pending.current = null;
+    },
+    [],
+  );
   const [imageError, setImageError] = useState(false);
+  const [imageRevision, renewImage] = useState(0);
+  function close() {
+    pending.current?.abort();
+    pending.current = null;
+    working(false);
+    edit(undefined);
+    set({});
+    setData(undefined);
+    agree(false);
+    setImageError(false);
+    warn(false);
+  }
   const change = (name: string, value: string) => {
     agree(false);
     set((prev) => ({ ...prev, [name]: value }));
   };
   async function send(command: Command) {
-    if (started.current) return;
-    started.current = true;
+    if (pending.current || !dialog.current?.open) return;
+    const request = new AbortController();
+    pending.current = request;
     warn(false);
     working(true);
     try {
       const answer = await apiClient.post(
         "/me/extension-forms",
         { ...scope, action: "forms", command },
-        { timeout: 15000 },
+        { timeout: 15000, signal: request.signal },
       );
+      if (request.signal.aborted || !dialog.current?.open) return;
       const r = formsReply80.parse(answer.data);
       if (
         r.accountId !== scope.accountId ||
@@ -100,13 +149,16 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
       edit(undefined);
       set({});
     } catch {
+      if (request.signal.aborted) return;
       warn(true);
       setData(undefined);
       edit(undefined);
       set({});
     } finally {
-      started.current = false;
-      working(false);
+      if (pending.current === request) {
+        pending.current = null;
+        working(false);
+      }
     }
   }
   const status = {
@@ -115,18 +167,24 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
     declined: t("Отклонена", "Declined"),
     withdrawn: t("Отозвана", "Withdrawn"),
   };
-  const valid = draft?.fields.every((f) => {
-    const v = values[f.name];
-    return (
-      (!v && !f.required) ||
-      (!!v?.trim() &&
-        (f.type !== "checkbox" || !f.required || v === "true") &&
-        (f.type !== "integer" || (/^-?(0|[1-9]\d{0,8})$/.test(v) && v !== "-0")) &&
-        (f.type !== "select" || f.options?.includes(v)))
-    );
-  });
+  const sizeExceeded = new TextEncoder().encode(JSON.stringify(values)).length > 48000;
+  const valid =
+    !sizeExceeded &&
+    draft?.fields.every((f) => {
+      const v = values[f.name];
+      return (
+        (!v && !f.required) ||
+        (!!v?.trim() &&
+          (f.type === "image" || !invalidText(v)) &&
+          (f.type !== "checkbox" || !f.required || v === "true") &&
+          (f.type !== "integer" || (/^-?(0|[1-9]\d{0,8})$/.test(v) && v !== "-0")) &&
+          (f.type !== "select" || f.options?.includes(v)))
+      );
+    });
   if (typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal)
-    return <p className={hint}>{t("Для заявок обновите браузер.", "Update your browser to use requests.")}</p>;
+    return (
+      <p className={hint}>{t("Для заявок обновите браузер.", "Update your browser to use requests.")}</p>
+    );
   return (
     <>
       <button
@@ -135,6 +193,7 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
         disabled={busy}
         onClick={() => {
           if (!dialog.current?.showModal) return;
+          close();
           dialog.current.showModal();
           void send({ type: "list" });
         }}
@@ -145,10 +204,13 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
         <dialog
           ref={dialog}
           onClose={() => {
-            edit(undefined);
-            set({});
-            setData(undefined);
-            agree(false);
+            if (!dialog.current?.open) close();
+          }}
+          style={{
+            top: "var(--app-safe-top,env(safe-area-inset-top,0px))",
+            bottom: "env(safe-area-inset-bottom,0px)",
+            maxHeight:
+              "min(85dvh,calc(100dvh - var(--app-safe-top,env(safe-area-inset-top,0px)) - env(safe-area-inset-bottom,0px) - 1.5rem))",
           }}
           className="m-auto max-h-[85dvh] w-[min(92vw,28rem)] overflow-auto rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--brand-surface) p-4 text-(--brand-foreground) backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-safe:open:animate-in motion-safe:open:fade-in"
           aria-label={t("Заявки", "Requests")}
@@ -160,7 +222,10 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                 type="button"
                 aria-label={t("Закрыть", "Close")}
                 className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-pill)] bg-(--brand-surface-high) focus-visible:outline-(--brand-primary)"
-                onClick={() => dialog.current?.close()}
+                onClick={() => {
+                  close();
+                  dialog.current?.close();
+                }}
               >
                 <X aria-hidden className="size-5" />
               </button>
@@ -183,6 +248,7 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                     key={f.id}
                     disabled={busy || data.requests.some((r) => r.form === f.id && r.state === "pending")}
                     onClick={() => {
+                      dialog.current?.scrollTo?.(0, 0);
                       edit(f);
                       setImageError(false);
                       set(
@@ -265,6 +331,14 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                     )}
                   </p>
                 )}
+                {sizeExceeded && (
+                  <p role="alert">
+                    {t(
+                      "Данные не помещаются в заявку. Сократите текст или выберите снимок меньшего размера.",
+                      "Request too large. Shorten the text or choose a smaller image.",
+                    )}
+                  </p>
+                )}
                 <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
                   {draft.fields.map((f) => (
                     <label key={f.name} className="grid min-w-0 gap-1 text-sm">
@@ -280,53 +354,92 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                               "PNG up to 2 MiB. Check the resized copy.",
                             )}
                           </span>
-                          <input
-                            type="file"
-                            accept="image/png"
-                            className={control}
-                            onChange={async (ev) => {
-                              const file = ev.target.files?.[0];
-                              setImageError(false);
-                              change(f.name, "");
-                              if (!file) return;
-                              working(true);
-                              warn(false);
-                              try {
-                                change(f.name, await image80(file));
-                              } catch {
-                                ev.target.value = "";
-                                setImageError(true);
-                              } finally {
-                                working(false);
-                              }
-                            }}
-                          />
+                          <span
+                            className={
+                              control +
+                              " relative flex items-center justify-center gap-2 focus-within:outline-2 focus-within:outline-(--brand-primary)"
+                            }
+                          >
+                            <ImagePlus aria-hidden className="size-4 shrink-0" />
+                            {values[f.name]
+                              ? t("Заменить снимок", "Replace image")
+                              : t("Выбрать снимок", "Choose image")}
+                            <input
+                              type="file"
+                              key={imageRevision}
+                              accept="image/png"
+                              aria-required={f.required}
+                              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                              onChange={async (ev) => {
+                                const file = ev.target.files?.[0];
+                                setImageError(false);
+                                change(f.name, "");
+                                if (!file || pending.current) return;
+                                const request = new AbortController();
+                                pending.current = request;
+                                working(true);
+                                warn(false);
+                                try {
+                                  const pixels = await image80(file);
+                                  if (!request.signal.aborted && dialog.current?.open) change(f.name, pixels);
+                                } catch {
+                                  if (request.signal.aborted) return;
+                                  ev.target.value = "";
+                                  setImageError(true);
+                                } finally {
+                                  if (pending.current === request) {
+                                    pending.current = null;
+                                    working(false);
+                                  }
+                                }
+                              }}
+                            />
+                          </span>
                           {values[f.name] && (
-                            <img alt={f.label[lang]} src={"data:image/png;base64," + values[f.name]} />
+                            <img
+                              className="max-w-full"
+                              alt={f.label[lang]}
+                              src={"data:image/png;base64," + values[f.name]}
+                            />
                           )}
                         </>
                       ) : f.type === "checkbox" ? (
                         <input
                           type="checkbox"
-                          className="size-6"
+                          required={f.required}
+                          className="size-6 accent-(--brand-primary)"
                           checked={values[f.name] === "true"}
                           onChange={(ev) => change(f.name, String(ev.target.checked))}
                         />
                       ) : f.type === "select" ? (
-                        <select
-                          className={control}
-                          value={values[f.name]}
-                          onChange={(ev) => change(f.name, ev.target.value)}
-                        >
-                          <option value="">—</option>
-                          {f.options?.map((opt) => (
-                            <option key={opt}>{opt}</option>
-                          ))}
-                        </select>
+                        <span className="relative min-w-0">
+                          <select
+                            required={f.required}
+                            className={control + " appearance-none truncate pe-10"}
+                            value={values[f.name]}
+                            onChange={(ev) => change(f.name, ev.target.value)}
+                          >
+                            <option value="">—</option>
+                            {f.options?.map((opt) => (
+                              <option key={opt}>{opt}</option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            aria-hidden
+                            className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-(--brand-muted-foreground)"
+                          />
+                        </span>
                       ) : (
                         <input
                           type="text"
                           autoComplete="off"
+                          required={f.required}
+                          aria-invalid={
+                            invalidText(values[f.name] ?? "") ||
+                            (f.type === "integer" &&
+                              !!values[f.name] &&
+                              !/^(?:0|-?[1-9]\d{0,8})$/.test(values[f.name]))
+                          }
                           autoCapitalize="off"
                           spellCheck={false}
                           inputMode={f.type === "integer" ? "numeric" : "text"}
@@ -336,8 +449,36 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                           onChange={(ev) => change(f.name, ev.target.value)}
                         />
                       )}
+                      {f.type === "integer" && (
+                        <span className={hint}>
+                          {t("Целое число до 9 цифр.", "Enter a whole number of up to nine digits.")}
+                        </span>
+                      )}
+                      {f.type === "text" && invalidText(values[f.name] ?? "") && (
+                        <span role="alert">
+                          {t(
+                            "Удалите управляющие символы из текста.",
+                            "Remove control characters from the text.",
+                          )}
+                        </span>
+                      )}
                     </label>
                   ))}
+                  {draft.fields
+                    .filter((f) => f.type === "image" && !!values[f.name])
+                    .map((f) => (
+                      <button
+                        key={f.name}
+                        type="button"
+                        className={control}
+                        onClick={() => {
+                          change(f.name, "");
+                          renewImage((n) => n + 1);
+                        }}
+                      >
+                        {t("Убрать снимок", "Remove image")}
+                      </button>
+                    ))}
                   <p className={hint}>
                     {t(
                       "Получатель — оператор сервиса. Срок хранения до 30 дней.",
@@ -351,7 +492,9 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                       </>
                     )}
                   </p>
-                  {draft.host && <p className="text-sm">{draft.fields.map((f) => f.label[lang]).join(" · ")}</p>}
+                  {draft.host && (
+                    <p className="text-sm">{draft.fields.map((f) => f.label[lang]).join(" · ")}</p>
+                  )}
                   <label className="flex min-h-11 items-center gap-3 text-sm">
                     <input
                       className="size-5 shrink-0 accent-(--brand-primary)"
@@ -359,7 +502,10 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                       checked={consent}
                       onChange={(ev) => agree(ev.target.checked)}
                     />
-                    {t("Согласен передать эти поля для заявки", "I agree to share these fields for the request")}
+                    {t(
+                      "Согласен передать эти поля для заявки",
+                      "I agree to share these fields for the request",
+                    )}
                   </label>
                   <button
                     type="button"
@@ -372,7 +518,7 @@ export default function Forms80({ scope, locale }: { scope: Scope; locale: strin
                         values,
                         host: draft.host,
                         confirm: true,
-                        requestId: crypto.randomUUID(),
+                        requestId: gameRequestId(),
                       })
                     }
                   >

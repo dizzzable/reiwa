@@ -95,11 +95,13 @@ it('filters both locales and binds favorite state to account and generation with
   vi.useFakeTimers()
   const saved=new Map<string,{id:string;revision:number}[]>()
   const cards=[item(1),item(2),item(3)]
+  let offline=false
   vi.spyOn(apiClient,'request').mockImplementation(async config=>{
     if(config.url==='/me/extension-catalog')return {data:{version:1,items:cards.map(row=>({...row}))}}
     const {accountId,id,revision,enabled,action}=config.data as {
       accountId:string; id:string; revision:number; enabled:boolean; action:string
     }
+    if(offline) throw new Error('Status unavailable')
     if(action==='favorite') saved.set(accountId,enabled?[{id,revision}]:[])
     return {data:{accountId,items:saved.get(accountId)??[]}}
   })
@@ -133,10 +135,48 @@ it('filters both locales and binds favorite state to account and generation with
     expect(el.textContent).toContain('Favorites · 0')
     await show('a')
     expect(el.textContent).toContain('Favorites · 1')
+    offline=true
+    await act(async()=>{ await client.invalidateQueries() })
+    await tick()
+    expect(el.textContent).toContain('Could not update favorites')
+    expect(el.textContent).not.toContain('Favorites · 1')
+    expect(el.querySelector('[aria-label="Remove from favorites"]')).toBeNull()
+    offline=false
     cards[1].revision++
     await act(async()=>{ await client.invalidateQueries() })
     await tick()
     expect(el.textContent).toContain('Favorites · 0')
     expect(render).not.toHaveBeenCalled()
   } finally {await act(async()=>root.unmount());client.clear()}
+})
+
+it('rechecks only a warming catalog, preserving deep links and stopping after three retries', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true)
+  vi.useFakeTimers()
+  const cold={data:{version:1,items:[]},headers:{'x-reiwa-catalog-warming':'1'}}
+  const directory=vi.spyOn(apiClient,'request').mockResolvedValue(cold)
+    .mockResolvedValueOnce(cold).mockResolvedValueOnce({data:{version:1,items}})
+  const render=vi.fn((row:{id:string},linked:boolean)=><b>{linked?'linked':row.id}</b>)
+  const client=new QueryClient()
+  const el=document.createElement('main')
+  const root=createRoot(el)
+  const wait=async(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms)})
+  try {
+    await act(async()=>root.render(<QueryClientProvider client={client}>
+      <ProfileCatalog preferred={items[0].id+'.2'} render={render}/>
+    </QueryClientProvider>))
+    await wait(100)
+    expect(render).not.toHaveBeenCalled()
+    await wait(2050)
+    expect(render).not.toHaveBeenCalled()
+    const launch=[...el.querySelectorAll('button')].find(e=>e.textContent?.includes('Guide 0'))
+    expect(launch).toBeDefined()
+    await act(async()=>launch!.click())
+    expect(el.textContent).toContain('linked')
+    expect(directory).toHaveBeenCalledTimes(2)
+    await act(async()=>{void client.invalidateQueries()})
+    await wait(8500)
+    expect(directory).toHaveBeenCalledTimes(6)
+    expect(el.textContent).not.toContain('linked')
+  } finally { await act(async()=>root.unmount());client.clear() }
 })
