@@ -154,7 +154,7 @@ precache(self.__WB_MANIFEST)
 // the fresh shell when online and falls back to the cached copy only offline.
 const navigationRoute = new Route(
   // Workbox may cache a 200 even with no-store. Neither consent nor session landing is an offline page.
-  ({ request, url }) => request.mode === 'navigate' && !/^\/connect(?:\/authorize)?\/?$/i.test(url.pathname),
+  ({ request, url }) => request.mode === 'navigate' && url.pathname !== '/runtime40.html' && !/^\/connect(?:\/authorize)?\/?$/i.test(url.pathname),
   new NetworkFirst({
     cacheName: NAV_CACHE,
     networkTimeoutSeconds: 5,

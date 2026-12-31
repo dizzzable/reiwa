@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { HomeActionLayout } from './home-actions'
-import { getPlacementNotices } from '@/lib/api-client/profile'
+import { useSession } from '@/hooks/use-session'
+import { useAccessMode } from '@/lib/use-access-mode'
+import { getPlacementNotices, type PlacementNotice } from '@/lib/api-client/profile'
 
 const routes = {
   '/dashboard': 'cabinet.dashboard',
@@ -26,6 +28,29 @@ const routes = {
   '/settings/notifications': 'cabinet.settings.notifications',
   '/support': 'cabinet.support'
 } as const
+
+const Games = lazy(() => import('./business-games').catch(() => ({ default: () => <></> })))
+
+function Launch({ notice }: { notice: PlacementNotice }) {
+  const { session } = useSession()
+  const { known, restricted, purchasesBlocked } = useAccessMode()
+  const { i18n } = useTranslation()
+  const [openedBy, setOpenedBy] = useState<string>()
+  if (!session?.id || !known || session.isBlocked || restricted || purchasesBlocked || !notice.runtime) return null
+  const lang = i18n.language.startsWith('ru') ? 'ru' : 'en'
+  const open = openedBy === session.id
+  const heading = lang === 'ru' ? (open ? 'Свернуть' : 'Открыть') : (open ? 'Collapse' : 'Open')
+  return <section className="mb-4 overflow-hidden rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface-high)">
+    <button className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--brand-primary)"
+      type="button" aria-expanded={open} onClick={() => setOpenedBy(open ? undefined : session.id)}>
+      <bdi className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{notice.title[lang]}</bdi>
+      <span className="shrink-0 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 text-sm font-medium text-(--brand-primary-fg)">{heading}</span>
+    </button>
+    {open && <div className="px-2"><Suspense fallback={<p role="status">{lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>}>
+      <Games selectedId={notice.id} placement={notice.runtime} />
+    </Suspense></div>}
+  </section>
+}
 
 const StudioView = lazy(() => import('./studio-view').catch(() => ({ default: () => <></> })))
 const ExtensionTabs = lazy(() => import('./tabs').catch(() => ({ default: () => <></> })))
@@ -84,7 +109,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     return rows?.length ? (
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">
-          {rows.map(card => card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
+          {rows.map(card => card.runtime ? <Launch key={card.id + ':' + card.revision} notice={card} /> : card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
             scope={{ id: card.id, revision: card.revision, slot }} app={card.app} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} /> :
             <NoticeList key={card.id} notices={[card]} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} inline />)}
         </div>

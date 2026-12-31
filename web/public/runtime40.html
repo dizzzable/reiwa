@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FpEE+dEYIXUqIEvs+qcl5MzgMOq3hvPhiSfyvEBGYm8='; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin SDK 4.0</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--surface); color: var(--text); font: 1rem/1.45 system-ui,sans-serif }
+  canvas { max-width: 100%; height: auto; margin: auto; display: block; touch-action: none }
+  canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px }
+</style>
+</head>
+<body>
+<canvas tabindex="0"></canvas>
+<div></div>
+<script>
+(() => {
+  "use strict";
+  // Static trusted relay. Never interpret author code or HTML in this document.
+  if (parent === self || self.origin !== "null") return;
+  const restriction = document.createElement("meta");
+  restriction.httpEquiv = "Content-Security-Policy";
+  restriction.content = "script-src 'none'; worker-src blob:";
+  document.head.append(restriction);
+
+  // Serialized into the worker before any package bytes. No ambient capability
+  // (including the port) is captured by the package's function expression.
+  function bootstrap() {
+    "use strict";
+    const root = this;
+    const intrinsic = ({}).constructor;
+    const proto = intrinsic.getPrototypeOf;
+    const define = intrinsic.defineProperty;
+    const fail = () => { throw "Unavailable"; };
+    const listen = root.addEventListener.bind(root);
+    const clock = root.performance.now.bind(root.performance);
+    const every = root.setInterval.bind(root);
+    const accept = root.Function.prototype.call.bind(root.Event.prototype.stopImmediatePropagation);
+    const isInt = (0).constructor.isSafeInteger;
+    const array = [].constructor.isArray;
+    // The browser's opaque origin and CSP enforce isolation even if a future
+    // worker implementation exposes new global APIs. Also deny nested workers
+    // and the unmetered message channel in the current realm.
+    for (const key of ["Worker", "SharedWorker", "postMessage", "webkitPostMessage",
+      "BroadcastChannel", "importScripts", "fetch", "WebTransport", "WebSocket",
+      "XMLHttpRequest", "EventSource", "RTCPeerConnection", "MessageChannel"]) {
+      for (let current = root; current; current = proto(current)) {
+        if (intrinsic.hasOwn(current, key) && !delete current[key]) fail();
+      }
+      define(root, key, { value: undefined });
+    }
+    let launch;
+    define(root, "registerGame", { value: fn => { if (!launch) launch = fn; } });
+    listen("message", function first(event) {
+      if (!event.isTrusted || !event.ports.length) return;
+      accept(event);
+      const channel = event.ports[0];
+      const post = channel.postMessage.bind(channel);
+      const start = clock();
+      let mark = start, count = 0, last = -Infinity;
+      let state = event.data.initial;
+      const listeners = intrinsic.create(null);
+      // Only a handful of bounded primitives can cross the private channel.
+      // Never clone a guest object, proxy, transferable or error.
+      function emit(type, a, b) {
+        const now = clock();
+        if (now - mark >= 1000) { count = 0; mark = now; }
+        if (++count === 181) post({type:"fault"});
+        if (count > 180) return;
+        post({type, a, b});
+      }
+      // Old WebKit has no OffscreenCanvas. Retain the same worker boundary
+      // and transport a bounded subset of 2D commands instead of guest JS.
+      let queue = [], paintAt = 0;
+      function record(op, ...args) {
+        if (queue.length < 384 && args.length <= 6 &&
+          args.every(x => typeof x === "number" || (typeof x === "string" && x.length <= 96))) {
+          queue.push([op, ...args]);
+        }
+      }
+      function portableCanvas() {
+        const context = {};
+        const board = {
+          width:event.data.width, height:event.data.height,
+          getContext: type => type === "2d" ? context : null
+        };
+        context.canvas = board;
+        for (const name of ["fillStyle","strokeStyle","lineWidth","globalAlpha","font","textAlign","textBaseline"]) {
+          define(context, name, {set: value => record(name, value)});
+        }
+        for (const name of ["save","restore","beginPath","closePath","moveTo","lineTo","arc","rect","stroke","fill",
+          "fillText","strokeText","clearRect","strokeRect","fillRect","translate","rotate","scale","setTransform"]) {
+          context[name] = (...args) => record(name,...args);
+        }
+        return board;
+      }
+      const sdk = {
+        canvas: event.data.canvas ?? (event.data.surface === "2d" ? portableCanvas() : null),
+        surface: event.data.surface,
+        on(name, fn) {
+          if ((name === "state" || name === "click" || name === "pointer" || name === "key") &&
+              typeof fn === "function") listeners[name] = fn;
+        },
+        frame(fn) { if (typeof fn === "function") listeners.frame = fn; },
+        text(id, value) {
+          if (typeof id === "string" && id.length <= 32 && typeof value === "string" &&
+              value.length <= 512) emit("text", id, value);
+        },
+        visible(id, shown) {
+          if (typeof id === "string" && id.length <= 32 && typeof shown === "boolean") emit("visible", id, shown);
+        },
+        sound(hz, ms) {
+          if (typeof hz === "number" && typeof ms === "number") emit("sound", hz, ms);
+        },
+        move(index, values = []) {
+          if (!isInt(index) || index < 1 || index > 8 || !array(values)) return;
+          const n = values.length;
+          if (!isInt(n) || n < 0 || n > 8) return;
+          let packed = "";
+          for (let i = 0; i < n; i++) {
+            const v = values[i];
+            if (!isInt(v) || v < -2147483648 || v > 2147483647) return;
+            packed += (i ? "," : "") + v;
+          }
+          emit("move", index, packed);
+        }
+      };
+      channel.onmessage = ({data}) => {
+        if (data.type === "ping") { post({type:"pong"}); return; }
+        if (data.type === "state") state = data.value;
+        listeners[data.type]?.(data.value);
+      };
+      launch(sdk);
+      listeners.state?.(state);
+      post({type:"ready"});
+      every(() => {
+        const now = clock();
+        if (now - last >= (state.reducedMotion ? 64 : event.data.canvas ? 15 : 31)) {
+          listeners.frame?.(now - start);
+          last = now;
+          if (queue.length && now - paintAt >= 30) {
+            const batch = JSON.stringify(queue);
+            if (typeof batch === "string" && batch.length <= 32768) emit("paint", batch);
+            queue = [];
+            paintAt = now;
+          }
+        }
+      }, 16);
+    }, { once: true });
+  }
+
+  function draw(ctx, packed) {
+    if (!ctx || typeof packed !== "string" || packed.length > 32768) return;
+    const batch = JSON.parse(packed);
+    if (!Array.isArray(batch) || batch.length > 384) return;
+    const arity = new Map([
+      ["moveTo",2],["lineTo",2],["arc",5],["rect",4],["fillRect",4],["strokeRect",4],["clearRect",4],
+      ["translate",2],["rotate",1],["scale",2],["setTransform",6]
+    ]);
+    let depth = 0;
+    const finite = value => Number.isFinite(value) && Math.abs(value) <= 8192;
+    ctx.save();
+    ctx.beginPath();
+    try {
+      for (const entry of batch) {
+        if (!Array.isArray(entry) || !entry.length || entry.length > 7) continue;
+        const [op,...args] = entry;
+        const [v,x,y] = args;
+        if (op === "save" && depth < 16) { ctx.save(); depth++; }
+        else if (op === "restore" && depth > 0) { ctx.restore(); depth--; }
+        else if (["beginPath","closePath","fill","stroke"].includes(op)) ctx[op]();
+        else if (arity.get(op) === args.length && args.every(finite) && (op !== "arc" || args[2] >= 0)) ctx[op](...args);
+        else if (op === "globalAlpha" && finite(v) && v >= 0 && v <= 1) ctx.globalAlpha = v;
+        else if (op === "lineWidth" && finite(v) && v > 0 && v <= 64) ctx.lineWidth = v;
+        else if (typeof v === "string" && v.length <= 96) {
+          if ((op === "fillStyle" || op === "strokeStyle") && CSS.supports("color",v)) ctx[op] = v;
+          if ((op === "fillText" || op === "strokeText") && finite(x) && finite(y)) ctx[op](v,x,y);
+          if (op === "font" && /^(?:bold )?[1-9][0-9]?px (?:sans-serif|monospace|serif|system-ui)$/.test(v)) ctx.font = v;
+          if (op === "textAlign") ctx.textAlign = v;
+          if (op === "textBaseline") ctx.textBaseline = v;
+        }
+      }
+    } finally {
+      while (depth-- > 0) ctx.restore();
+      ctx.restore();
+    }
+  }
+
+  function init(event) {
+    if (event.source !== parent || event.origin !== location.origin ||
+        event.data?.type !== "runtime40" || event.ports.length !== 1) return;
+    removeEventListener("message", init);
+    const host = event.ports[0];
+    let worker, timer, url, observer, closed = false;
+    function stop(failed = true) {
+      if (closed) return;
+      closed = true;
+      clearInterval(timer);
+      worker?.terminate();
+      observer?.disconnect();
+      if (url) URL.revokeObjectURL(url);
+      if (failed) host.postMessage({type:"failure"});
+      host.close();
+    }
+    addEventListener("pagehide", () => stop(false));
+    try {
+      const {app, initial} = event.data;
+      const canvas = document.querySelector("canvas");
+      const panel = document.querySelector("div").attachShadow({mode:"closed"});
+      const style = document.createElement("style");
+      style.textContent =
+        "[hidden]{display:none!important}*{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}" +
+        "p,h1,h2,h3{margin:.5rem 0}button{font:inherit;min-height:44px;background:var(--accent);color:var(--accent-text);border:0;border-radius:1rem;padding:.5rem .85rem;cursor:pointer}" +
+        "button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}" + app.css;
+      panel.append(style);
+      const nodes = new Map();
+      const bridge = new MessageChannel();
+      const control = bridge.port1;
+      const send = (type, value) => { if (!closed) control.postMessage({type, value}); };
+      const now = () => performance.now();
+      let gesture = -Infinity, moved = -Infinity, sounded = -Infinity;
+      function build(parentNode, data) {
+        if (!["div","span","strong","small","p","h1","h2","h3","em","button"].includes(data.tag)) throw new Error();
+        const item = document.createElement(data.tag);
+        parentNode.append(item);
+        if (data.id) {
+          item.id = data.id;
+          nodes.set(data.id, item);
+        }
+        if (data.classes) item.className = data.classes.join(" ");
+        if (data.text) item.textContent = data.text;
+        if (data.tag === "button") {
+          item.type = "button";
+          item.onclick = e => {
+            if (!e.isTrusted) return;
+            gesture = now();
+            send("click", data.id);
+          };
+        }
+        for (const child of data.children ?? []) build(item, child);
+      }
+      for (const node of app.nodes) build(panel, node);
+      let state = initial;
+      function paint(value) {
+        state = value;
+        document.documentElement.lang = value.locale;
+        canvas.setAttribute("aria-label", value.locale === "ru" ? "Игровое поле" : "Game area");
+        for (const [k,v] of Object.entries(value.theme)) {
+          document.body.style.setProperty("--" + (k === "accentText" ? "accent-text" : k), v);
+        }
+      }
+      paint(initial);
+      canvas.width = app.width;
+      canvas.height = app.height;
+      let pointerId = null, lastPointer = -Infinity;
+      for (const type of ["down","move","up","cancel"]) {
+        canvas.addEventListener("pointer" + type, e => {
+          if (!e.isTrusted || !e.isPrimary || closed) return;
+          if (type === "down") {
+            pointerId = e.pointerId;
+            canvas.setPointerCapture(pointerId);
+            canvas.focus({preventScroll:true});
+          }
+          if (pointerId !== e.pointerId) return;
+          if (type === "move" && now() - lastPointer < 12) return;
+          if (type === "up" || type === "cancel") pointerId = null;
+          if (type === "up") gesture = now();
+          lastPointer = now();
+          const rect = canvas.getBoundingClientRect();
+          const coord = (value, size) => Math.min(size, Math.max(0, value * size));
+          send("pointer", {type, x:coord((e.clientX-rect.x)/rect.width, app.width),
+            y:coord((e.clientY-rect.y)/rect.height, app.height)});
+        });
+      }
+      for (const type of ["keydown","keyup"]) canvas.addEventListener(type, e => {
+        if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey ||
+            !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter"," "].includes(e.key)) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (type === "keydown") gesture = now();
+        send("key", {key:e.key, down:type === "keydown"});
+      });
+      const program = "(" + bootstrap.toString() + ").call(this);\nthis.registerGame(function(sdk){\n" +
+        '"use strict";\n' + app.js + "\n});";
+      url = URL.createObjectURL(new Blob([program], {type:"text/javascript"}));
+      worker = new Worker(url);
+      worker.onerror = e => { e.preventDefault(); stop(); };
+      worker.onmessageerror = () => stop();
+      let pong = now(), ready = false, windowStart = now(), count = 0, painted = -Infinity;
+      const board = canvas.transferControlToOffscreen?.() ?? null;
+      const context = board ? null : canvas.getContext("2d");
+      control.onmessage = ({data}) => {
+        if (closed || !data || typeof data !== "object") return;
+        if (now()-windowStart >= 1000) { count = 0; windowStart = now(); }
+        if (++count > 220) return stop();
+        const { type, a, b } = data;
+        if (type === "fault") return stop();
+        if (type === "pong") { pong = now(); return; }
+        if (type === "ready") {
+          ready = true;
+          pong = now();
+          host.postMessage({type});
+          return;
+        }
+        if (type === "text" && typeof b === "string" && b.length <= 512) {
+          const node = nodes.get(a);
+          if (node && !node.childElementCount) node.textContent = b;
+        }
+        if (type === "visible" && typeof a === "string" && typeof b === "boolean") {
+          const node = nodes.get(a);
+          if (node) node.hidden = !b;
+        }
+        if (type === "paint" && context && now()-painted >= 24) {
+          painted = now();
+          try { draw(context,a); } catch { stop(); }
+        }
+        if (type === "move" && Number.isSafeInteger(a) && typeof b === "string" && b.length <= 96 &&
+            !state.locked && now()-gesture < 2000 && now()-moved >= 400) {
+          gesture = -Infinity;
+          moved = now();
+          host.postMessage({type,index:a,values:b ? b.split(",").map(Number) : [], stamp:state.stamp});
+        }
+        if (type === "sound" && Number.isFinite(a) && Number.isFinite(b) && app.audio && now()-sounded >= 100) {
+          sounded = now();
+          host.postMessage({type,hz:a,ms:b});
+        }
+      };
+      host.onmessage = ({data}) => {
+        if (data.type === "stop") return stop(false);
+        if (data.type !== "state") return;
+        if (state.stamp !== data.value.stamp || data.value.locked) gesture = -Infinity;
+        paint(data.value);
+        send("state", state);
+      };
+      worker.postMessage({initial, canvas:board, surface:app.surface, width:app.width, height:app.height},
+        board ? [bridge.port2,board] : [bridge.port2]);
+      observer = new ResizeObserver(() => {
+        if (!closed) host.postMessage({type:"height",height:Math.ceil(document.body.getBoundingClientRect().height)});
+      });
+      observer.observe(document.body);
+      timer = setInterval(() => {
+        if (document.hidden) { pong = now(); return; }
+        if (now() - pong > (ready ? 2000 : 5000)) return stop();
+        send("ping");
+      }, 500);
+    } catch { stop(); }
+  }
+  addEventListener("message", init);
+})();
+</script>
+</body>
+</html>

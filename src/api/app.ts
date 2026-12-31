@@ -767,7 +767,17 @@ export function createApp(deps: CreateAppDeps) {
       express.static(webDist, {
         index: false,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith("index.html")) {
+          if (filePath === path.resolve(webDist, "runtime40.html")) {
+            // Only the pinned static relay may create an opaque worker.
+            // Keep the SPA's own script and worker policies unchanged.
+            res.setHeader("Content-Security-Policy", [
+              "sandbox allow-scripts", "default-src 'none'",
+              "script-src 'sha256-FpEE+dEYIXUqIEvs+qcl5MzgMOq3hvPhiSfyvEBGYm8='",
+              "style-src 'unsafe-inline'", "worker-src blob:", "base-uri 'none'", "form-action 'none'",
+              "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me",
+            ].join("; "));
+            res.setHeader("Cache-Control", "no-store");
+          } else if (filePath.endsWith("index.html")) {
             res.setHeader("Cache-Control", "no-cache");
           } else if (filePath.includes(`${path.sep}locales${path.sep}`)) {
             // Operator wording, mounted into the container by hand. Edited on

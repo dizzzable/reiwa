@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getContestIndicators, getWheel } from '@/lib/api-client'
 import { getQuests } from '@/lib/api-client/quests'
 import { isReadDenied } from '@/lib/read-failure'
@@ -15,6 +15,7 @@ export type Entry = Action | ActivityTab
 
 /** Use the existing per-session queries. Never trust a configured tab id as an access grant. */
 export function useInventory(visibilityOnly = false) {
+  const client = useQueryClient()
   const { branding, emailEnabled } = useBranding()
   const { known, restricted, purchasesBlocked } = useAccessMode()
   const hub = branding.activityHub ?? DEFAULT_HUB
@@ -44,7 +45,7 @@ export function useInventory(visibilityOnly = false) {
     queryFn: async ({ signal }) => {
       const { loadGameList } = await import('../extensions/game-list')
       if (!session?.id) return []
-      return loadGameList(session.id, signal)
+      return loadGameList(session.id, signal, client.getQueryData(['extensions', 'business-games', session.id]))
     },
   })
   const tasks = isReadDenied(quests.error) ? [] : availableQuests(quests.data?.quests ?? [], emailEnabled)
@@ -56,7 +57,7 @@ export function useInventory(visibilityOnly = false) {
   const slots: (Entry | undefined)[] = [...actions]
   for (const { id, position, game } of hub.plugins) {
     const row = game && games.isEnabled && games.isFetchedAfterMount && !games.isError && !games.isPaused
-      ? games.data?.find(candidate => candidate.id === id) : undefined
+      ? games.data?.find(candidate => candidate.id === id && (!candidate.runtime || candidate.runtime.placements.includes('bonuses'))) : undefined
     slots.splice(position, 0, game ? row && { game: true, id, title: row.title, icon: 'game', step: 0, total: 0 }
       : tabs?.find(tab => tab.id === id))
   }
