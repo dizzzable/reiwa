@@ -20,7 +20,10 @@ const Runtime40 = lazy(() => import("./runtime40"));
 
 type Locale = "ru" | "en";
 type Placement = Exclude<NonNullable<Game["runtime"]>["placements"][number], "admin">;
-type GameSelection = {selectedId?: string; placement?: Placement};
+type GameSelection = {
+  selectedId?: string; placement?: Placement; preferred?: string;
+  replacement?: {revision:number; onReadyChange:(ready:boolean) => void};
+};
 const events: Record<GameEvent, Record<Locale, string>> = {
   registration: { ru: "регистрация в сервисе", en: "service registration" },
   firstPurchase: { ru: "первая покупка", en: "first purchase" },
@@ -93,12 +96,12 @@ function visible() {
   return navigator.onLine && !document.hidden;
 }
 
-export default function BusinessGames({ selectedId, placement = "profile" }: GameSelection = {}) {
+export default function BusinessGames({ selectedId, preferred, replacement, placement = "profile" }: GameSelection = {}) {
   const { session } = useSession();
   const { known, restricted, purchasesBlocked } = useAccessMode();
   const show = useSyncExternalStore(subscribe, visible, () => false);
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
-  return <LiveGames key={session.id} account={session.id} selectedId={selectedId} placement={placement} />;
+  return <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId} replacement={replacement} placement={placement} />;
 }
 
 type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
@@ -112,7 +115,7 @@ function matchesCharge({ command, cost, label }: Confirmation, game: Game) {
     move?.cost === cost && move.label.ru === label.ru && move.label.en === label.en;
 }
 
-function LiveGames({ account, selectedId, placement = "profile" }: GameSelection & { account: string }) {
+function LiveGames({ account, selectedId, preferred, replacement, placement = "profile" }: GameSelection & { account: string }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("ru") ? "ru" : "en";
   const client = useQueryClient();
@@ -214,12 +217,19 @@ function LiveGames({ account, selectedId, placement = "profile" }: GameSelection
     }
   }
 
+  // A Mini App button can focus the host consent card, never join, run a
+  // program or perform a move. A stale deep link leaves the profile intact.
+  const focus = placement === "profile" && preferred && placed.find(item =>
+    item.runtime?.platform?.fullstack && preferred === item.id + "." + item.revision);
+  if (focus) placed.unshift(...placed.splice(placed.indexOf(focus), 1));
   const apps = placed.some(item => item.runtime?.platform?.ui === "dom");
   return <section className="mb-5 grid gap-3" lang={locale}
     aria-label={apps ? (locale === "ru" ? "Приложения и игры" : "Apps and games") : (locale === "ru" ? "Игры" : "Games")}>
     {placed.map(game => {
-      return <GamePanel embedded={!!selectedId && (placement === "home" || placement === "subscriptions")}
-        expanded={opened[game.id] ?? !!selectedId} key={game.id + ":" + game.revision} game={game} locale={locale}
+      return <GamePanel embedded={!!selectedId}
+        onReadyChange={selectedId === game.id && game.joined && game.runtime?.platform?.replace &&
+          game.runtime.platform.fullstack && replacement?.revision === game.revision ? replacement.onReadyChange : undefined}
+        expanded={opened[game.id] ?? (!!selectedId || focus === game)} key={game.id + ":" + game.revision} game={game} locale={locale}
         onOpen={open => setOpened(previous => ({...previous, [game.id]: open}))} receivedAt={query.dataUpdatedAt}
         onPlatform={game.joined && game.runtime?.platform && game.runtime.js
           ? platformProvider({accountId:account, id:game.id, revision:game.revision},
@@ -231,7 +241,8 @@ function LiveGames({ account, selectedId, placement = "profile" }: GameSelection
   </section>;
 }
 
-function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform }: {
+function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform, onReadyChange }: {
+  onReadyChange?: (ready:boolean) => void;
   onPlatform?: PlatformProvider;
   embedded: boolean; expanded: boolean; onOpen: (open: boolean) => void; receivedAt: number;
   game: Game; locale: Locale; locked: boolean; confirm?: Confirmation; cancel: () => void;
@@ -327,6 +338,8 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
           <div className="min-w-0" hidden={!!confirm && !!game.runtime.platform}>
           <Runtime40 key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
             remaining={game.remaining} onPlatform={onPlatform}
+            onReadyChange={onReadyChange}
+            paidMoves={game.moves.flatMap((move, i) => move.cost ? [i + 1] : [])}
             sequence={game.sequence} locked={locked || !!confirm} moveCount={game.moves.length} receivedAt={receivedAt}
             onMove={(move, values) => onSend({
               action:"move", id:game.id, revision:game.revision, sequence:game.sequence, move,

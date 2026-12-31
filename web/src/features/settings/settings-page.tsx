@@ -184,7 +184,7 @@ function SettingsHome() {
       </motion.div>
 
       <ProfileNotices />
-      {session.id && !session.isBlocked && <Suspense fallback={null}><BusinessGames key={session.id} /></Suspense>}
+      {session.id && !session.isBlocked && <Suspense fallback={null}><BusinessGames key={session.id} preferred={searchParams.get("app") ?? undefined} /></Suspense>}
 
       {/* ── Menu Items ── */}
       <motion.div

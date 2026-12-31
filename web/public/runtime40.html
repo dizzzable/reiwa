@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b0L1u2hxmepicVCoGZVrNYdLAU4Iu3jxrCwh9GT5Nus='; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vFGFP4AtrsuzFpKpeKoj9f5jVuA09hYvRAod9hk9TUc='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin SDK 4.0</title>
@@ -134,6 +134,42 @@
       const {platform} = event.data;
       const pending = new Map();
       let counter = 0, render, click;
+      const fullstack = platform?.fullstack === true;
+      const treeLimit = fullstack ? 131072 : 32768;
+      if (fullstack) {
+        // Local history only: never navigate the frame, parent or network.
+        const stack = ["/"];
+        const observers = new Set();
+        function navigate(path, replace) {
+          if (typeof path !== "string" || !/^\/[A-Za-z0-9_/-]{0,95}$/.test(path) || path.includes("//")) fail();
+          if (replace) stack.pop();
+          stack.push(path);
+          if (stack.length > 64) stack.shift();
+          for (const fn of observers) fn(path);
+        }
+        sdk.router = {
+          get path() { return stack.at(-1); },
+          push(path) { navigate(path,false); },
+          replace(path) { navigate(path,true); },
+          back() { if (stack.length > 1) { stack.pop(); navigate(stack.at(-1),true); } },
+          subscribe(fn) {
+            if (typeof fn !== "function" || observers.size >= 32) fail();
+            observers.add(fn);
+            return () => observers.delete(fn);
+          }
+        };
+        let budget = 524288, sent = 0;
+        sdk.media = (id,kind,content,caption = "") => {
+          if (typeof id !== "string" || typeof kind !== "string" ||
+              typeof content !== "string" || typeof caption !== "string" ||
+              id.length > 32 || kind.length > 16 || caption.length > 160 ||
+              content.length > budget || ++sent > 12) fail();
+          budget -= content.length;
+          const packed = JSON.stringify([id,kind,caption]);
+          if (typeof packed !== "string" || packed.length > 1536) fail();
+          emit("media",packed,content);
+        };
+      }
       if (platform) {
         function call(route, args, handler, intervalMs) {
           if (!platform.routes.includes(route) || !array(args) || args.length > 8 ||
@@ -183,7 +219,7 @@
             constructor(name, value = "") {
               super();
               this.localName = name;
-              this.nodeType = name === "#text" ? 3 : 1;
+              this.nodeType = name === "#text" ? 3 : name === "#comment" ? 8 : 1;
               this.nodeName = this.nodeType === 1 ? name.toUpperCase() : name;
               this.namespaceURI = "http://www.w3.org/1999/xhtml";
               this.tagName = this.nodeName;
@@ -249,6 +285,10 @@
             insertBefore(child,ref) {
               if (!(child instanceof Element) || child.contains(this)) fail();
               if (child === ref) return child;
+              if (fullstack && child.nodeType === 11) {
+                for (const n of [...child.childNodes]) this.insertBefore(n,ref);
+                return child;
+              }
               child.remove();
               const i = ref == null ? this.childNodes.length : this.childNodes.indexOf(ref);
               if (i < 0) fail();
@@ -289,6 +329,43 @@
             querySelectorAll:selector => body.querySelectorAll(selector),
             addEventListener:body.addEventListener.bind(body),removeEventListener:body.removeEventListener.bind(body)
           });
+          if (fullstack) {
+            // Support render functions that use anchor comments and local
+            // animation callbacks. No window navigation or real DOM handles.
+            // Template-free Vue render functions and Svelte tree fragments.
+            // Templates never enter an HTML parser, even in the worker.
+            Object.assign(Element.prototype,{
+              before(child) { this.parentNode?.insertBefore(child,this); },
+              after(child) { this.parentNode?.insertBefore(child,this.nextSibling); },
+              cloneNode(deep) {
+                const child = new Element(this.localName,this._text);
+                child.nodeType = this.nodeType;
+                child.id = this.id;
+                child.className = this.className;
+                child.hidden = this.hidden;
+                child.disabled = this.disabled;
+                if (deep) for (const n of this.childNodes) child.appendChild(n.cloneNode(true));
+                return child;
+              }
+            });
+            for (const [key,value] of Object.entries({
+              Node:Element,Element,Text:Element,HTMLElement:Element,
+              SVGElement:class {},MathMLElement:class {},DocumentFragment:Element
+            })) {
+              define(root,key,{value});
+              virtualWindow[key] = value;
+            }
+            Object.assign(document,{
+              createComment:value => new Element("#comment",value),
+              createDocumentFragment:() => Object.assign(new Element("#fragment"),{nodeType:11}),
+              importNode:(node,deep) => node.cloneNode(deep),
+            });
+            Object.assign(virtualWindow,{
+              setTimeout, clearTimeout, setInterval, clearInterval,
+              requestAnimationFrame:fn => setTimeout(() => fn(clock()),state.reducedMotion ? 64 : 16),
+              cancelAnimationFrame:clearTimeout,
+            });
+          }
           function hydrate(node,data) {
             const child = document.createElement(data.tag);
             child.id = data.id ?? "";
@@ -309,7 +386,8 @@
             const path = [];
             for (let n = target; n; n = n.parentNode) path.push(n);
             let stopped = false;
-            const e = {target,type:"click",button:0,bubbles:true,stopPropagation(){ stopped = true; },
+            const e = {target,type:"click",button:0,bubbles:true,composedPath:() => path.slice(),
+              stopPropagation(){ stopped = true; this.cancelBubble = true; },
               preventDefault(){ this.defaultPrevented = true; }};
             for (const capture of [true,false]) {
               for (const n of capture ? [...path].reverse() : path) {
@@ -322,6 +400,7 @@
           };
           function serialize(n) {
             if (n.nodeType === 3) return n.textContent;
+            if (fullstack && n.nodeType === 8) return "";
             return {tag:n.localName,id:n.id,classes:n.className.split(/\s+/).filter(Boolean),
               hidden:n.hidden,disabled:n.disabled,children:n.childNodes.map(serialize)};
           }
@@ -330,7 +409,7 @@
             dirty = false;
             lastFrame = now;
             const packed = JSON.stringify(body.childNodes.map(serialize));
-            if (typeof packed !== "string" || packed.length > 32768) fail();
+            if (typeof packed !== "string" || packed.length > treeLimit) fail();
             if (packed !== previous) emit("dom",packed);
             previous = packed;
           };
@@ -427,6 +506,8 @@
     try {
       const {app, initial} = event.data;
       const {platform} = app;
+      const fullstack = platform?.fullstack === true;
+      const treeLimit = fullstack ? 131072 : 32768;
       const dynamic = platform?.ui === "hybrid" || platform?.ui === "dom";
       const canvas = document.querySelector("canvas");
       canvas.hidden = platform?.ui === "dom";
@@ -438,6 +519,22 @@
         "button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}" + app.css;
       panel.append(style);
       const nodes = new Map();
+      const media = new Map();
+      const nodeLimit = fullstack ? 768 : dynamic ? 192 : 96;
+      const tags = new Set(["div","span","strong","small","p","h1","h2","h3","em","button"]);
+      if (fullstack) {
+        // With focus inside an opaque frame some browsers never signal
+        // cancel to the outer dialog. Forward only a real Escape gesture.
+        addEventListener("keydown",event => {
+          if (event.isTrusted && event.key === "Escape" && !closed) {
+            event.preventDefault();
+            host.postMessage({type:"escape"});
+          }
+        });
+        for (const tag of ["main","header","footer","article","section","nav","aside","ul","ol","li",
+          "figure","figcaption","b","i","code","pre","blockquote","time","h4","h5","h6"]) tags.add(tag);
+        style.textContent += "@media(prefers-reduced-motion:reduce){*{transition:none!important}}";
+      }
       const bridge = new MessageChannel();
       const control = bridge.port1;
       const send = (type, value) => { if (!closed) control.postMessage({type, value}); };
@@ -447,13 +544,13 @@
       let totalNodes = 0;
       function build(parentNode, data, depth = 1) {
         if (typeof data === "string" && dynamic && depth > 1 && data.length <= 512) {
-          if (++totalNodes > 192) throw new Error();
+          if (++totalNodes > nodeLimit) throw new Error();
           parentNode.append(document.createTextNode(data));
           return;
         }
-        if (depth > 8 || ++totalNodes > (dynamic ? 192 : 96) || !data || typeof data !== "object" ||
+        if (depth > (fullstack ? 16 : 8) || ++totalNodes > nodeLimit || !data || typeof data !== "object" ||
             parentNode.localName === "button") throw new Error();
-        if (!["div","span","strong","small","p","h1","h2","h3","em","button"].includes(data.tag)) throw new Error();
+        if (!tags.has(data.tag)) throw new Error();
         const item = document.createElement(data.tag);
         parentNode.append(item);
         if (data.id) {
@@ -486,7 +583,7 @@
       }
       for (const node of app.nodes) build(panel, node);
       function redraw(packed) {
-        if (typeof packed !== "string" || packed.length > 32768) throw new Error();
+        if (typeof packed !== "string" || packed.length > treeLimit) throw new Error();
         const next = JSON.parse(packed);
         if (!Array.isArray(next)) throw new Error();
         const focused = panel.activeElement?.id;
@@ -494,13 +591,127 @@
         nodes.clear();
         totalNodes = 0;
         for (const node of next) build(fragment,node);
-        if (nodes.size > 96) throw new Error();
+        if (nodes.size > (fullstack ? 384 : 96)) throw new Error();
+        for (const [id] of media) mount(id);
         panel.replaceChildren(style,fragment);
         if (focused) nodes.get(focused)?.focus({preventScroll:true});
+      }
+      // Content is transported as local bytes only. No author-defined
+      // elements, attributes, URL schemes, scripts or SVG documents.
+      function mount(id) {
+        const item = media.get(id), node = nodes.get(id);
+        if (!node || node.localName !== "div") { item.player?.pause(); return; }
+        if (item.font) { node.style.fontFamily = item.font + ",system-ui"; return; }
+        if (item.player) {
+          const enabled = state.mediaEnabled === true && app.audio;
+          if (!enabled) { item.player.pause(); item.player.remove(); return; }
+        }
+        if (item.element.parentNode !== node) node.replaceChildren(item.element);
+      }
+      let remainingPixels = 8388608;
+      function reserveImage(kind, bytes) {
+        const octet = i => bytes.charCodeAt(i);
+        const u16 = i => octet(i) * 256 + octet(i+1);
+        const u32 = i => u16(i) * 65536 + u16(i+2);
+        const little = i => octet(i) + octet(i+1) * 256 + octet(i+2) * 65536;
+        function reserve(width,height) {
+          const pixels = width * height;
+          if (!Number.isSafeInteger(pixels) || width <= 0 || height <= 0 ||
+              width > 4096 || height > 4096 || pixels > 4194304 || pixels > remainingPixels) throw new Error();
+          remainingPixels -= pixels;
+        }
+        // Reject unbounded decodes before constructing an image. Animation
+        // belongs on the canvas, not in compressed multi-frame image files.
+        if (kind === "image/png" && bytes.startsWith("\x89PNG\r\n\x1a\n") &&
+            bytes.slice(12,16) === "IHDR" && !bytes.includes("acTL")) return reserve(u32(16),u32(20));
+        if (kind === "image/jpeg" && bytes.startsWith("\xff\xd8\xff")) {
+          for (let i=2;i+8<bytes.length;) {
+            if (octet(i++) !== 255) break;
+            while (octet(i) === 255) i++;
+            const marker = octet(i++);
+            if (marker === 192 || marker === 193 || marker === 194) return reserve(u16(i+5),u16(i+3));
+            const length = u16(i);
+            if (marker === 218 || length < 2) break;
+            i += length;
+          }
+        }
+        if (kind === "image/webp" && bytes.startsWith("RIFF") && bytes.slice(8,12) === "WEBP") {
+          const mode = bytes.slice(12,16);
+          if (mode === "VP8X" && !(octet(20)&2)) return reserve(1+little(24),1+little(27));
+          if (mode === "VP8 " && bytes.length >= 30)
+            return reserve(octet(26)+256*(octet(27)&63),octet(28)+256*(octet(29)&63));
+          if (mode === "VP8L" && octet(20) === 47 && bytes.length >= 25)
+            return reserve(1+(little(21)&16383),1+((little(22)>>6)&16383));
+        }
+        throw new Error();
+      }
+      let mediaBytes = 0;
+      function addMedia(header, content) {
+        if (typeof header !== "string" || header.length > 1536 || typeof content !== "string" ||
+            (mediaBytes += content.length) > 524288 || media.size >= 12) throw new Error();
+        const [id,kind,caption] = JSON.parse(header);
+        if (typeof id !== "string" || !name.test(id) || media.has(id) ||
+            typeof caption !== "string" || caption.length > 160) throw new Error();
+        if (kind === "path") {
+          if (content.length > 2048 || !/^[Mm][MmZzLlHhVvCcSsQqTtAa0-9+ ,.-]+$/.test(content)) throw new Error();
+          const ns = "http://www.w3.org/2000/svg";
+          const element = document.createElementNS(ns,"svg");
+          element.setAttribute("viewBox","0 0 24 24");
+          element.setAttribute("width","32");
+          element.setAttribute("height","32");
+          element.setAttribute("role","img");
+          element.setAttribute("aria-label",caption);
+          const path = document.createElementNS(ns,"path");
+          path.setAttribute("d",content);
+          path.setAttribute("fill","currentColor");
+          element.append(path);
+          media.set(id,{element});
+        } else {
+          if (!["image/png","image/jpeg","image/webp","audio/ogg","audio/mpeg","video/mp4","video/webm","font/woff2"].includes(kind)
+              || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) throw new Error();
+          const bytes = atob(content);
+          const src = "data:" + kind + ";base64," + content;
+          if (kind.startsWith("image/")) {
+            reserveImage(kind,bytes);
+            const element = document.createElement("img");
+            element.alt = caption;
+            element.decoding = "async";
+            element.onload = () => {
+              if (element.naturalWidth * element.naturalHeight > 4194304) stop();
+            };
+            element.src = src;
+            media.set(id,{element});
+          } else if (kind === "font/woff2") {
+            if (!bytes.startsWith("wOF2") || bytes.length < 48) throw new Error();
+            const buffer = Uint8Array.from(bytes,c => c.charCodeAt(0));
+            if (new DataView(buffer.buffer).getUint32(16) > 1048576) throw new Error();
+            const font = "Plugin" + media.size;
+            const face = new FontFace(font,buffer);
+            document.fonts.add(face);
+            media.set(id,{font});
+          } else {
+            if (!app.audio) throw new Error();
+            const player = document.createElement(kind.startsWith("video/") ? "video" : "audio");
+            player.setAttribute("aria-label",caption);
+            player.playsInline = true;
+            player.controls = true;
+            player.controlsList?.add("nodownload","noremoteplayback");
+            player.disableRemotePlayback = true;
+            player.disablePictureInPicture = true;
+            player.preload = "none";
+            player.onloadedmetadata = () => {
+              if (player.videoWidth * player.videoHeight > 2073600 || player.duration > 120) stop();
+            };
+            player.src = src;
+            media.set(id,{element:player,player});
+          }
+        }
+        mount(id);
       }
       let state = initial;
       function paint(value) {
         state = value;
+        for (const [id,item] of media) if (item.player) mount(id);
         document.documentElement.lang = value.locale;
         canvas.setAttribute("aria-label", value.locale === "ru" ? "Игровое поле" : "Game area");
         for (const [k,v] of Object.entries(value.theme)) {
@@ -553,10 +764,14 @@
         if (now()-windowStart >= 1000) { count = 0; windowStart = now(); }
         if (++count > 220) return stop();
         const { type, a, b } = data;
+        if (fullstack && type === "media") {
+          try { addMedia(a,b); } catch { stop(); }
+          return;
+        }
         if (dynamic && type === "dom") {
           // A timer can batch messages. Coalesce to the newest valid tree.
           if (now()-lastTree < 20) {
-            if (typeof a !== "string" || a.length > 32768) return stop();
+            if (typeof a !== "string" || a.length > treeLimit) return stop();
             queuedTree = a;
             return;
           }

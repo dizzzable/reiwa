@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { HomeActionLayout } from './home-actions'
@@ -31,11 +31,18 @@ const routes = {
 
 const Games = lazy(() => import('./business-games').catch(() => ({ default: () => <></> })))
 
-function Launch({ notice }: { notice: PlacementNotice }) {
+function Launch({ notice, replaceKey, replacing, setReplacement }: {
+  notice: PlacementNotice; replaceKey?: string; replacing: boolean; setReplacement: Dispatch<SetStateAction<string | undefined>>
+}) {
   const { session } = useSession()
   const { known, restricted, purchasesBlocked } = useAccessMode()
   const { i18n } = useTranslation()
   const [openedBy, setOpenedBy] = useState<string>()
+  const [ready, setReady] = useState(false)
+  const onReadyChange = useCallback((active: boolean) => {
+    setReady(active)
+    if (!active && replaceKey) setReplacement(value => value === replaceKey ? undefined : value)
+  }, [replaceKey, setReplacement])
   if (!session?.id || !known || session.isBlocked || restricted || purchasesBlocked || !notice.runtime) return null
   const lang = i18n.language.startsWith('ru') ? 'ru' : 'en'
   const open = openedBy === session.id
@@ -47,7 +54,13 @@ function Launch({ notice }: { notice: PlacementNotice }) {
       <span className="shrink-0 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 text-sm font-medium text-(--brand-primary-fg)">{heading}</span>
     </button>
     {open && <div className="px-2"><Suspense fallback={<p role="status">{lang === 'ru' ? 'Загрузка…' : 'Loading…'}</p>}>
-      <Games selectedId={notice.id} placement={notice.runtime} />
+      {ready && replaceKey && <button type="button" className="mb-3 min-h-11 w-full rounded-[var(--radius-pill)] border border-(--color-border-soft) px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-(--brand-primary)"
+        aria-pressed={replacing} onClick={() => setReplacement(replacing ? undefined : replaceKey)}>
+        {replacing ? (lang === 'ru' ? 'Вернуть стандартный вид' : 'Restore standard view')
+          : (lang === 'ru' ? 'Показать вместо раздела' : 'Replace section content')}
+      </button>}
+      <Games selectedId={notice.id} placement={notice.runtime}
+        replacement={replaceKey && notice.revision ? {revision:notice.revision,onReadyChange} : undefined} />
     </Suspense></div>}
   </section>
 }
@@ -104,12 +117,20 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, retry: false, refetchInterval: 30_000,
   })
   const cards = live && slot && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined
+  // Only a matching live, opted-in worker can offer a temporary switch.
+  // Leave native content mounted, preserving forms and navigation on exit.
+  const [replacement, setReplacement] = useState<string>()
+  const candidates = cards?.filter(card => card.runtime && card.replace && card.revision)
+  const candidate = candidates?.length === 1 ? candidates[0] : undefined
+  const replaceKey = candidate ? slot + ':' + candidate.id + ':' + candidate.revision : undefined
+  const replacing = !!replaceKey && replacement === replaceKey
   function section(position: 'before' | 'after') {
     const rows = cards?.filter(card => !card.app?.replaceActions && (card.placement?.position ?? 'before') === position)
     return rows?.length ? (
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">
-          {rows.map(card => card.runtime ? <Launch key={card.id + ':' + card.revision} notice={card} /> : card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
+          {rows.map(card => card.runtime ? <Launch key={slot + ':' + card.id + ':' + card.revision} notice={card}
+            replaceKey={card === candidate ? replaceKey : undefined} replacing={replacing} setReplacement={setReplacement} /> : card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
             scope={{ id: card.id, revision: card.revision, slot }} app={card.app} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} /> :
             <NoticeList key={card.id} notices={[card]} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} inline />)}
         </div>
@@ -122,5 +143,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     order: ['connect','renew','upgrade','topUp'] as ('connect' | 'renew' | 'upgrade' | 'topUp')[],
     columns: 2 as const, studio: { app: custom.app, id: custom.id, revision: custom.revision, key: custom.id + ':' + custom.revision },
   } : actions
-  return <HomeActionLayout.Provider value={layout}>{slot === 'cabinet.dashboard' && cards && <Suspense fallback={null}><ExtensionTabs /></Suspense>}{section('before')}{children}{section('after')}</HomeActionLayout.Provider>
+  return <HomeActionLayout.Provider value={layout}>{slot === 'cabinet.dashboard' && cards && <Suspense fallback={null}><ExtensionTabs /></Suspense>}{section('before')}
+    <div hidden={replacing} style={{display:replacing ? 'none' : 'contents'}}>{children}</div>
+    {section('after')}</HomeActionLayout.Provider>
 }

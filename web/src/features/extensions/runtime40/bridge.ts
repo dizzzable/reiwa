@@ -1,5 +1,6 @@
 // Protocol shared by the live player and the operator's isolated preview.
 export type PlatformView = {
+  fullstack?: true;
   ui: "dom" | "hybrid" | "canvas";
   routes: readonly string[];
   readonly: readonly string[];
@@ -36,6 +37,8 @@ export type RuntimeProps = {
   remaining: number;
   locked: boolean;
   moveCount?: number;
+  paidMoves?: readonly number[];
+  onReadyChange?: (ready: boolean) => void;
   sequence?: number;
   receivedAt?: number;
   onMove?: (move: number, values: number[]) => void;

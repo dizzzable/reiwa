@@ -389,6 +389,23 @@ it("opens a calculation tab, requests a result on submit and drops it on revisio
   }
 });
 
+it("only enables a FullStack launch at its advertised cabinet location", async () => {
+  const title = { ru: "Помощник", en: "Helper" }
+  const example = { id:"notice", title, component:"notice", tone:"info", message:title, revision:1 }
+  const get = vi.spyOn(apiClient, "get")
+  for (const [runtime, slot] of Object.entries({
+    plans:"plans", support:"support", referrals:"referrals", transactions:"settings.transactions",
+    notifications:"settings.notifications", faq:"settings.faq", promo:"promo", events:"events",
+  })) {
+    const card = { ...example, runtime }
+    get.mockResolvedValue({ data:[card,{...card,revision:0},{...card,runtime:"constructor"}] })
+    const { signal } = new AbortController()
+    expect(await getPlacementNotices("cabinet."+slot,signal)).toEqual([card])
+    expect(await getPlacementNotices("cabinet.login",signal)).toEqual([])
+    expect(await getPlacementNotices("cabinet.subscription",signal)).toEqual([])
+  }
+})
+
 it("ignores an old off answer and rediscovers the slot when the same window is focused", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();

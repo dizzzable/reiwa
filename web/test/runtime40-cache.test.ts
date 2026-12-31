@@ -17,6 +17,9 @@ it('hydrates only the exact same live program without reusing stale facts or per
   for (const previous of [[], [{ ...old, joined: false }], [{ ...old, revision: 8 }], [{ ...old, id: 'other' }]]) {
     expect(() => hydrateRuntimes([cached()], previous)).toThrow()
   }
+  const fromAnotherSdk = cached()
+  Object.assign(fromAnotherSdk.runtime, {platform:{ui:'hybrid',fullstack:true,routes:[],readonly:[],shared:false,webhook:false}})
+  expect(() => hydrateRuntimes([fromAnotherSdk], [old])).toThrow()
   expect(hydrateRuntimes([], [old])).toEqual([])
   expect(runtimeView40.safeParse({ ...cached().runtime, js: 'alternate' }).success).toBe(false)
   expect(runtimeView40.safeParse({ ...cached().runtime, inventoryValues: [] }).success).toBe(false)

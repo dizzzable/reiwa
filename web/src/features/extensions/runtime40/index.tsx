@@ -5,7 +5,9 @@ import { platformBridge, playTone, preferences, readMove, snapshot, type Runtime
 const button = "min-h-11 flex-[1_1_9rem] rounded-[var(--radius-pill,1rem)] border border-[var(--color-border-soft,var(--border,currentColor))] bg-[var(--color-surface-high,var(--muted,transparent))] px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors disabled:opacity-50";
 const launch = "min-h-11 rounded-[var(--radius-pill,1rem)] bg-[var(--brand-primary,var(--primary,Highlight))] px-4 py-2 text-sm font-semibold text-[color:var(--brand-primary-fg,var(--primary-foreground,HighlightText))] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-opacity disabled:opacity-50";
 
-function Guest({ props, audio, fail, elapsed }: {
+function Guest({ props, audio, fail, elapsed, expanded, collapse }: {
+  collapse: () => void;
+  expanded: boolean;
   props: RuntimeProps;
   audio: AudioContext | null;
   fail: () => void;
@@ -14,7 +16,7 @@ function Guest({ props, audio, fail, elapsed }: {
   const frame = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort | null>(null);
   const platformChannel = useRef<ReturnType<typeof platformBridge> | null>(null);
-  const latest = useRef({props, audio, fail, elapsed});
+  const latest = useRef({props, audio, fail, elapsed, collapse});
   const [height, setHeight] = useState(220);
   const [ready, setReady] = useState(false);
   const alive = useRef(false);
@@ -30,13 +32,13 @@ function Guest({ props, audio, fail, elapsed }: {
   function sync() {
     if (!frame.current || !channel.current) return;
     channel.current.postMessage({type:"state", value:{
-      ...snapshot(latest.current.props, latest.current.elapsed()), ...preferences(frame.current),
+      ...snapshot(latest.current.props, latest.current.elapsed()), ...preferences(frame.current), mediaEnabled: !!latest.current.audio,
     }});
   }
   useLayoutEffect(() => {
-    latest.current = {props, audio, fail, elapsed};
+    latest.current = {props, audio, fail, elapsed, collapse};
     sync();
-  }, [props, audio, fail, elapsed]);
+  }, [props, audio, fail, elapsed, collapse]);
   useLayoutEffect(() => {
     alive.current = true;
     deadline.current = window.setTimeout(() => latest.current.fail(), 10_000);
@@ -54,6 +56,13 @@ function Guest({ props, audio, fail, elapsed }: {
     };
   }, []);
 
+  const { onReadyChange } = props;
+  useLayoutEffect(() => {
+    if (!ready || !onReadyChange) return;
+    onReadyChange(true);
+    return () => onReadyChange(false);
+  }, [ready, onReadyChange]);
+
   function connect() {
     const node = frame.current;
     if (!alive.current || !node?.contentWindow) return;
@@ -68,6 +77,7 @@ function Guest({ props, audio, fail, elapsed }: {
       const current = latest.current;
       if (data.type === "api" || data.type === "cancel") return platformChannel.current?.request(data);
       if (data.type === "failure") return current.fail();
+      if (data.type === "escape") return current.collapse();
       if (data.type === "ready") {
         if (deadline.current !== null) window.clearTimeout(deadline.current);
         setReady(true);
@@ -86,11 +96,12 @@ function Guest({ props, audio, fail, elapsed }: {
     port1.onmessageerror = fail;
     try {
       const {html, css, js, width, height, surface, audio, platform} = props.app;
-      if (!js.trim() || js.length > 262144) throw new RangeError();
+      const fullstack = platform?.fullstack === true;
+      if (!js.trim() || new TextEncoder().encode(js).length > (fullstack ? 1048576 : 262144)) throw new RangeError();
       const dynamic = platform?.ui === "dom" || platform?.ui === "hybrid";
-      const app = {...parseMarkup(html, css, dynamic), js, width, height, surface, audio,
-        ...(platform && {platform:{ui:platform.ui, routes:platform.routes, readonly:platform.readonly}})};
-      const initial = {...snapshot(props, elapsed()), ...preferences(node)};
+      const app = {...parseMarkup(html, css, dynamic, fullstack), js, width, height, surface, audio,
+        ...(platform && {platform:{ui:platform.ui, fullstack, routes:platform.routes, readonly:platform.readonly}})};
+      const initial = {...snapshot(props, elapsed()), ...preferences(node), mediaEnabled: !!audio};
       node.contentWindow.postMessage({type:"runtime40", app, initial}, "*", [port2]);
     } catch { fail(); }
   }
@@ -101,13 +112,30 @@ function Guest({ props, audio, fail, elapsed }: {
     <iframe ref={frame} sandbox="allow-scripts" referrerPolicy="no-referrer" src="/runtime40.html"
       title={screen ? (ru ? "Изолированный интерфейс" : "Sandboxed interface") :
         (ru ? "Игра в изолированном окне" : "Sandboxed game")} onLoad={connect} onError={fail}
-      style={{width:"100%", height, border:0, borderRadius:"var(--radius-card,1rem)", display:"block"}} />
+      style={{width:"100%", height:expanded ? "100%" : height, border:0, borderRadius:"var(--radius-card,1rem)", display:"block"}} />
   </>;
 }
 
 export default function Runtime40(props: RuntimeProps) {
   const ru = props.locale === "ru";
   const screen = props.app.platform?.ui === "dom";
+  const immersive = props.app.platform?.fullstack === true;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  function expand(next: boolean) {
+    // Preserve the same frame and worker. Only the trusted toolbar can
+    // enter the browser's modal top layer, never the guest.
+    const host = dialog.current;
+    if (!host || typeof host.showModal !== "function") return;
+    if (next) {
+      host.removeAttribute("open");
+      try { host.showModal(); } catch { host.setAttribute("open", ""); return; }
+    } else {
+      host.close();
+      host.setAttribute("open", "");
+    }
+    setExpanded(next);
+  }
   const [phase, setPhase] = useState<"off" | "playing" | "error">("off");
   const [sound, setSound] = useState<AudioContext | null>(null);
   const sample = useRef<{time?: number; received?: number; at: number} | null>(null);
@@ -124,13 +152,14 @@ export default function Runtime40(props: RuntimeProps) {
   }
   useEffect(() => {
     const hide = () => {
-      if (document.hidden) { setPhase("off"); setSound(null); }
+      if (document.hidden) { setExpanded(false); setPhase("off"); setSound(null); }
     };
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
   useEffect(() => () => { if (sound) void sound.close().catch(() => undefined); }, [sound]);
   function stop(failed = false) {
+    setExpanded(false);
     setSound(null);
     setPhase(failed ? "error" : "off");
   }
@@ -143,6 +172,26 @@ export default function Runtime40(props: RuntimeProps) {
     } catch { setSound(null); }
   }
   if (!props.app.js) return null;
+  // A move may lead to the trusted confirmation surface outside the modal.
+  const playing = expanded && props.onMove ? {...props, onMove:(index:number, values:number[]) => {
+    if (props.paidMoves?.includes(index)) expand(false);
+    props.onMove?.(index, values);
+  }} : props;
+  const content = <>
+    <div className="flex flex-wrap items-stretch gap-2">
+      <button type="button" className={button} onClick={() => stop()}>{screen ?
+        (ru ? "Закрыть приложение" : "Close app") : (ru ? "Остановить игру" : "Stop game")}</button>
+      {immersive && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" &&
+        <button type="button" className={button} aria-pressed={expanded}
+          onClick={() => expand(!expanded)}>{expanded ? (ru ? "Свернуть" : "Exit full screen") :
+            (ru ? "На весь экран" : "Full screen")}</button>}
+      {props.app.audio && typeof AudioContext !== "undefined" &&
+        <button type="button" className={button} aria-pressed={!!sound} onClick={toggleSound}>
+          {sound ? (ru ? "Выключить звук" : "Mute") : (ru ? "Включить звук" : "Enable sound")}
+        </button>}
+    </div>
+    <Guest props={playing} audio={sound} fail={() => stop(true)} elapsed={elapsed} expanded={expanded} collapse={() => { if (expanded) expand(false); }} />
+  </>;
   return <section className="grid min-w-0 gap-3" aria-label={screen ?
     (ru ? "Приложение плагина" : "Plugin app") : (ru ? "Игра плагина" : "Plugin game")}>
     {phase === "error" && <p role="alert" className="text-sm">{screen ?
@@ -153,16 +202,16 @@ export default function Runtime40(props: RuntimeProps) {
       <button type="button" className={launch} disabled={props.locked}
         onClick={() => setPhase("playing")}>{screen ? (ru ? "Открыть приложение" : "Open app") :
           (ru ? "Запустить игру" : "Launch game")}</button> :
-      <>
-        <div className="flex flex-wrap items-stretch gap-2">
-          <button type="button" className={button} onClick={() => stop()}>{screen ?
-            (ru ? "Закрыть приложение" : "Close app") : (ru ? "Остановить игру" : "Stop game")}</button>
-          {props.app.audio && typeof AudioContext !== "undefined" &&
-            <button type="button" className={button} aria-pressed={!!sound} onClick={toggleSound}>
-              {sound ? (ru ? "Выключить звук" : "Mute") : (ru ? "Включить звук" : "Enable sound")}
-            </button>}
-        </div>
-        <Guest props={props} audio={sound} fail={() => stop(true)} elapsed={elapsed} />
-      </>}
+      !immersive ? content :
+      <dialog ref={dialog} open aria-label={ru ? "Приложение плагина" : "Plugin app"}
+        onCancel={event => { event.preventDefault(); expand(false); }}
+        className="m-0 grid w-full min-w-0 gap-3 border-0 text-inherit"
+        style={expanded ? {
+          position:"fixed", inset:0, width:"100%", height:"100%", maxWidth:"100%", maxHeight:"100%",
+          gridTemplateRows:"auto minmax(0,1fr)", background:"var(--color-surface-high,var(--card,Canvas))",
+          padding:"max(.75rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))",
+        } : {position:"static", background:"transparent", padding:0, maxWidth:"100%"}}>
+        {content}
+      </dialog>}
   </section>;
 }

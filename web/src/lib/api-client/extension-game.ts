@@ -92,7 +92,8 @@ export function hydrateRuntimes(games: Game[], previous: readonly Game[]) {
     const next = game.runtime;
     if (!next?.unchanged) continue;
     const source = previous.find(g => g.joined && g.id === game.id && g.revision === game.revision)?.runtime;
-    if (!game.joined || !source?.js || source.unchanged) throw new Error("Missing runtime revision");
+    if (!game.joined || !source?.js || source.unchanged ||
+      source.platform?.fullstack !== next.platform?.fullstack || source.platform?.ui !== next.platform?.ui) throw new Error("Missing runtime revision");
     next.js = source.js;
     next.html = source.html;
     next.css = source.css;

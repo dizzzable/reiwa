@@ -39,6 +39,27 @@ describe('SDK 4.0 wire boundary', () => {
       expect(await read({ runtime: bad })).toBeNull()
     }
   })
+  it('requires a FullStack declaration for larger bundles, launch locations and route counts', async () => {
+    const platform = { ui:'dom', routes:Array.from({length:96}, (_, i) => 'route'+i), readonly:[],
+      fullstack:true, webhook:false, shared:false }
+    const placements = ['plans','support','referrals','transactions','notifications','faq','promo','events']
+    const app = { ...runtime, placements, js:'x'.repeat(1048576), platform }
+    expect((await read({ runtime: app }))?.games[0]?.runtime?.placements).toEqual(placements)
+    expect(await read({ runtime: { ...app, js:app.js+'y' } })).toBeNull()
+    expect(await read({ runtime: { ...runtime, placements } })).toBeNull()
+    expect(await read({ runtime: { ...app, platform:{ ...platform, replace:true } } })).not.toBeNull()
+    expect(await read({ runtime: { ...runtime, platform:{ ...platform, replace:true, fullstack:undefined, routes:[] } } })).toBeNull()
+    expect(await read({ runtime: { ...runtime, platform:{ ...platform, fullstack:undefined } } })).toBeNull()
+    expect(await read({ runtime: { ...app, platform:{ ...platform, trust:'trusted' } } })).toBeNull()
+    expect(await read({ runtime: { ...app, placements:['register'] } })).toBeNull()
+    expect(await read({ runtime: app, joined:false })).toBeNull()
+    for (const slot of placements) {
+      const card = { id, title: label, message: label, tone: 'info', component: 'notice', runtime: slot, revision: 1 }
+      const source = async () => [{ ...card, js: app.js, platform }]
+      expect(await placementReader(source, true)()).toEqual([])
+      expect(await placementReader(source, false)()).toEqual([card])
+    }
+  })
   it('accepts cache hints only for known commands and fresh accessible players', async () => {
     const list = { accountId: 'player', action: 'list', knownRuntimes: [{ id, revision: 1 }] }
     expect(input35.parse(list)).toEqual(list)

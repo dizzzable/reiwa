@@ -106,9 +106,11 @@ const home = z.strictObject({
   }).optional(),
 });
 const sectionCard = displayNotice.omit({ pointsGoal: true, actions: true }).extend({
-  runtime: z.enum(['home', 'subscriptions']).optional(),
+  replace: z.literal(true).optional(),
+  runtime: z.enum(['home', 'subscriptions', 'plans', 'support', 'referrals', 'transactions', 'notifications', 'faq', 'promo', 'events']).optional(),
   placement: placement.optional(), home: home.optional(), app: studioApp.optional(), revision: z.int().positive().optional(),
-}).refine(card => !card.runtime || (!!card.revision && !card.app && !card.home && !card.page && !card.blocks))
+}).refine(card => !card.replace || !!card.runtime)
+  .refine(card => !card.runtime || (!!card.revision && !card.app && !card.home && !card.page && !card.blocks))
   .refine(card => !card.app || (!!card.revision && !!studioGrants(card.app, 'cabinet', ['cabinet.dashboard'])));
 
 export const sectionSlots = [

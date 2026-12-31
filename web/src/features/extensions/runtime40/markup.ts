@@ -5,6 +5,8 @@ export type MarkupNode = {
 };
 const validName = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const tags = new Set(['div', 'span', 'strong', 'small', 'p', 'h1', 'h2', 'h3', 'em', 'button']);
+export const tags60 = ['main','header','footer','article','section','nav','aside','ul','ol','li','figure','figcaption',
+  'b','i','code','pre','blockquote','time','h4','h5','h6'];
 const named: Record<string, readonly string[]> = {
   display: ['block', 'inline', 'inline-block', 'flex', 'inline-flex'],
   'flex-direction': ['row', 'column'],
@@ -15,7 +17,21 @@ const named: Record<string, readonly string[]> = {
   'text-align': ['left', 'center', 'right', 'start', 'end'],
   'border-style': ['solid', 'dashed', 'none'],
 };
-function styleValue(key: string, value: string): boolean {
+function styleValue(key: string, value: string, fullstack: boolean): boolean {
+  if (fullstack) {
+    if (key === 'display' && value === 'grid') return true;
+    if (key === 'grid-template-columns') {
+      return /^(?:(?:[1-8]fr|auto)(?: (?:[1-8]fr|auto)){0,7}|repeat\([1-8], ?(?:1fr|minmax\(0, ?1fr\))\))$/.test(value);
+    }
+    if (key === 'align-self' || key === 'justify-items' || key === 'justify-self') return named['align-items'].includes(value);
+    if (key === 'align-content') return named['justify-content'].includes(value);
+    if (key === 'column-gap' || key === 'row-gap') return styleValue('gap', value, false);
+    if (key === 'flex') return /^(?:none|auto|[0-8](?: [0-8](?: 0| auto)?)?)$/.test(value);
+    if (key === 'opacity') return /^(?:0|1|0\.[0-9]{1,3})$/.test(value);
+    if (key === 'transition') {
+      return /^(?:opacity|background-color|color|border-color) (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)ms(?: (?:ease|linear|ease-in|ease-out|ease-in-out))?$/.test(value);
+    }
+  }
   if (Object.prototype.hasOwnProperty.call(named, key)) return named[key].includes(value);
   if (['background', 'background-color', 'color', 'border-color'].includes(key)) {
     return /^(?:transparent|currentColor|#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8})|var\(--(?:accent|surface|text|muted|accent-text)\))$/.test(value);
@@ -28,19 +44,19 @@ function styleValue(key: string, value: string): boolean {
   if (key === 'gap' || key === 'border-radius') return /^(?:0|(?:[0-9]|[1-5][0-9]|6[0-4])px)$/.test(value);
   return false;
 }
-function styles(css: string, selectors: Set<string>, dynamic: boolean) {
+function styles(css: string, selectors: Set<string>, dynamic: boolean, fullstack: boolean) {
   const rules: string[] = [];
   if (!css.trim()) return '';
   const blocks = css.trim().split('}');
   if (blocks.pop() !== '') throw new RangeError('css');
   for (const raw of blocks) {
     const match = /^\s*([.#][A-Za-z][A-Za-z0-9_-]{0,31})\s*\{([^{}]{1,1024})$/.exec(raw);
-    if (!match || (!dynamic && !selectors.has(match[1])) || rules.length >= 64) throw new RangeError('css');
+    if (!match || (!dynamic && !selectors.has(match[1])) || rules.length >= (fullstack ? 192 : 64)) throw new RangeError('css');
     const declarations: string[] = [];
     for (const part of match[2].split(';')) {
       if (!part.trim()) continue;
       const [key, value, extra] = part.split(':').map(item => item.trim());
-      if (!key || !value || extra !== undefined || !styleValue(key, value) || declarations.length >= 24) {
+      if (!key || !value || extra !== undefined || !styleValue(key, value, fullstack) || declarations.length >= 24) {
         throw new RangeError('css');
       }
       declarations.push(key + ':' + value);
@@ -50,7 +66,7 @@ function styles(css: string, selectors: Set<string>, dynamic: boolean) {
   return rules.join('\n');
 }
 
-export function parseMarkup(html: string, css: string, dynamic = false): { nodes: MarkupNode[]; css: string } {
+export function parseMarkup(html: string, css: string, dynamic = false, fullstack = false): { nodes: MarkupNode[]; css: string } {
   if (html.length > 16384 || css.length > 16384 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test((html + css).replace(/[\r\n\t]/g, ''))) {
     throw new RangeError('html');
   }
@@ -80,7 +96,8 @@ export function parseMarkup(html: string, css: string, dynamic = false): { nodes
       continue;
     }
     const tag = /^[a-z][a-z0-9]*/.exec(content)?.[0];
-    if (!tag || !tags.has(tag) || stack.length > 8 || ++total > 96 ||
+    if (!tag || (!tags.has(tag) && !(fullstack && tags60.includes(tag))) ||
+        stack.length > (fullstack ? 16 : 8) || ++total > (fullstack ? 384 : 96) ||
         parent.text || parent.tag === 'button') throw new RangeError('html');
     const node: MarkupNode = { tag };
     let attributes = content.slice(tag.length);
@@ -104,5 +121,5 @@ export function parseMarkup(html: string, css: string, dynamic = false): { nodes
     stack.push(node);
   }
   if (stack.length !== 1) throw new RangeError('html');
-  return { nodes: root.children ?? [], css: styles(css, selectors, dynamic) };
+  return { nodes: root.children ?? [], css: styles(css, selectors, dynamic, fullstack) };
 }

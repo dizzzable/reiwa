@@ -29,6 +29,9 @@ it("isolates the static game document while keeping the main app CSP in force", 
     expect(policy).toContain("sandbox allow-scripts;");
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain("worker-src blob:");
+    for (const src of ["img-src", "media-src", "font-src"]) expect(policy + ";").toContain(src + " data:;");
+    expect(policy).not.toContain("connect-src");
+    expect(policy).not.toContain("script-src data:");
     expect(policy).not.toContain("allow-same-origin");
     const ordinary = await fetch(base + "/theme-bootstrap.js");
     expect(ordinary.status).toBe(200);

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
+import { Placements } from "@/features/extensions/placements";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -20,8 +21,14 @@ vi.mock("@/lib/use-access-mode", () => ({
 }));
 vi.mock("react-i18next", () => ({useTranslation: () => ({i18n:{language:"en"}})}));
 vi.mock("@/features/extensions/runtime40", () => ({
-  default: (p: RuntimeProps) =>
-    <button type="button" disabled={p.locked} onClick={() => p.onMove?.(1,[402])}>Throw</button>,
+  default: function Runtime(p: RuntimeProps) {
+    const { onReadyChange } = p;
+    useLayoutEffect(() => {
+      onReadyChange?.(true);
+      return () => onReadyChange?.(false);
+    }, [onReadyChange]);
+    return <button type="button" disabled={p.locked} onClick={() => p.onMove?.(1,[402])}>Throw</button>;
+  },
 }));
 
 const label = {ru:"Маяк", en:"Beacon"};
@@ -61,6 +68,17 @@ it("pins the relay script in the browser document and the dedicated static respo
   expect(html).not.toContain("innerHTML");
   expect(html).not.toContain("allow-same-origin");
 });
+
+it("restricts FullStack structural elements and grids to SDK 6.0 without active HTML", () => {
+  const view = '<main><header id="head"></header><article><button id="go">Go</button></article></main>'
+  const style = '#head{display:grid;grid-template-columns:repeat(2,1fr);transition:color 150ms ease}'
+  expect(parseMarkup(view, style, true, true).nodes[0].tag).toBe("main")
+  expect(() => parseMarkup(view, style, true)).toThrow()
+  for (const tag of ["script","input","iframe","video","svg","style","form","object","a"])
+    expect(() => parseMarkup("<"+tag+"></"+tag+">", "", true, true)).toThrow()
+  for (const css of ["#head { background:url(x) }", "#head { position:fixed }", "@import 'x'"])
+    expect(() => parseMarkup(view,css,true,true)).toThrow()
+})
 
 it("validates the HUD and rejects external or active markup before any frame is initialized", () => {
   const valid = parseMarkup(runtime.html,"#hit { color:var(--text); }");
@@ -162,6 +180,58 @@ it("only runs in authorized placements after consent and retires a paid challeng
     expect(button("Throw")).toBeUndefined();
     expect(element.textContent).toContain("Game access is paused");
     expect(button("Leave game")).toBeTruthy();
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
+it("requires both live replacement grants, keeps native forms and restores them on a collision or revocation", async () => {
+  const hint = {id:game.id,title:label,message:label,tone:"info",component:"notice",revision:5,runtime:"support",replace:true};
+  const get = vi.spyOn(apiClient,"get").mockResolvedValue({data:[hint]});
+  const platform = {ui:"dom",routes:["list"],readonly:["list"],shared:false,webhook:false,fullstack:true,replace:true};
+  const app = {...game, runtime:{...runtime,placements:["support"],platform}};
+  const post = vi.spyOn(apiClient,"post").mockResolvedValue({data:{games:[app],reason:null}});
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  const client = new QueryClient();
+  const button = (text:string) => [...element.querySelectorAll("button")].find(el => el.textContent?.includes(text));
+  const tick = async () => act(async () => { await vi.advanceTimersByTimeAsync(25); });
+  const click = async (text:string) => { await act(async () => button(text)!.click()); await tick(); };
+  const refresh = async () => {
+    await act(async () => { await client.invalidateQueries({queryKey:["extensions"]}); });
+    await tick();
+  };
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path="/support"><input defaultValue="draft" /></Placements>
+    </QueryClientProvider>));
+    await tick();
+    const native = element.querySelector("input")!;
+    expect(native.closest("[hidden]")).toBeNull();
+    expect(button("Replace section")).toBeUndefined();
+    await click("Open");
+    await tick();
+    expect(native.closest("[hidden]")).toBeNull();
+    await click("Replace section");
+    expect(native.closest("[hidden]")).not.toBeNull();
+    await click("Restore standard");
+    expect(native.closest("[hidden]")).toBeNull();
+    await click("Replace section");
+    get.mockResolvedValue({data:[hint,{...hint,id:"second"}]});
+    await refresh();
+    expect(button("Replace section")).toBeUndefined();
+    expect(native.closest("[hidden]")).toBeNull();
+    get.mockResolvedValue({data:[hint]});
+    await refresh();
+    expect(native.closest("[hidden]")).toBeNull();
+    await click("Replace section");
+    post.mockResolvedValue({data:{games:[{...app,revision:6}],reason:null}});
+    await refresh();
+    expect(button("Replace section")).toBeUndefined();
+    expect(native.closest("[hidden]")).toBeNull();
+    expect(element.querySelector("input")).toBe(native);
+    expect(native.value).toBe("draft");
   } finally {
     await act(async () => root.unmount());
     client.clear();
