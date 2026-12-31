@@ -97,7 +97,8 @@ export function hydrateRuntimes(games: Game[], previous: readonly Game[]) {
   for (const game of games) {
     const next = game.runtime;
     if (!next?.unchanged) continue;
-    const source = previous.find(g => g.joined && g.id === game.id && g.revision === game.revision)?.runtime;
+    const source = previous.find(g => g.joined && g.id === game.id && g.revision === game.revision &&
+      g.sdk70 === game.sdk70 && g.app === game.app)?.runtime;
     if (!game.joined || !source?.js || source.unchanged ||
       source.platform?.fullstack !== next.platform?.fullstack || source.platform?.ui !== next.platform?.ui) throw new Error("Missing runtime revision");
     next.js = source.js;
@@ -117,8 +118,9 @@ export async function gameRequest(accountId: string, command: GameCommand | { ac
   if (data === null) return null;
   const parsed = reply.safeParse(data);
   if (!parsed.success) throw new Error("Invalid game response");
-  if (command.action === "open" && parsed.data.games.some(g => !g.sdk70 || g.id !== command.id || g.revision !== command.revision))
-    throw new Error("Stale app");
+  if (parsed.data.games.some(g => g.sdk70
+    ? command.action === "list" || g.id !== command.id || g.revision !== command.revision
+    : command.action === "open")) throw new Error("Stale app");
   hydrateRuntimes(parsed.data.games, hints);
   return parsed.data;
 }

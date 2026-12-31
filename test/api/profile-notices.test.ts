@@ -33,6 +33,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
   const getProfileNotices = vi.fn<() => Promise<unknown>>().mockResolvedValue([card]);
   const getExtensionPoints = vi.fn<(identity: { userId?: string }) => Promise<unknown>>();
   const getExtensionGame = vi.fn<() => Promise<unknown>>();
+  const revalidate = vi.fn(async () => true);
   const getSession = vi.fn<() => Promise<unknown>>();
   const getExtensionCompute = vi.fn<() => Promise<unknown>>();
   const getExtensionFlow = vi.fn<() => Promise<unknown>>();
@@ -44,7 +45,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
       return next();
     }
     req.webSessionId = 'synthetic';
-    req.revalidateWebSession = async () => true;
+    req.revalidateWebSession = revalidate;
     req.webSession = { userId: req.headers['x-fixture'] === 'b' ? 'user-b' : 'user-a', createdAt: Date.now(), lastActivity: Date.now(), ip: '127.0.0.1' };
     next();
   });
@@ -63,7 +64,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     getExtensionTabs,
     tabs: (body?: unknown) => sendSocketless(app, { method: body ? 'POST' : 'GET', url: '/me/extension-tabs', body }),
     getProfileNotices, getExtensionPoints,
-    getSession, getExtensionGame,
+    getSession, getExtensionGame, revalidate,
     game: (body: unknown, account = 'a') => sendSocketless(app, {
       method: 'POST', url: '/me/extension-game', body, headers: { 'x-fixture': account },
     }),
@@ -148,6 +149,19 @@ describe('subscriber notice projection', () => {
     expect((await current.game(action)).body).toEqual({games:[],reason:null});
     expect((await current.game({...action,accountId:'other'})).status).toBe(409);
     expect((await current.game({...action,revision:0})).status).toBe(400);
+  });
+
+  it('does not deliver a directory after its requesting session has ended', async () => {
+    const current = fixture(true, ['panel.extension-cards','panel.extension-catalog-v70']);
+    const item = { id:card.id, kind:'app', revision:4, title:card.title, places:['profile'], sections:[] };
+    current.getExtensionGame.mockImplementationOnce(async () => {
+      current.revalidate.mockResolvedValue(false);
+      return { catalog:{version:1,items:[item]} };
+    });
+    const response = await current.catalog();
+    expect(response.status).toBe(409);
+    expect(response.body).toBeNull();
+    expect(current.getExtensionGame).toHaveBeenCalledTimes(1);
   });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {

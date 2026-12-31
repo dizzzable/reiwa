@@ -135,9 +135,15 @@ export function createProfileRouter(deps: {
       if (!adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionCatalog)) return res.json(empty);
       const identity = resolveUserIdentity(req);
       if (!hasUserIdentity(req)) return res.status(401).json(null);
-      const response = await adminClient.user.getExtensionGame(
-        identity.userId ? {userId:identity.userId} : {telegramId:identity.telegramId!}, {action:"catalog"});
+      const account = identity.userId ?? (identity.telegramId
+        ? await legacyGameAccount(adminClient.user.getSession({telegramId:identity.telegramId})) : undefined);
+      if (!account) return res.status(409).json(null);
+      const response = await adminClient.user.getExtensionGame({userId:account}, {action:"catalog"});
       const result = directory70.safeParse((response as {catalog?:unknown}|null)?.catalog);
+      // A lengthy cold verification may outlive logout or revocation.
+      if (result.success && result.data.items.length &&
+          (!await panelCapabilities.can(PANEL_CAPABILITY.extensionCatalog) ||
+            !await pluginSessionValid(req, account, adminClient, sessionStore))) return res.status(409).json(null);
       return res.json(result.success ? result.data : empty);
     } catch { return res.status(503).json(null); }
   });
@@ -158,8 +164,9 @@ export function createProfileRouter(deps: {
         : undefined);
       if (!userId || accountId !== userId) return res.status(409).json(null);
       const result = await readGame35(adminClient.user.getExtensionGame({ userId }, command));
-      if (command.action === "open" && result?.games.some(game =>
-        !game.sdk70 || game.id !== command.id || game.revision !== command.revision)) return res.json(null);
+      if (result?.games.some(game => game.sdk70
+        ? command.action === "list" || game.id !== command.id || game.revision !== command.revision
+        : command.action === "open")) return res.json(null);
       // A list or move response can include an approved program, private
       // progress or a charge challenge. Drop it if the account changed.
       if (result && (!await pluginEnabled() || !await pluginSessionValid(req, userId, adminClient, sessionStore))) {

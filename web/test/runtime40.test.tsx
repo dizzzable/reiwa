@@ -293,3 +293,26 @@ it("keeps the native section mounted when the isolated rendering component fails
     client.clear();
   }
 });
+
+it("offers the current SDK 7 section when an unrelated legacy placement request fails", async () => {
+  const item = {id:game.id,title:label,kind:"app",revision:5,places:["support"],
+    sections:[{place:"support",position:"after",order:15,replace:false}]};
+  vi.spyOn(apiClient,"request").mockResolvedValue({data:{version:1,items:[item]}});
+  vi.spyOn(apiClient,"get").mockRejectedValue(new Error("Legacy unavailable"));
+  const app = vi.spyOn(apiClient,"post");
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  const client = new QueryClient();
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <Placements path="/support"><input defaultValue="draft" /></Placements>
+    </QueryClientProvider>));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(element.querySelector("input")?.value).toBe("draft");
+    expect(element.textContent).toContain("Beacon");
+    expect(app).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});

@@ -138,7 +138,7 @@ export async function getExtensionFlow({ id, revision }: ProfileModule, path: nu
 
 import type { StudioApp } from '../../features/extensions/studio'
 export type HomeActions = { studio?: { app: StudioApp; key: string; id: string; revision?: number }; order: ('connect' | 'upgrade' | 'renew' | 'topUp')[]; columns: 2 | 4 }
-const runtimeSlots = {
+export const runtimeSlots = {
   home: 'cabinet.dashboard', subscriptions: 'cabinet.subscription', plans: 'cabinet.plans',
   support: 'cabinet.support', referrals: 'cabinet.referrals', transactions: 'cabinet.settings.transactions',
   notifications: 'cabinet.settings.notifications', faq: 'cabinet.settings.faq', promo: 'cabinet.promo', events: 'cabinet.events',

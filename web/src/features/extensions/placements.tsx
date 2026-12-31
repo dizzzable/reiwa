@@ -6,7 +6,7 @@ import { useCatalog70 } from './catalog-query'
 import { HomeActionLayout } from './home-actions'
 import { useSession } from '@/hooks/use-session'
 import { useAccessMode } from '@/lib/use-access-mode'
-import { getPlacementNotices, type PlacementNotice } from '@/lib/api-client/profile'
+import { getPlacementNotices, runtimeSlots, type PlacementNotice } from '@/lib/api-client/profile'
 
 const routes = {
   '/dashboard': 'cabinet.dashboard',
@@ -100,7 +100,7 @@ export function Placements({ path, children }: { path: string; children: ReactNo
       void client.refetchQueries({
         type: 'active',
         predicate: ({ queryKey: [group, area], state }) =>
-          ((group === 'extensions' && (area === 'placements' || area === 'tabs')) ||
+          ((group === 'extensions' && (area === 'placements' || area === 'tabs' || area === 'catalog' || area === 'catalog-app')) ||
             (group === 'profile' && area === 'extension-cards')) &&
           Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >= 5_000,
       }, { cancelRefetch: false })
@@ -119,12 +119,11 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, retry: false, refetchInterval: 30_000,
   })
   const legacy = live && slot && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined
-  const catalog = useCatalog70(!!legacy && !!slot)
-  const cards = legacy && [...legacy]
+  // A slow or unavailable legacy plugin reader cannot suppress SDK 7.
+  const catalog = useCatalog70(live && !!slot && Object.values(runtimeSlots).some(value => value === slot))
+  const cards = legacy || catalog ? [...(legacy ?? [])] : undefined
   for (const app of catalog ?? []) {
-    const section = app.sections.find(s => slot === (s.place === 'home' ? 'cabinet.dashboard' :
-      s.place === 'subscriptions' ? 'cabinet.subscription' :
-      ['notifications','transactions','faq'].includes(s.place) ? 'cabinet.settings.' + s.place : 'cabinet.' + s.place))
+    const section = app.sections.find(s => slot === runtimeSlots[s.place])
     if (section) cards?.push({
       id:app.id, revision:app.revision, catalog:true, component:'notice', runtime:section.place, title:app.title,
       message:app.title, tone:'info', ...(section.replace && {replace:true as const}),

@@ -122,7 +122,7 @@ export default function BusinessGames({ selectedId, selectedRevision, preferred,
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
   const account = session.id;
   return <>
-    {!selectedId && placement === "profile" && <ProfileCatalog key={session.id + (preferred ?? "")} preferred={preferred}
+    {!selectedId && placement === "profile" && <ProfileCatalog key={JSON.stringify([account,preferred,route])} preferred={preferred}
       render={(item,linked) => <LiveGames key={item.id + ":" + item.revision} account={account}
         selectedId={item.id} selectedRevision={item.revision} catalog route={linked ? route : undefined} />} />}
     <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId}
