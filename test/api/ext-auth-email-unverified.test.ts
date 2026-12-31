@@ -19,7 +19,7 @@ import type { AddressInfo } from 'node:net';
 
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAuthRouter } from '../../src/api/routes/auth.js';
 import { loadConfig } from '../../src/core/config/index.js';
@@ -107,8 +107,51 @@ async function cabinet(resolve: { status: number; body: unknown }) {
     '/api/v1',
     createAuthRouter({ adminClient, sessionStore: null, webSessionStore: countingStore(), config: loadConfig({ NODE_ENV: 'test' }) }),
   );
-  return { app, calls, sessionsOpened };
+  return { app, calls, sessionsOpened, provider: adminClient.extAuth };
 }
+
+describe('Telegram OIDC return to the originating WebView', () => {
+  it('keeps the active attempt across stale callbacks and requires the original cookie pair', async () => {
+    const { app, provider, sessionsOpened } = await cabinet({ status: 200, body: {} });
+    const path = '/api/v1/auth/ext/telegram/';
+    const begin = vi.spyOn(provider, 'authorizeUrl').mockResolvedValue({ url: 'https://login.example.test/' });
+    const finish = vi.spyOn(provider, 'resolveOAuth').mockResolvedValue({ action: 'login', userId: 'test-user' });
+    const start = await sendSocketless(app, { method: 'GET', url: path + 'start' });
+    const set = start.headers['set-cookie'] as string[];
+    expect(set).toHaveLength(2);
+    for (const header of set) {
+      expect(header).toContain('HttpOnly');
+      expect(header).toContain('Secure');
+      expect(header).toContain('SameSite=Lax');
+    }
+    const cookies = set.map((line) => line.split(';')[0]);
+    const jar = cookies.join('; ');
+    const { state, codeChallenge } = begin.mock.calls[0]![0];
+    expect(codeChallenge).toHaveLength(43);
+    const back = (cookie: string, value: string) => sendSocketless(app, {
+      method: 'GET', url: path + 'callback?code=example&state=' + value, headers: { cookie },
+    });
+    for (const res of [await back(jar, 'stale'), await back('', state), await back(cookies[0]!, state)]) {
+      expect(res.headers.location).toBe('/sign-in?error=ext_state');
+      expect(res.headers['set-cookie']).toBeUndefined();
+    }
+    expect(sessionsOpened).toEqual([]);
+    expect(finish).not.toHaveBeenCalled();
+    const success = await back(jar, state);
+    expect(success.headers.location).toBe('/dashboard');
+    expect(success.headers['set-cookie']).toHaveLength(2);
+    expect(sessionsOpened).toEqual(['test-user']);
+    expect(finish).toHaveBeenCalledWith(expect.objectContaining({ provider: 'TELEGRAM', codeVerifier: expect.any(String) }));
+  });
+
+  it('does not replace another attempt when authorization cannot start', async () => {
+    const { app, provider } = await cabinet({ status: 409, body: {} });
+    vi.spyOn(provider, 'authorizeUrl').mockRejectedValue(new Error('test failure'));
+    const start = await sendSocketless(app, { method: 'GET', url: '/api/v1/auth/ext/telegram/start' });
+    expect(start.headers.location).toBe('/sign-in?error=ext_failed');
+    expect(start.headers['set-cookie']).toBeUndefined();
+  });
+});
 
 function callback(app: express.Express) {
   return sendSocketless(app, {

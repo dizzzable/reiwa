@@ -1729,14 +1729,15 @@ export function createAuthRouter(deps: {
       const state = randomBytes(16).toString("hex");
       const verifier = randomBytes(32).toString("base64url");
       const codeChallenge = createHash("sha256").update(verifier).digest("base64url");
-      res.cookie("ext_state", `${provider}:${state}`, EXT_COOKIE_OPTS);
-      res.cookie("ext_verifier", verifier, EXT_COOKIE_OPTS);
       const { url } = await adminClient.extAuth.authorizeUrl({
         provider: upper,
         state,
         redirectUri: extRedirectUri(req, provider),
         codeChallenge,
       });
+      // A failed start must not invalidate an in-flight sign-in in this WebView.
+      res.cookie("ext_state", `${provider}:${state}`, EXT_COOKIE_OPTS);
+      res.cookie("ext_verifier", verifier, EXT_COOKIE_OPTS);
       res.redirect(url);
     } catch (e: unknown) {
       getRequestLogger(req).warn({ err: describeUpstreamError(e).message }, "auth/ext/start failed");
@@ -1785,17 +1786,18 @@ export function createAuthRouter(deps: {
         const state = typeof req.query.state === "string" ? req.query.state : null;
         const storedState = req.cookies?.ext_state as string | undefined;
         const verifier = req.cookies?.ext_verifier as string | undefined;
-        res.clearCookie("ext_state", { path: "/api/v1/auth/ext" });
-        res.clearCookie("ext_verifier", { path: "/api/v1/auth/ext" });
-        if (!code || !state || storedState !== `${provider}:${state}`) {
+        // A stale callback must not consume the latest attempt's state and PKCE pair.
+        if (!code || !state || !verifier || storedState !== `${provider}:${state}`) {
           res.redirect("/sign-in?error=ext_state");
           return;
         }
+        res.clearCookie("ext_state", { path: "/api/v1/auth/ext" });
+        res.clearCookie("ext_verifier", { path: "/api/v1/auth/ext" });
         resolution = await adminClient.extAuth.resolveOAuth({
           provider: upper,
           code,
           redirectUri: extRedirectUri(req, provider),
-          ...(verifier ? { codeVerifier: verifier } : {}),
+          codeVerifier: verifier,
         });
       }
 
