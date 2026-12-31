@@ -1,5 +1,20 @@
 // Protocol shared by the live player and the operator's isolated preview.
+export type PlatformView = {
+  ui: "dom" | "hybrid" | "canvas";
+  routes: readonly string[];
+  readonly: readonly string[];
+  shared: boolean;
+  webhook: boolean;
+};
+export type PlatformRows = {rows: Record<string, number | boolean | string | null>[][]};
+export type PlatformCall = {
+  route: string; args: (string | number | boolean)[]; readonly: boolean; intervalMs: number;
+};
+export type PlatformProvider = (
+  call: PlatformCall, signal: AbortSignal, deliver: (result: PlatformRows | null) => void,
+) => Promise<void>;
 export type RuntimeApp = {
+  platform?: PlatformView;
   js: string;
   html: string;
   css: string;
@@ -24,7 +39,58 @@ export type RuntimeProps = {
   sequence?: number;
   receivedAt?: number;
   onMove?: (move: number, values: number[]) => void;
+  onPlatform?: PlatformProvider;
 };
+
+// Keep host authority (account, installation and revision) in a closure. The
+// frame may choose only a declared route and up to eight scalar arguments.
+export function platformBridge(port: MessagePort, props: () => RuntimeProps) {
+  const pending = new Map<number, AbortController>();
+  const watches = new Set<number>();
+  let times: number[] = [];
+  function stop(ticket: number) {
+    pending.get(ticket)?.abort();
+    pending.delete(ticket);
+    watches.delete(ticket);
+  }
+  function request(data: Record<string, unknown>) {
+    const {type,ticket,route,args,intervalMs,stamp} = data;
+    if (typeof ticket !== "number" || !Number.isSafeInteger(ticket) || ticket <= 0) return;
+    if (type === "cancel") return stop(ticket);
+    if (type !== "api" || pending.has(ticket)) return;
+    const reply = (result: PlatformRows | null, done: boolean) =>
+      port.postMessage({type:"delivery", value:{ticket,result,done}});
+    const p = props();
+    const app = p.app.platform;
+    const reading = typeof route === "string" && !!app?.readonly.includes(route);
+    const now = performance.now();
+    times = times.filter(at => now - at < 10_000);
+    if (!app || !p.onPlatform || document.hidden || !navigator.onLine || times.length >= 10 ||
+      typeof route !== "string" || !app.routes.includes(route) || stamp !== snapshot(p).stamp ||
+      typeof intervalMs !== "number" || !Number.isInteger(intervalMs) ||
+      (intervalMs !== 0 && (!reading || intervalMs < 8_000 || intervalMs > 60_000 || watches.size >= 3)) ||
+      pending.size >= 6 || (!reading && p.locked) ||
+      !Array.isArray(args) || args.length > 8 || !args.every(v =>
+        typeof v === "boolean" || (typeof v === "string" && v.length <= 256 && !v.includes("\0") &&
+        !/[\uD800-\uDFFF]/u.test(v)) || (typeof v === "number" && Number.isInteger(v) &&
+        v >= -2147483648 && v <= 2147483647))) return reply(null,true);
+    times.push(now);
+    const controller = new AbortController();
+    pending.set(ticket,controller);
+    if (intervalMs) watches.add(ticket);
+    const deliver = (result: PlatformRows | null) => {
+      if (pending.get(ticket) !== controller || controller.signal.aborted) return;
+      const current = props().app.platform;
+      const allowed = current?.routes.includes(route) && (!reading || current.readonly.includes(route));
+      const done = !intervalMs || !result || !allowed;
+      reply(allowed ? result : null, done);
+      if (done) stop(ticket);
+    };
+    void p.onPlatform({route,args,readonly:reading,intervalMs}, controller.signal, deliver)
+      .then(() => deliver(null), () => deliver(null));
+  }
+  return {request, close: () => { for (const ticket of pending.keys()) stop(ticket); }};
+}
 
 // Only resolved colours, never the document's stylesheets or arbitrary CSS
 // custom property contents. The same renderer runs in both branded hosts.
@@ -55,6 +121,7 @@ export function snapshot(p: RuntimeProps, elapsed = 0) {
     locale: p.locale, state: p.state.slice(0, 3), remaining: p.remaining,
     inventoryValues: inventoryValues.slice(0, 16), room: shared, serverNow: serverNow + Math.max(0, Math.floor(elapsed)), lastMoveAt,
     locked: p.locked || p.remaining <= 0,
+    ...(p.app.platform && {busy:p.locked}),
     stamp: JSON.stringify([p.sequence, p.remaining, shared?.id, shared?.version, lastMoveAt]),
   };
 }

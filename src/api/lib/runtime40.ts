@@ -1,10 +1,40 @@
-// SDK 4.0 wire format. Keep Reiwa BFF and SPA projections identical.
+// SDK 4.0 / 5.0 wire format. Keep Reiwa BFF and SPA projections identical.
 // A closed player must not receive the script, saved inventory or a room snapshot.
 import { z } from "zod/v4";
 
 const source = (bytes: number) => z.string().max(bytes).refine(value =>
   !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value) && new TextEncoder().encode(value).length <= bytes);
+const scalarText = (max: number) => z.string().max(max).refine(value =>
+  !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value));
+const route = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
+const routes = z.array(route).max(24).refine(values => new Set(values).size === values.length);
+export const input50 = z.strictObject({
+  accountId: z.string().min(1).max(96), id: z.uuid(), revision: z.int().positive(),
+  requestId: z.uuid(), route, readonly: z.literal(true).optional(),
+  args: z.array(z.union([scalarText(256), z.boolean(), z.int32()])).max(8),
+});
+export const live50 = input50.extend({
+  readonly: z.literal(true), intervalMs: z.int().min(8000).max(60000),
+});
+const column = z.string().regex(/^[a-z][a-z0-9_]{0,30}$/)
+  .refine(name => !["constructor","prototype","principal"].includes(name));
+const row = z.record(column, z.union([scalarText(1024), z.boolean(), z.int32(), z.null()]))
+  .refine(value => Object.keys(value).length > 0 && Object.keys(value).length <= 17 &&
+    (value.id === undefined || (typeof value.id === "string" && /^[a-zA-Z0-9_-]{1,96}$/.test(value.id))));
+const response = z.strictObject({rows: z.array(z.array(row).max(100)).min(1).max(32)});
+export function reply50(value: unknown) {
+  try {
+    const raw = JSON.stringify(value);
+    if (!raw || raw.length > 65536 || new TextEncoder().encode(raw).length > 65536) return null;
+    const result = response.safeParse(value);
+    return result.success && JSON.stringify(result.data) === raw ? result.data : null;
+  } catch { return null; }
+}
 export const runtimeView40 = z.strictObject({
+  platform: z.strictObject({
+    checkout: z.literal(true).optional(),
+    ui: z.enum(["dom", "canvas", "hybrid"]), routes, readonly: routes, shared:z.boolean(), webhook:z.boolean(),
+  }).refine(view => view.readonly.every(name => view.routes.includes(name))).optional(),
   tournament: z.strictObject({
     days: z.int().min(1).max(90), scoring: z.enum(["best", "sum"]),
     startsOn: z.iso.date().refine(day => day >= "1970-01-01").optional(),

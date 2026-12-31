@@ -93,6 +93,30 @@ it("strips private fields, extrapolates elapsed time, rejects invalid envelopes 
   }
 });
 
+it("discloses checkout and shared effects for an app before consent and keeps guest code hidden", async () => {
+  const platform = {ui:"dom",routes:["list"],readonly:["list"],shared:true,webhook:true,checkout:true};
+  const idle = {...game,joined:false,readSubscription:true,readUser:true,
+    runtime:{...empty,rooms:0,platform}};
+  vi.spyOn(apiClient,"post").mockResolvedValueOnce({data:{games:[idle],reason:null}});
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  const client = new QueryClient();
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}>
+      <BusinessGames selectedId={game.id} placement="home" />
+    </QueryClientProvider>));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    for (const text of ["before payment","points balance","plan identifier","shared plugin data",
+      "external service","Allow access"]) expect(element.textContent).toContain(text);
+    expect(element.querySelector("iframe")).toBeNull();
+    expect(element.textContent).not.toContain("Throw");
+    expect(element.querySelector("summary")?.classList.contains("hidden")).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
 it("only runs in authorized placements after consent and retires a paid challenge on room change or revocation", async () => {
   const post = vi.spyOn(apiClient,"post");
   const element = document.createElement("div");

@@ -5,6 +5,7 @@ import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
 import { readGame35, input35, legacyGameAccount } from '../lib/game35.js';
+import { platform50 } from "../lib/platform50.js";
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
 import { createFreshSessionCheck } from "../middleware/fresh-session-check.js";
@@ -117,6 +118,12 @@ export function createProfileRouter(deps: {
   router.get("/me/extension-cards", requireSession, async (_req, res) => {
     res.set("Cache-Control", "no-store").json(await notices());
   });
+
+  const pluginEnabled = () => panelCapabilities.can(PANEL_CAPABILITY.extensionCards);
+  router.post("/me/extension-platform", requireSession, requireFreshSession,
+    platform50(adminClient, sessionStore, pluginEnabled, false));
+  router.post("/me/extension-platform/live", requireSession, requireFreshSession,
+    platform50(adminClient, sessionStore, pluginEnabled, true));
 
   router.post("/me/extension-game", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
     res.set("Cache-Control", "private, no-store");

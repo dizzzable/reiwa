@@ -1,11 +1,13 @@
 import { reconcileDrafts } from "./round37";
 import { loadGameList } from "./game-list";
+import { platformProvider } from "@/lib/api-client/platform50";
+import type { PlatformProvider } from "./runtime40/bridge";
 import { MoveBoard } from "./move-board";
 import { Arcade } from "./arena";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
+import { AppWindow, ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
 import { SESSION_QUERY_KEY, useSession } from "@/hooks/use-session";
 import { readFailureStatus } from "@/lib/read-failure";
 import { useAccessMode } from "@/lib/use-access-mode";
@@ -212,10 +214,16 @@ function LiveGames({ account, selectedId, placement = "profile" }: GameSelection
     }
   }
 
-  return <section className="mb-5 grid gap-3" lang={locale} aria-label={locale === "ru" ? "Игры" : "Games"}>
+  const apps = placed.some(item => item.runtime?.platform?.ui === "dom");
+  return <section className="mb-5 grid gap-3" lang={locale}
+    aria-label={apps ? (locale === "ru" ? "Приложения и игры" : "Apps and games") : (locale === "ru" ? "Игры" : "Games")}>
     {placed.map(game => {
-      return <GamePanel expanded={opened[game.id] ?? !!selectedId} key={game.id + ":" + game.revision} game={game} locale={locale}
+      return <GamePanel embedded={!!selectedId && (placement === "home" || placement === "subscriptions")}
+        expanded={opened[game.id] ?? !!selectedId} key={game.id + ":" + game.revision} game={game} locale={locale}
         onOpen={open => setOpened(previous => ({...previous, [game.id]: open}))} receivedAt={query.dataUpdatedAt}
+        onPlatform={game.joined && game.runtime?.platform && game.runtime.js
+          ? platformProvider({accountId:account, id:game.id, revision:game.revision},
+            () => { void client.invalidateQueries({queryKey:key}); }) : undefined}
         locked={pending} onSend={command => void send(command, game)}
         confirm={confirm?.command.id === game.id ? confirm : undefined} cancel={() => setConfirm(undefined)}
         failure={failure?.id === game.id ? failure.reason : undefined} />;
@@ -223,17 +231,23 @@ function LiveGames({ account, selectedId, placement = "profile" }: GameSelection
   </section>;
 }
 
-function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt }: {
-  expanded: boolean; onOpen: (open: boolean) => void; receivedAt: number;
+function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform }: {
+  onPlatform?: PlatformProvider;
+  embedded: boolean; expanded: boolean; onOpen: (open: boolean) => void; receivedAt: number;
   game: Game; locale: Locale; locked: boolean; confirm?: Confirmation; cancel: () => void;
   onSend: (command: GameCommand) => void; failure?: keyof typeof errors;
 }) {
   const ru = locale === "ru";
+  const app = game.runtime?.platform?.ui === "dom";
+  const compact = embedded && app;
+  const Icon = app ? AppWindow : Gamepad2;
   const [selected, setSelected] = useState("");
   const subscription = game.subscriptions.find(s => s.id === (game.joined ? game.subscriptionId : selected));
   const reads = [
     ...(game.readUser ? [ru ? "возраст аккаунта в днях" : "account age in days"] : []),
+    ...(game.readUser && game.runtime?.platform ? [ru ? "баланс баллов" : "points balance"] : []),
     ...(game.readSubscription ? [ru ? "дней до окончания подписки" : "days left on your subscription"] : []),
+    ...(game.readSubscription && game.runtime?.platform ? [ru ? "идентификатор тарифа" : "plan identifier"] : []),
   ];
   function act(action: GameCommand["action"], move?: number) {
     if (action === "leave") setSelected("");
@@ -242,14 +256,16 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
       ...(move !== undefined && { move }) });
   }
 
-  return <details open={expanded || undefined} className="group min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 text-(--brand-foreground) [overflow-wrap:anywhere]"
+  return <details open={compact || expanded || undefined} className={compact
+    ? "group min-w-0 px-2 text-(--brand-foreground) [overflow-wrap:anywhere]"
+    : "group min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface) p-4 text-(--brand-foreground) [overflow-wrap:anywhere]"}
     onToggle={event => {
       if (expanded !== event.currentTarget.open) onOpen(event.currentTarget.open);
       if (!event.currentTarget.open && confirm) cancel();
     }}>
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-(--brand-primary)">
+    <summary className={compact ? "hidden" : "flex min-h-11 cursor-pointer list-none items-center gap-3 focus-visible:outline-2 focus-visible:outline-(--brand-primary)"}>
       <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-card)] bg-(--brand-primary) text-(--brand-primary-fg)">
-        <Gamepad2 aria-hidden className="size-5" />
+        <Icon aria-hidden className="size-5" />
       </span>
       <span className="min-w-0 flex-1 text-sm font-semibold"><bdi>{game.title[locale]}</bdi></span>
       <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
@@ -258,7 +274,8 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
       {!game.arena?.round && !game.studio?.round && <p dir="auto" className={muted}>{game.message[locale]}</p>}
       {!game.joined ? <>
         {game.requiresSubscription && <label className="grid min-w-0 gap-2 text-sm font-medium">
-          {ru ? "Подписка для игры" : "Subscription for this game"}
+          {app ? (ru ? "Подписка для приложения" : "Subscription for this app") :
+            (ru ? "Подписка для игры" : "Subscription for this game")}
           <span className="relative block min-w-0">
             <select className="min-h-11 w-full min-w-0 appearance-none truncate rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--color-surface-high) pl-3 pr-9 text-base text-(--brand-foreground) focus-visible:outline-2 focus-visible:outline-(--brand-primary)"
               disabled={locked || !game.subscriptions.length} value={subscription?.id ?? ""}
@@ -272,38 +289,53 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
           </span>
         </label>}
         <div className={muted + " space-y-1"}>
-          <p>{ru ? "Игра сохранит ваш прогресс." : "This game saves your progress."}</p>
-          {game.runtime && <p>{ru ? "Интерфейс плагина запустится в изолированном окне. Не вводите в игре пароли или коды."
-            : "The plugin runs in a sandbox. Never enter passwords or codes in a game."}</p>}
+          {!app && <p>{ru ? "Игра сохранит ваш прогресс." : "This game saves your progress."}</p>}
+          {game.runtime && <p>{ru ? "Интерфейс плагина откроется в изолированном окне. Не вводите там пароли или коды."
+            : "The plugin opens in a sandbox. Never enter passwords or codes there."}</p>}
           {!!game.runtime?.rooms && <p>{ru ? "Серверный модуль игры может передавать игровые данные другим участникам общей комнаты."
             : "The game’s server module can share gameplay data with other participants in your room."}</p>}
-          {!!reads.length && <p>{ru ? "Игра получит " : "The game will receive "}{reads.join(", ")}.</p>}
-          {!!game.events.length && <p>{ru ? "События для игры — " : "Game events — "}{game.events.map(e => events[e][locale]).join(", ")}.</p>}
+          {game.runtime?.platform && <p>{ru ? "Плагин может хранить данные ваших действий на сервере сервиса."
+            : "This plugin may store activity data on the service’s server."}</p>}
+          {game.runtime?.platform?.shared && <p>{ru ? "Общие данные плагина могут видеть другие участники."
+            : "Other participants can see shared plugin data."}</p>}
+          {game.runtime?.platform?.checkout && <p>{ru ? "Плагин может реагировать на начало покупки или продления ещё до оплаты."
+            : "This plugin can respond when you start a purchase or renewal, before payment."}</p>}
+          {game.runtime?.platform?.webhook && <p>{ru ? "О выбранных событиях оператор может отправлять уведомления во внешнюю систему."
+            : "The operator can notify an external service of selected events."}</p>}
+          {!!reads.length && <p>{app ? (ru ? "Приложение получит " : "The app will receive ") :
+            (ru ? "Игра получит " : "The game will receive ")}{reads.join(", ")}.</p>}
+          {!!game.events.length && <p>{app ? (ru ? "События для приложения — " : "App events — ") :
+            (ru ? "События для игры — " : "Game events — ")}{game.events.map(e => events[e][locale]).join(", ")}.</p>}
           {game.moves.some(m => m.cost > 0) && <p>{ru ? "Ходы за баллы потребуют отдельного подтверждения." : "Spending points requires a separate confirmation."}</p>}
         </div>
         <button type="button" className={primary} disabled={locked || (game.requiresSubscription && !subscription)}
-          onClick={() => act("join")}>{ru ? "Присоединиться" : "Join game"}</button>
+          onClick={() => act("join")}>{app ? (ru ? "Разрешить доступ" : "Allow access") :
+            (ru ? "Присоединиться" : "Join game")}</button>
       </> : <>
         {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
-        {!game.arena?.round && !game.studio?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
+        {!app && !game.arena?.round && !game.studio?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
           {game.state.map((value, i) => <div key={i} className="min-w-0 rounded-[var(--radius-card)] bg-(--color-surface-high) px-2 py-3 text-center">
             <dt className="text-xs text-(--brand-muted-foreground)"><bdi>{game.labels[i][locale]}</bdi></dt>
             <dd className="mt-1 text-lg font-semibold tabular-nums text-(--brand-ink-text)">{value.toLocaleString(locale)}</dd>
           </div>)}
         </dl>}
-        <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
+        {(!app || game.points !== null) && <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
           <span>{game.arena || game.studio ? (ru ? "Осталось серий" : "Rounds left") : (ru ? "Осталось ходов" : "Turns left")} · {game.remaining}</span>
           {game.points !== null && <span>{ru ? "Баланс баллов" : "Point balance"} · {game.points.toLocaleString(locale)}</span>}
-        </div>
+        </div>}
         {game.runtime && (game.runtime.js ? expanded && <Suspense fallback={null}>
-          <Runtime40 app={game.runtime} locale={locale} state={game.state} remaining={game.remaining}
+          <div className="min-w-0" hidden={!!confirm && !!game.runtime.platform}>
+          <Runtime40 key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
+            remaining={game.remaining} onPlatform={onPlatform}
             sequence={game.sequence} locked={locked || !!confirm} moveCount={game.moves.length} receivedAt={receivedAt}
             onMove={(move, values) => onSend({
               action:"move", id:game.id, revision:game.revision, sequence:game.sequence, move,
               subscriptionId:game.subscriptionId, requestId:gameRequestId(), values,
               ...(game.runtime?.room && {roomVersion:game.runtime.room.version}),
             })} />
-        </Suspense> : <p role="status" className={muted}>{ru
+          </div>
+        </Suspense> : <p role="status" className={muted}>{app ?
+          (ru ? "Доступ к приложению приостановлен. Проверьте подписку." : "App access is paused. Check your subscription.") : ru
           ? "Доступ к игре приостановлен. Проверьте подписку и условия участия."
           : "Game access is paused. Check your subscription and eligibility."}</p>)}
         {game.studio ? <Suspense fallback={<p role="status" className={muted}>{ru ? "Подготовка поля…" : "Loading board…"}</p>}>
@@ -360,9 +392,13 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
             </li>)}
           </ol>
         </details>}
-        {game.requiresSubscription && <p className={muted}>{ru ? "Для смены подписки выйдите из игры и присоединитесь снова. Прогресс и лимиты сохранятся." :
+        {game.requiresSubscription && <p className={muted}>{app ?
+          (ru ? "Чтобы сменить подписку, отзовите доступ и выберите другую." : "Revoke access to select a different subscription.") :
+          ru ? "Для смены подписки выйдите из игры и присоединитесь снова. Прогресс и лимиты сохранятся." :
           "To switch subscriptions, leave and rejoin. Progress and limits are preserved."}</p>}
-        <button type="button" disabled={locked} className={secondary} onClick={() => act("leave")}>{ru ? "Выйти из игры" : "Leave game"}</button>
+        <button type="button" disabled={locked} className={secondary} onClick={() => act("leave")}>
+          {app ? (ru ? "Отозвать доступ" : "Revoke access") : (ru ? "Выйти из игры" : "Leave game")}
+        </button>
       </>}
       {failure && <p role="alert" className={muted}>{errors[failure][locale]}</p>}
     </div>

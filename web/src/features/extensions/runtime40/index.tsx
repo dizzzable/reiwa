@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parseMarkup } from "./markup";
-import { playTone, preferences, readMove, snapshot, type RuntimeProps } from "./bridge";
+import { platformBridge, playTone, preferences, readMove, snapshot, type RuntimeProps } from "./bridge";
 
 const button = "min-h-11 flex-[1_1_9rem] rounded-[var(--radius-pill,1rem)] border border-[var(--color-border-soft,var(--border,currentColor))] bg-[var(--color-surface-high,var(--muted,transparent))] px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors disabled:opacity-50";
 const launch = "min-h-11 rounded-[var(--radius-pill,1rem)] bg-[var(--brand-primary,var(--primary,Highlight))] px-4 py-2 text-sm font-semibold text-[color:var(--brand-primary-fg,var(--primary-foreground,HighlightText))] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-opacity disabled:opacity-50";
@@ -13,12 +13,15 @@ function Guest({ props, audio, fail, elapsed }: {
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort | null>(null);
+  const platformChannel = useRef<ReturnType<typeof platformBridge> | null>(null);
   const latest = useRef({props, audio, fail, elapsed});
   const [height, setHeight] = useState(220);
   const [ready, setReady] = useState(false);
   const alive = useRef(false);
   const deadline = useRef<number | null>(null);
   function close() {
+    platformChannel.current?.close();
+    platformChannel.current = null;
     if (deadline.current !== null) window.clearTimeout(deadline.current);
     channel.current?.postMessage({type:"stop"});
     channel.current?.close();
@@ -59,9 +62,11 @@ function Guest({ props, audio, fail, elapsed }: {
     if (channel.current) return fail();
     const {port1, port2} = new MessageChannel();
     channel.current = port1;
+    if (props.app.platform) platformChannel.current = platformBridge(port1, () => latest.current.props);
     port1.onmessage = ({data}) => {
       if (!alive.current || channel.current !== port1 || !data) return;
       const current = latest.current;
+      if (data.type === "api" || data.type === "cancel") return platformChannel.current?.request(data);
       if (data.type === "failure") return current.fail();
       if (data.type === "ready") {
         if (deadline.current !== null) window.clearTimeout(deadline.current);
@@ -80,24 +85,29 @@ function Guest({ props, audio, fail, elapsed }: {
     };
     port1.onmessageerror = fail;
     try {
-      const {html, css, js, width, height, surface, audio} = props.app;
+      const {html, css, js, width, height, surface, audio, platform} = props.app;
       if (!js.trim() || js.length > 262144) throw new RangeError();
-      const app = {...parseMarkup(html, css), js, width, height, surface, audio};
+      const dynamic = platform?.ui === "dom" || platform?.ui === "hybrid";
+      const app = {...parseMarkup(html, css, dynamic), js, width, height, surface, audio,
+        ...(platform && {platform:{ui:platform.ui, routes:platform.routes, readonly:platform.readonly}})};
       const initial = {...snapshot(props, elapsed()), ...preferences(node)};
       node.contentWindow.postMessage({type:"runtime40", app, initial}, "*", [port2]);
     } catch { fail(); }
   }
   const ru = props.locale === "ru";
+  const screen = props.app.platform?.ui === "dom";
   return <>
-    {!ready && <span role="status">{ru ? "Запускаем игру…" : "Starting game…"}</span>}
+    {!ready && <span role="status">{screen ? (ru ? "Загрузка…" : "Loading…") : (ru ? "Запускаем игру…" : "Starting game…")}</span>}
     <iframe ref={frame} sandbox="allow-scripts" referrerPolicy="no-referrer" src="/runtime40.html"
-      title={ru ? "Игра в изолированном окне" : "Sandboxed game"} onLoad={connect} onError={fail}
+      title={screen ? (ru ? "Изолированный интерфейс" : "Sandboxed interface") :
+        (ru ? "Игра в изолированном окне" : "Sandboxed game")} onLoad={connect} onError={fail}
       style={{width:"100%", height, border:0, borderRadius:"var(--radius-card,1rem)", display:"block"}} />
   </>;
 }
 
 export default function Runtime40(props: RuntimeProps) {
   const ru = props.locale === "ru";
+  const screen = props.app.platform?.ui === "dom";
   const [phase, setPhase] = useState<"off" | "playing" | "error">("off");
   const [sound, setSound] = useState<AudioContext | null>(null);
   const sample = useRef<{time?: number; received?: number; at: number} | null>(null);
@@ -133,16 +143,20 @@ export default function Runtime40(props: RuntimeProps) {
     } catch { setSound(null); }
   }
   if (!props.app.js) return null;
-  return <section className="grid min-w-0 gap-3" aria-label={ru ? "Игра плагина" : "Plugin game"}>
-    {phase === "error" && <p role="alert" className="text-sm">{ru
+  return <section className="grid min-w-0 gap-3" aria-label={screen ?
+    (ru ? "Приложение плагина" : "Plugin app") : (ru ? "Игра плагина" : "Plugin game")}>
+    {phase === "error" && <p role="alert" className="text-sm">{screen ?
+      (ru ? "Плагин не отвечает. Повторите запуск." : "The plugin stopped responding. Try again.") : ru
       ? "Игра не отвечает или не поддерживается браузером. Попробуйте ещё раз."
       : "Game stopped responding or is unsupported by this browser. Try again."}</p>}
     {phase !== "playing" ?
       <button type="button" className={launch} disabled={props.locked}
-        onClick={() => setPhase("playing")}>{ru ? "Запустить игру" : "Launch game"}</button> :
+        onClick={() => setPhase("playing")}>{screen ? (ru ? "Открыть приложение" : "Open app") :
+          (ru ? "Запустить игру" : "Launch game")}</button> :
       <>
         <div className="flex flex-wrap items-stretch gap-2">
-          <button type="button" className={button} onClick={() => stop()}>{ru ? "Остановить игру" : "Stop game"}</button>
+          <button type="button" className={button} onClick={() => stop()}>{screen ?
+            (ru ? "Закрыть приложение" : "Close app") : (ru ? "Остановить игру" : "Stop game")}</button>
           {props.app.audio && typeof AudioContext !== "undefined" &&
             <button type="button" className={button} aria-pressed={!!sound} onClick={toggleSound}>
               {sound ? (ru ? "Выключить звук" : "Mute") : (ru ? "Включить звук" : "Enable sound")}

@@ -28,14 +28,14 @@ function styleValue(key: string, value: string): boolean {
   if (key === 'gap' || key === 'border-radius') return /^(?:0|(?:[0-9]|[1-5][0-9]|6[0-4])px)$/.test(value);
   return false;
 }
-function styles(css: string, selectors: Set<string>) {
+function styles(css: string, selectors: Set<string>, dynamic: boolean) {
   const rules: string[] = [];
   if (!css.trim()) return '';
   const blocks = css.trim().split('}');
   if (blocks.pop() !== '') throw new RangeError('css');
   for (const raw of blocks) {
     const match = /^\s*([.#][A-Za-z][A-Za-z0-9_-]{0,31})\s*\{([^{}]{1,1024})$/.exec(raw);
-    if (!match || !selectors.has(match[1]) || rules.length >= 64) throw new RangeError('css');
+    if (!match || (!dynamic && !selectors.has(match[1])) || rules.length >= 64) throw new RangeError('css');
     const declarations: string[] = [];
     for (const part of match[2].split(';')) {
       if (!part.trim()) continue;
@@ -50,7 +50,7 @@ function styles(css: string, selectors: Set<string>) {
   return rules.join('\n');
 }
 
-export function parseMarkup(html: string, css: string): { nodes: MarkupNode[]; css: string } {
+export function parseMarkup(html: string, css: string, dynamic = false): { nodes: MarkupNode[]; css: string } {
   if (html.length > 16384 || css.length > 16384 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test((html + css).replace(/[\r\n\t]/g, ''))) {
     throw new RangeError('html');
   }
@@ -104,5 +104,5 @@ export function parseMarkup(html: string, css: string): { nodes: MarkupNode[]; c
     stack.push(node);
   }
   if (stack.length !== 1) throw new RangeError('html');
-  return { nodes: root.children ?? [], css: styles(css, selectors) };
+  return { nodes: root.children ?? [], css: styles(css, selectors, dynamic) };
 }

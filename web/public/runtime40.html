@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FpEE+dEYIXUqIEvs+qcl5MzgMOq3hvPhiSfyvEBGYm8='; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b0L1u2hxmepicVCoGZVrNYdLAU4Iu3jxrCwh9GT5Nus='; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin SDK 4.0</title>
@@ -10,6 +10,7 @@
   * { box-sizing: border-box }
   body { margin: 0; background: var(--surface); color: var(--text); font: 1rem/1.45 system-ui,sans-serif }
   canvas { max-width: 100%; height: auto; margin: auto; display: block; touch-action: none }
+  canvas[hidden] { display: none }
   canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px }
 </style>
 </head>
@@ -128,18 +129,235 @@
           emit("move", index, packed);
         }
       };
+      // SDK 5.0. User code still runs only in the worker. This tree is local
+      // data, not a reference to the relay's real browsing context.
+      const {platform} = event.data;
+      const pending = new Map();
+      let counter = 0, render, click;
+      if (platform) {
+        function call(route, args, handler, intervalMs) {
+          if (!platform.routes.includes(route) || !array(args) || args.length > 8 ||
+              pending.size >= 6 || (intervalMs && !platform.readonly.includes(route))) fail();
+          const packed = JSON.stringify([route,args,intervalMs]);
+          if (typeof packed !== "string" || packed.length > 16384) fail();
+          const ticket = ++counter;
+          pending.set(ticket,handler);
+          emit("api",ticket,packed);
+          return ticket;
+        }
+        sdk.api = (route,args = []) => new Promise((resolve,reject) => {
+          const ticket = call(route,args,result => result ? resolve(result) : reject(new Error("Unavailable")),0);
+          setTimeout(() => {
+            if (pending.delete(ticket)) {
+              emit("cancel",ticket);
+              reject(new Error("Unavailable"));
+            }
+          },15_000);
+        });
+        sdk.watch = (route,args,handler,ms = 15_000) => {
+          if (typeof handler !== "function" || !isInt(ms)) fail();
+          let ticket;
+          try { ticket = call(route,args,handler,Math.min(60_000,Math.max(8000,ms))); }
+          catch {
+            // A disabled route must not take down unrelated screens.
+            let active = true;
+            queueMicrotask(() => { if (active) handler(null); });
+            return () => { active = false; };
+          }
+          return () => { if (pending.delete(ticket)) emit("cancel",ticket); };
+        };
+        if (platform.ui !== "canvas") {
+          let dirty = false, nodeId = 0, previous = "", lastFrame = -Infinity;
+          const document = {nodeType:9, activeElement:null};
+          class Events {
+            events = new Map();
+            addEventListener(type,fn,opts) {
+              if (type !== "click" || typeof fn !== "function") return;
+              this.events.set(fn, opts === true || !!opts?.capture);
+            }
+            removeEventListener(type,fn) { if (type === "click") this.events.delete(fn); }
+          }
+          class Element extends Events {
+            ownerDocument = document; childNodes = []; parentNode = null; style = {};
+            uid = ++nodeId; _text = ""; _id = ""; _classes = ""; _hidden = false; _disabled = false;
+            constructor(name, value = "") {
+              super();
+              this.localName = name;
+              this.nodeType = name === "#text" ? 3 : 1;
+              this.nodeName = this.nodeType === 1 ? name.toUpperCase() : name;
+              this.namespaceURI = "http://www.w3.org/1999/xhtml";
+              this.tagName = this.nodeName;
+              this._text = String(value);
+            }
+            get parentElement() { return this.parentNode; }
+            get firstChild() { return this.childNodes[0] ?? null; }
+            get lastChild() { return this.childNodes.at(-1) ?? null; }
+            get children() { return this.childNodes.filter(n => n.nodeType === 1); }
+            get nextSibling() {
+              const rows = this.parentNode?.childNodes;
+              return rows?.[rows.indexOf(this)+1] ?? null;
+            }
+            get textContent() { return this.nodeType === 3 ? this._text : this.childNodes.map(n => n.textContent).join(""); }
+            set textContent(value) {
+              if (this.nodeType === 3) this._text = String(value ?? "");
+              else this.replaceChildren(...(value === null || value === "" ? [] : [String(value)]));
+              dirty = true;
+            }
+            get data() { return this.textContent; }
+            set data(v) { this.textContent = v; }
+            get nodeValue() { return this.nodeType === 3 ? this._text : null; }
+            set nodeValue(v) { if (this.nodeType === 3) this.textContent = v; }
+            get id() { return this._id; }
+            set id(v) { this._id = String(v); dirty = true; }
+            get className() { return this._classes; }
+            set className(v) { this._classes = String(v); dirty = true; }
+            get classList() {
+              const list = () => this.className.split(/\s+/).filter(Boolean);
+              const contains = name => list().includes(name);
+              const add = (...names) => { this.className = [...new Set([...list(),...names])].join(" "); };
+              const remove = (...names) => { this.className = list().filter(n => !names.includes(n)).join(" "); };
+              const toggle = (name,show = !contains(name)) => { (show ? add : remove)(name); return show; };
+              return {contains,add,remove,toggle};
+            }
+            get hidden() { return this._hidden; }
+            set hidden(v) { this._hidden = !!v; dirty = true; }
+            get disabled() { return this._disabled; }
+            set disabled(v) { this._disabled = !!v; dirty = true; }
+            setAttribute(name,value) {
+              if (name === "class") this.className = value;
+              if (name === "id") this.id = value;
+              if (name === "disabled" || name === "hidden") this[name] = true;
+            }
+            getAttribute(name) {
+              if (name === "class") return this.className || null;
+              if (name === "id") return this.id || null;
+              return (name === "disabled" || name === "hidden") && this[name] ? "" : null;
+            }
+            hasAttribute(name) { return this.getAttribute(name) !== null; }
+            removeAttribute(name) {
+              if (name === "class" || name === "id") this.setAttribute(name,"");
+              if (name === "disabled" || name === "hidden") this[name] = false;
+            }
+            *walk() { for (const n of this.childNodes) { yield n; yield* n.walk(); } }
+            querySelectorAll(selector) {
+              return [...this.walk()].filter(n => n.nodeType === 1 && (selector.startsWith("#")
+                ? n.id === selector.slice(1) : selector.startsWith(".")
+                ? n.classList.contains(selector.slice(1)) : n.localName === selector));
+            }
+            querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+            contains(node) { return node === this || [...this.walk()].includes(node); }
+            insertBefore(child,ref) {
+              if (!(child instanceof Element) || child.contains(this)) fail();
+              if (child === ref) return child;
+              child.remove();
+              const i = ref == null ? this.childNodes.length : this.childNodes.indexOf(ref);
+              if (i < 0) fail();
+              child.parentNode = this;
+              this.childNodes.splice(i,0,child);
+              dirty = true;
+              return child;
+            }
+            appendChild(child) { return this.insertBefore(child,null); }
+            append(...items) {
+              for (const n of items) this.appendChild(n instanceof Element ? n : document.createTextNode(n));
+            }
+            removeChild(child) {
+              const i = this.childNodes.indexOf(child);
+              if (i < 0) fail();
+              this.childNodes.splice(i,1);
+              child.parentNode = null;
+              dirty = true;
+              return child;
+            }
+            remove() { this.parentNode?.removeChild(this); }
+            replaceChildren(...items) {
+              for (const n of this.childNodes) n.parentNode = null;
+              this.childNodes = [];
+              this.append(...items);
+              dirty = true;
+            }
+          }
+          const body = new Element("body");
+          const virtualWindow = {document,Node:Element,Element,HTMLElement:Element,HTMLIFrameElement:class {}};
+          Object.assign(document,{
+            defaultView:virtualWindow,body,documentElement:body,
+            createElement:name => new Element(name.toLowerCase()),
+            createElementNS:(_,name) => new Element(name.toLowerCase()),
+            createTextNode:text => new Element("#text",text),
+            getElementById:id => body.querySelector("#"+id),
+            querySelector:selector => selector==="body" ? body : body.querySelector(selector),
+            querySelectorAll:selector => body.querySelectorAll(selector),
+            addEventListener:body.addEventListener.bind(body),removeEventListener:body.removeEventListener.bind(body)
+          });
+          function hydrate(node,data) {
+            const child = document.createElement(data.tag);
+            child.id = data.id ?? "";
+            child.className = data.classes?.join(" ") ?? "";
+            if (data.text) child.textContent = data.text;
+            for (const item of data.children ?? []) hydrate(child,item);
+            node.append(child);
+          }
+          for (const n of event.data.nodes) hydrate(body,n);
+          define(root,"document",{value:document});
+          define(root,"window",{value:virtualWindow});
+          sdk.document = document;
+          sdk.text = (id,text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+          sdk.visible = (id,visible) => { const n = document.getElementById(id); if (n) n.hidden = !visible; };
+          click = id => {
+            const target = document.getElementById(id);
+            if (!target || target.disabled || target.localName !== "button") return;
+            const path = [];
+            for (let n = target; n; n = n.parentNode) path.push(n);
+            let stopped = false;
+            const e = {target,type:"click",button:0,bubbles:true,stopPropagation(){ stopped = true; },
+              preventDefault(){ this.defaultPrevented = true; }};
+            for (const capture of [true,false]) {
+              for (const n of capture ? [...path].reverse() : path) {
+                if (stopped) return;
+                e.currentTarget = n;
+                if (!capture) n.onclick?.(e);
+                for (const [fn,c] of n.events) if (capture === c) fn.call(n,e);
+              }
+            }
+          };
+          function serialize(n) {
+            if (n.nodeType === 3) return n.textContent;
+            return {tag:n.localName,id:n.id,classes:n.className.split(/\s+/).filter(Boolean),
+              hidden:n.hidden,disabled:n.disabled,children:n.childNodes.map(serialize)};
+          }
+          render = now => {
+            if (!dirty || now-lastFrame < 50) return;
+            dirty = false;
+            lastFrame = now;
+            const packed = JSON.stringify(body.childNodes.map(serialize));
+            if (typeof packed !== "string" || packed.length > 32768) fail();
+            if (packed !== previous) emit("dom",packed);
+            previous = packed;
+          };
+        }
+      }
       channel.onmessage = ({data}) => {
         if (data.type === "ping") { post({type:"pong"}); return; }
+        if (data.type === "delivery") {
+          const {ticket,done,result} = data.value;
+          const handler = pending.get(ticket);
+          if (done) pending.delete(ticket);
+          handler?.(result);
+          return;
+        }
+        if (data.type === "click") click?.(data.value);
         if (data.type === "state") state = data.value;
         listeners[data.type]?.(data.value);
       };
       launch(sdk);
       listeners.state?.(state);
+      render?.(clock());
       post({type:"ready"});
       every(() => {
         const now = clock();
         if (now - last >= (state.reducedMotion ? 64 : event.data.canvas ? 15 : 31)) {
           listeners.frame?.(now - start);
+          render?.(now);
           last = now;
           if (queue.length && now - paintAt >= 30) {
             const batch = JSON.stringify(queue);
@@ -208,7 +426,10 @@
     addEventListener("pagehide", () => stop(false));
     try {
       const {app, initial} = event.data;
+      const {platform} = app;
+      const dynamic = platform?.ui === "hybrid" || platform?.ui === "dom";
       const canvas = document.querySelector("canvas");
+      canvas.hidden = platform?.ui === "dom";
       const panel = document.querySelector("div").attachShadow({mode:"closed"});
       const style = document.createElement("style");
       style.textContent =
@@ -222,17 +443,37 @@
       const send = (type, value) => { if (!closed) control.postMessage({type, value}); };
       const now = () => performance.now();
       let gesture = -Infinity, moved = -Infinity, sounded = -Infinity;
-      function build(parentNode, data) {
+      const name = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+      let totalNodes = 0;
+      function build(parentNode, data, depth = 1) {
+        if (typeof data === "string" && dynamic && depth > 1 && data.length <= 512) {
+          if (++totalNodes > 192) throw new Error();
+          parentNode.append(document.createTextNode(data));
+          return;
+        }
+        if (depth > 8 || ++totalNodes > (dynamic ? 192 : 96) || !data || typeof data !== "object" ||
+            parentNode.localName === "button") throw new Error();
         if (!["div","span","strong","small","p","h1","h2","h3","em","button"].includes(data.tag)) throw new Error();
         const item = document.createElement(data.tag);
         parentNode.append(item);
         if (data.id) {
+          if (typeof data.id !== "string" || !name.test(data.id) || nodes.has(data.id)) throw new Error();
           item.id = data.id;
           nodes.set(data.id, item);
         }
-        if (data.classes) item.className = data.classes.join(" ");
-        if (data.text) item.textContent = data.text;
+        if (data.classes) {
+          if (!Array.isArray(data.classes) || data.classes.length > 4 ||
+              data.classes.some(x => typeof x !== "string" || !name.test(x))) throw new Error();
+          item.className = data.classes.join(" ");
+        }
+        if (data.text) {
+          if (typeof data.text !== "string" || data.text.length > 512) throw new Error();
+          item.textContent = data.text;
+        }
+        item.hidden = data.hidden === true;
         if (data.tag === "button") {
+          if (!item.id) throw new Error();
+          item.disabled = data.disabled === true;
           item.type = "button";
           item.onclick = e => {
             if (!e.isTrusted) return;
@@ -240,9 +481,23 @@
             send("click", data.id);
           };
         }
-        for (const child of data.children ?? []) build(item, child);
+        if (data.children && !Array.isArray(data.children)) throw new Error();
+        for (const child of data.children ?? []) build(item, child, depth+1);
       }
       for (const node of app.nodes) build(panel, node);
+      function redraw(packed) {
+        if (typeof packed !== "string" || packed.length > 32768) throw new Error();
+        const next = JSON.parse(packed);
+        if (!Array.isArray(next)) throw new Error();
+        const focused = panel.activeElement?.id;
+        const fragment = document.createDocumentFragment();
+        nodes.clear();
+        totalNodes = 0;
+        for (const node of next) build(fragment,node);
+        if (nodes.size > 96) throw new Error();
+        panel.replaceChildren(style,fragment);
+        if (focused) nodes.get(focused)?.focus({preventScroll:true});
+      }
       let state = initial;
       function paint(value) {
         state = value;
@@ -290,13 +545,48 @@
       worker.onerror = e => { e.preventDefault(); stop(); };
       worker.onmessageerror = () => stop();
       let pong = now(), ready = false, windowStart = now(), count = 0, painted = -Infinity;
-      const board = canvas.transferControlToOffscreen?.() ?? null;
-      const context = board ? null : canvas.getContext("2d");
+      const board = canvas.hidden ? null : canvas.transferControlToOffscreen?.() ?? null;
+      const context = board || canvas.hidden ? null : canvas.getContext("2d");
+      let lastTree = -Infinity;
       control.onmessage = ({data}) => {
         if (closed || !data || typeof data !== "object") return;
         if (now()-windowStart >= 1000) { count = 0; windowStart = now(); }
         if (++count > 220) return stop();
         const { type, a, b } = data;
+        if (dynamic && type === "dom") {
+          // A timer can batch messages. Coalesce to the newest valid tree.
+          if (now()-lastTree < 20) {
+            if (typeof a !== "string" || a.length > 32768) return stop();
+            queuedTree = a;
+            return;
+          }
+          queuedTree = null;
+          lastTree = now();
+          try { redraw(a); } catch { stop(); }
+          return;
+        }
+        if (platform && type === "cancel" && Number.isSafeInteger(a)) {
+          host.postMessage({type,ticket:a});
+          return;
+        }
+        if (platform && type === "api" && Number.isSafeInteger(a)) {
+          function deny() { send("delivery",{ticket:a,done:true,result:null}); }
+          if (typeof b !== "string" || b.length > 16384) return deny();
+          try {
+            const [route,args,intervalMs] = JSON.parse(b);
+            if (!platform.routes.includes(route) || !Array.isArray(args) || args.length > 8 ||
+                !Number.isSafeInteger(intervalMs)) return deny();
+            // A write and a move share ONE real user gesture. The worker
+            // cannot opt its route into a read stream or fake browser input.
+            if (!platform.readonly.includes(route)) {
+              if (intervalMs || state.busy || now()-gesture >= 2000 || now()-moved < 400) return deny();
+              gesture = -Infinity;
+              moved = now();
+            }
+            host.postMessage({type,ticket:a,route,args,intervalMs,stamp:state.stamp});
+          } catch { deny(); }
+          return;
+        }
         if (type === "fault") return stop();
         if (type === "pong") { pong = now(); return; }
         if (type === "ready") {
@@ -330,18 +620,25 @@
       };
       host.onmessage = ({data}) => {
         if (data.type === "stop") return stop(false);
+        if (platform && data.type === "delivery") return send("delivery",data.value);
         if (data.type !== "state") return;
         if (state.stamp !== data.value.stamp || data.value.locked) gesture = -Infinity;
         paint(data.value);
         send("state", state);
       };
-      worker.postMessage({initial, canvas:board, surface:app.surface, width:app.width, height:app.height},
+      worker.postMessage({initial, canvas:board, surface:canvas.hidden ? "none" : app.surface,
+        width:app.width, height:app.height, platform, nodes:dynamic ? app.nodes : []},
         board ? [bridge.port2,board] : [bridge.port2]);
       observer = new ResizeObserver(() => {
         if (!closed) host.postMessage({type:"height",height:Math.ceil(document.body.getBoundingClientRect().height)});
       });
       observer.observe(document.body);
+      let queuedTree = null;
       timer = setInterval(() => {
+        if (queuedTree !== null) {
+          try { redraw(queuedTree); } catch { return stop(); }
+          queuedTree = null;
+        }
         if (document.hidden) { pong = now(); return; }
         if (now() - pong > (ready ? 2000 : 5000)) return stop();
         send("ping");

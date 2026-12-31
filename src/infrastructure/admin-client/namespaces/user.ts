@@ -77,6 +77,10 @@ export class UserNamespace {
     return this.transport.request('POST', '/api/internal/extensions/profile/game', { identity: identityBody(identity), input });
   }
 
+  callExtensionPlatform(identity: UserIdentity, input: unknown): Promise<unknown> {
+    return this.transport.request('POST', '/api/internal/extensions/profile/platform', { identity: identityBody(identity), input });
+  }
+
   getExtensionCompute(input: { id: string; revision: number; inputs: number[] }): Promise<unknown> {
     return this.transport.request('POST', '/api/internal/extensions/profile/compute', input);
   }
