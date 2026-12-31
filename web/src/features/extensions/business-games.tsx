@@ -17,6 +17,7 @@ import { gameRequest, gameRequestId, type Game, type GameCommand, type GameEvent
 
 const GameStudio = lazy(() => import("./game-studio"));
 const GameSeason = lazy(() => import("./game-season"));
+const Forms80 = lazy(() => import("./forms80"));
 const Runtime40 = lazy(() => import("./runtime40"));
 
 type Locale = "ru" | "en";
@@ -122,7 +123,7 @@ export default function BusinessGames({ selectedId, selectedRevision, preferred,
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
   const account = session.id;
   return <>
-    {!selectedId && placement === "profile" && <ProfileCatalog key={JSON.stringify([account,preferred,route])} preferred={preferred}
+    {!selectedId && placement === "profile" && <ProfileCatalog accountId={account} key={JSON.stringify([account,preferred,route])} preferred={preferred}
       render={(item,linked) => <LiveGames key={item.id + ":" + item.revision} account={account}
         selectedId={item.id} selectedRevision={item.revision} catalog route={linked ? route : undefined} />} />}
     <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId}
@@ -262,7 +263,7 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
   return <section className="mb-5 grid gap-3" lang={locale}
     aria-label={apps ? (locale === "ru" ? "Приложения и игры" : "Apps and games") : (locale === "ru" ? "Игры" : "Games")}>
     {placed.map(game => {
-      return <GamePanel embedded={!!selectedId} route={catalog && game.sdk70 ? route : undefined}
+      return <GamePanel accountId={account} embedded={!!selectedId} route={catalog && game.sdk70 ? route : undefined}
         onReadyChange={selectedId === game.id && game.joined && game.runtime?.platform?.replace &&
           game.runtime.platform.fullstack && replacement?.revision === game.revision ? replacement.onReadyChange : undefined}
         expanded={opened[game.id] ?? (!!selectedId || focus === game)} key={game.id + ":" + game.revision} game={game} locale={locale}
@@ -277,10 +278,11 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
   </section>;
 }
 
-function GamePanel({ embedded, route, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform, onReadyChange }: {
+function GamePanel({ accountId, embedded, route, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform, onReadyChange }: {
   route?:string;
   onReadyChange?: (ready:boolean) => void;
   onPlatform?: PlatformProvider;
+  accountId:string;
   embedded: boolean; expanded: boolean; onOpen: (open: boolean) => void; receivedAt: number;
   game: Game; locale: Locale; locked: boolean; confirm?: Confirmation; cancel: () => void;
   onSend: (command: GameCommand) => void; failure?: keyof typeof errors;
@@ -365,6 +367,8 @@ function GamePanel({ embedded, route, game, locale, locked, confirm, cancel, onS
           onClick={() => act("join")}>{app ? (ru ? "Разрешить доступ" : "Allow access") :
             (ru ? "Присоединиться" : "Join game")}</button>
       </> : <>
+        {game.forms80 && <Suspense fallback={null}><Forms80 key={accountId+":"+game.sequence}
+          scope={{accountId,id:game.id,revision:game.revision,sequence:game.sequence}} locale={locale} /></Suspense>}
         {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
         {!app && !game.arena?.round && !game.studio?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
           {game.state.map((value, i) => <div key={i} className="min-w-0 rounded-[var(--radius-card)] bg-(--color-surface-high) px-2 py-3 text-center">
@@ -451,7 +455,11 @@ function GamePanel({ embedded, route, game, locale, locked, confirm, cancel, onS
           (ru ? "Чтобы сменить подписку, отзовите доступ и выберите другую." : "Revoke access to select a different subscription.") :
           ru ? "Для смены подписки выйдите из игры и присоединитесь снова. Прогресс и лимиты сохранятся." :
           "To switch subscriptions, leave and rejoin. Progress and limits are preserved."}</p>}
-        <button type="button" disabled={locked} className={secondary} onClick={() => act("leave")}>
+        <button type="button" disabled={locked} className={secondary} onClick={() => {
+          if (!game.forms80 || window.confirm(ru
+            ? "Отозвать доступ и удалить содержимое заявок на рассмотрении? Переданные копии останутся у получателей."
+            : "Revoke access and erase pending request contents? Copies already sent will remain with recipients.")) act("leave");
+        }}>
           {app ? (ru ? "Отозвать доступ" : "Revoke access") : (ru ? "Выйти из игры" : "Leave game")}
         </button>
       </>}

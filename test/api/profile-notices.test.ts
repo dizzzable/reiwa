@@ -58,6 +58,8 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     }) } as never,
   }));
   return {
+    forms: (body:unknown) => sendSocketless(app,{method:'POST',url:'/me/extension-forms',body}),
+    favorites: (body:unknown) => sendSocketless(app,{method:'POST',url:'/me/extension-catalog/favorites',body}),
     catalog: () => sendSocketless(app, { method:'GET', url:'/me/extension-catalog' }),
     getExtensionPlacement,
     placement: (url: string) => sendSocketless(app, { method: 'GET', url }),
@@ -162,6 +164,50 @@ describe('subscriber notice projection', () => {
     expect(response.status).toBe(409);
     expect(response.body).toBeNull();
     expect(current.getExtensionGame).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the form session before submission and before disclosing the result', async () => {
+    const current=fixture(true,['panel.extension-cards','panel.extension-forms-v80']);
+    const scope={accountId:'user-a',id:card.id,revision:1,sequence:1};
+    const request={...scope,action:'forms',command:{type:'list'}};
+    const forms={...scope,forms:[],requests:[]};
+    expect((await fixture().forms(request)).body).toBeNull();
+    expect((await fixture(true,['panel.extension-forms-v80']).forms(request)).body).toBeNull();
+    expect((await current.forms({...request,accountId:'user-b'})).status).toBe(409);
+    expect((await current.forms({...request,command:{type:'submit',form:'test',requestId:card.id,
+      host:null,values:{topic:'A'},confirm:false}})).status).toBe(400);
+    expect(current.getExtensionGame).not.toHaveBeenCalled();
+    current.getExtensionGame.mockResolvedValue({forms});
+    expect((await current.forms(request)).body).toEqual(forms);
+    for(const delta of [{accountId:'user-b'},{revision:2},{sequence:2},{private:true}]) {
+      current.getExtensionGame.mockResolvedValueOnce({forms:{...forms,...delta}});
+      expect((await current.forms(request)).status).toBe(409);
+    }
+    current.revalidate.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect((await current.forms(request)).status).toBe(409);
+    current.getExtensionGame.mockClear();
+    current.revalidate.mockResolvedValue(false);
+    expect((await current.forms(request)).status).toBe(409);
+    expect(current.getExtensionGame).not.toHaveBeenCalled();
+  });
+
+  it('binds favorites to the authenticated user and fails closed on stale or malformed responses', async () => {
+    const current = fixture(true,['panel.extension-favorites-v80']);
+    const command = { action:'favorite', id:card.id, revision:1, enabled:true };
+    const request = { ...command, accountId:'user-a' };
+    const favorites = { accountId:'user-a',items:[{id:card.id,revision:1}] };
+    expect((await fixture().favorites(request)).body).toBeNull();
+    expect((await current.favorites({...request,accountId:'user-b'})).status).toBe(409);
+    expect((await current.favorites({...request,userId:'other'})).status).toBe(400);
+    expect((await current.favorites({...request,revision:0})).status).toBe(400);
+    expect(current.getExtensionGame).not.toHaveBeenCalled();
+    current.getExtensionGame.mockResolvedValue({favorites});
+    expect((await current.favorites(request)).body).toEqual(favorites);
+    expect(current.getExtensionGame).toHaveBeenLastCalledWith({userId:'user-a'},command);
+    current.getExtensionGame.mockResolvedValueOnce({favorites:{...favorites,accountId:'user-b'}});
+    expect((await current.favorites(request)).status).toBe(409);
+    current.revalidate.mockResolvedValue(false);
+    expect((await current.favorites({accountId:'user-a',action:'favorites'})).status).toBe(409);
   });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {

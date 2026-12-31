@@ -89,3 +89,54 @@ it('reserves two workers and three combined watch streams, releasing every slot 
     a.close();a.close();b.request({...cmd,ticket:3});expect(api).toHaveBeenCalledTimes(4)
   } finally {a.close();b.close()}
 })
+
+it('filters both locales and binds favorite state to account and generation without opening the guest', async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true)
+  vi.useFakeTimers()
+  const saved=new Map<string,{id:string;revision:number}[]>()
+  const cards=[item(1),item(2),item(3)]
+  vi.spyOn(apiClient,'request').mockImplementation(async config=>{
+    if(config.url==='/me/extension-catalog')return {data:{version:1,items:cards.map(row=>({...row}))}}
+    const {accountId,id,revision,enabled,action}=config.data as {
+      accountId:string; id:string; revision:number; enabled:boolean; action:string
+    }
+    if(action==='favorite') saved.set(accountId,enabled?[{id,revision}]:[])
+    return {data:{accountId,items:saved.get(accountId)??[]}}
+  })
+  const client=new QueryClient()
+  const el=document.createElement('main')
+  const root=createRoot(el)
+  const render=vi.fn(()=>null)
+  const tick=async()=>act(async()=>vi.advanceTimersByTimeAsync(30).then(()=>undefined))
+  const show=async(accountId:string)=>{
+    await act(async()=>root.render(<QueryClientProvider client={client}>
+      <ProfileCatalog key={accountId} accountId={accountId} render={render}/></QueryClientProvider>))
+    await tick()
+    await tick()
+  }
+  const add=()=>el.querySelector<HTMLButtonElement>('[aria-label="Add to favorites"]')!
+  try{
+    await show('a')
+    const field=el.querySelector('input')!
+    const enter=async(text:string)=>act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set?.call(field,text)
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    await enter('ПУТЕВОДИТЕЛЬ 2')
+    expect(el.textContent).not.toContain('Guide 1')
+    expect(el.textContent).toContain('Guide 2')
+    await act(async()=>add().click())
+    await tick()
+    expect(el.textContent).toContain('Favorites · 1')
+    expect(saved.get('a')).toEqual([{id:cards[1].id,revision:2}])
+    await show('b')
+    expect(el.textContent).toContain('Favorites · 0')
+    await show('a')
+    expect(el.textContent).toContain('Favorites · 1')
+    cards[1].revision++
+    await act(async()=>{ await client.invalidateQueries() })
+    await tick()
+    expect(el.textContent).toContain('Favorites · 0')
+    expect(render).not.toHaveBeenCalled()
+  } finally {await act(async()=>root.unmount());client.clear()}
+})

@@ -66,6 +66,7 @@ const CONTRACT: ReadonlyArray<readonly [id: string, since: string]> = [
   ['web.extension-tabs', '0.9.7.72'],
   ['web.extension-business-v35', '0.9.7.76'],
   ['web.extension-canvas-v1', '0.9.7.77'],
+  ['web.extension-forms-v80', '0.9.7.77'],
   ['web.extension-catalog-v70', '0.9.7.77'],
   ['web.extension-fullstack-v60', '0.9.7.77'],
   ['web.extension-platform-v50', '0.9.7.77'],

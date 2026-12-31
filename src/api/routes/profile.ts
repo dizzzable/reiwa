@@ -5,6 +5,8 @@ import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
 import { readGame35, input35, legacyGameAccount } from '../lib/game35.js';
+import { formsHandler80 } from "../lib/forms-handler80.js";
+import { favoriteHandler80 } from "../lib/favorites80.js";
 import { directory70 } from "../lib/catalog70.js";
 import { platform50, pluginSessionValid } from "../lib/platform50.js";
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
@@ -126,6 +128,10 @@ export function createProfileRouter(deps: {
   router.post("/me/extension-platform/live", requireSession, requireFreshSession,
     platform50(adminClient, sessionStore, pluginEnabled, true));
 
+  // Private preferences never share the directory cache or enter a guest.
+  router.post("/me/extension-catalog/favorites",requireSession,requireFreshSession,
+    favoriteHandler80(adminClient,sessionStore,()=>panelCapabilities.can(PANEL_CAPABILITY.extensionFavorites)));
+
   // Only short, common display metadata. No program, private account data
   // or acceptance is loaded here. Older panels return an empty directory.
   router.get("/me/extension-catalog", requireSession, async (req:AuthRequest,res) => {
@@ -147,6 +153,9 @@ export function createProfileRouter(deps: {
       return res.json(result.success ? result.data : empty);
     } catch { return res.status(503).json(null); }
   });
+
+  router.post("/me/extension-forms", requireSession, requireFreshSession,
+    formsHandler80(adminClient, sessionStore, async () => await pluginEnabled() && panelCapabilities.can(PANEL_CAPABILITY.extensionForms)));
 
   router.post("/me/extension-game", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
     res.set("Cache-Control", "private, no-store");

@@ -11,7 +11,7 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
-  sdk70:z.literal(true).optional(), app:z.literal(true).optional(),
+  forms80:z.literal(true).optional(), sdk70:z.literal(true).optional(), app:z.literal(true).optional(),
   runtime: runtimeView40.optional(),
   studio: studioView37.optional(),
   board: z.strictObject({

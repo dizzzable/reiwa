@@ -1,0 +1,401 @@
+import { X } from "lucide-react";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { z } from "zod/v4";
+import { apiClient } from "@/lib/api-client/transport";
+import { formsReply80, formAction80 } from "@/lib/api-client/forms80";
+
+type Reply = z.infer<typeof formsReply80>;
+type Scope = Pick<Reply, "accountId" | "id" | "revision" | "sequence">;
+type Command = z.infer<typeof formAction80>["command"];
+type Form = Reply["forms"][number];
+const control =
+  "min-h-11 w-full min-w-0 rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--brand-surface-high) px-3 py-2 text-base text-(--brand-foreground) focus-visible:outline-(--brand-primary)";
+const action =
+  "min-h-11 rounded-[var(--radius-pill)] bg-(--brand-primary) px-4 py-2 text-sm font-medium text-(--brand-primary-fg) disabled:opacity-50 motion-safe:transition-opacity";
+const hint = "text-sm text-(--brand-muted-foreground)";
+
+// Only local static PNGs. Re-encode pixels and remove ancillary metadata.
+// The file name and the original bytes are never sent to the host or guest.
+async function image80(file: File) {
+  if (file.type !== "image/png" || file.size > 2 * 1024 * 1024) throw Error();
+  const header = new DataView(await file.slice(0, 24).arrayBuffer());
+  if (
+    header.getUint32(0) !== 0x89504e47 ||
+    header.getUint32(4) !== 0x0d0a1a0a ||
+    header.getUint32(16) > 2048 ||
+    header.getUint32(20) > 2048
+  )
+    throw Error();
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode();
+    if (!img.width || !img.height || img.width > 2048 || img.height > 2048) throw Error();
+    const canvas = document.createElement("canvas");
+    for (let i = 0; i < 5; i++) {
+      const ratio = Math.min(1, 512 / img.width, 256 / img.height) * 0.72 ** i;
+      canvas.width = Math.max(1, Math.floor(img.width * ratio));
+      canvas.height = Math.max(1, Math.floor(img.height * ratio));
+      const context = canvas.getContext("2d");
+      if (!context) throw Error();
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const png = atob(canvas.toDataURL("image/png").split(",")[1]);
+      let out = png.slice(0, 8);
+      for (let at = 8; at + 12 <= png.length; ) {
+        const len =
+          png.charCodeAt(at) * 2 ** 24 +
+          png.charCodeAt(at + 1) * 65536 +
+          png.charCodeAt(at + 2) * 256 +
+          png.charCodeAt(at + 3) +
+          12;
+        if (["IHDR", "IDAT", "IEND"].includes(png.slice(at + 4, at + 8))) out += png.slice(at, at + len);
+        at += len;
+      }
+      if (out.length <= 30720) return btoa(out);
+    }
+    throw Error();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export default function Forms80({ scope, locale }: { scope: Scope; locale: string }) {
+  const lang = locale === "ru" ? "ru" : "en";
+  const t = (ru: string, en: string) => (lang === "ru" ? ru : en);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [data, setData] = useState<Reply>();
+  const [busy, working] = useState(false);
+  const [error, warn] = useState(false);
+  const [draft, edit] = useState<Form>();
+  const [values, set] = useState<Record<string, string>>({});
+  const [consent, agree] = useState(false);
+  const started = useRef(false);
+  const [imageError, setImageError] = useState(false);
+  const change = (name: string, value: string) => {
+    agree(false);
+    set((prev) => ({ ...prev, [name]: value }));
+  };
+  async function send(command: Command) {
+    if (started.current) return;
+    started.current = true;
+    warn(false);
+    working(true);
+    try {
+      const answer = await apiClient.post(
+        "/me/extension-forms",
+        { ...scope, action: "forms", command },
+        { timeout: 15000 },
+      );
+      const r = formsReply80.parse(answer.data);
+      if (
+        r.accountId !== scope.accountId ||
+        r.id !== scope.id ||
+        r.sequence !== scope.sequence ||
+        r.revision !== scope.revision
+      )
+        throw Error();
+      setData(r);
+      edit(undefined);
+      set({});
+    } catch {
+      warn(true);
+      setData(undefined);
+      edit(undefined);
+      set({});
+    } finally {
+      started.current = false;
+      working(false);
+    }
+  }
+  const status = {
+    pending: t("На рассмотрении", "Pending"),
+    accepted: t("Принята", "Accepted"),
+    declined: t("Отклонена", "Declined"),
+    withdrawn: t("Отозвана", "Withdrawn"),
+  };
+  const valid = draft?.fields.every((f) => {
+    const v = values[f.name];
+    return (
+      (!v && !f.required) ||
+      (!!v?.trim() &&
+        (f.type !== "checkbox" || !f.required || v === "true") &&
+        (f.type !== "integer" || (/^-?(0|[1-9]\d{0,8})$/.test(v) && v !== "-0")) &&
+        (f.type !== "select" || f.options?.includes(v)))
+    );
+  });
+  if (typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal)
+    return <p className={hint}>{t("Для заявок обновите браузер.", "Update your browser to use requests.")}</p>;
+  return (
+    <>
+      <button
+        className={control}
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          if (!dialog.current?.showModal) return;
+          dialog.current.showModal();
+          void send({ type: "list" });
+        }}
+      >
+        {t("Заявки и статусы", "Requests and status")}
+      </button>
+      {createPortal(
+        <dialog
+          ref={dialog}
+          onClose={() => {
+            edit(undefined);
+            set({});
+            setData(undefined);
+            agree(false);
+          }}
+          className="m-auto max-h-[85dvh] w-[min(92vw,28rem)] overflow-auto rounded-[var(--radius-card)] border border-(--color-border-soft) bg-(--brand-surface) p-4 text-(--brand-foreground) backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-safe:open:animate-in motion-safe:open:fade-in"
+          aria-label={t("Заявки", "Requests")}
+        >
+          <div className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-lg">{draft?.title[lang] ?? t("Заявки", "Requests")}</strong>
+              <button
+                type="button"
+                aria-label={t("Закрыть", "Close")}
+                className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-pill)] bg-(--brand-surface-high) focus-visible:outline-(--brand-primary)"
+                onClick={() => dialog.current?.close()}
+              >
+                <X aria-hidden className="size-5" />
+              </button>
+            </div>
+            {busy && <p role="status">{t("Подождите…", "Working…")}</p>}
+            {error && (
+              <p role="alert">
+                {t(
+                  "Проверьте доступ и поля. Перед повтором обновите список.",
+                  "Check access and fields. Refresh before retrying.",
+                )}
+              </p>
+            )}
+            {!draft && (
+              <>
+                {data?.forms.map((f) => (
+                  <button
+                    type="button"
+                    className={control}
+                    key={f.id}
+                    disabled={busy || data.requests.some((r) => r.form === f.id && r.state === "pending")}
+                    onClick={() => {
+                      edit(f);
+                      setImageError(false);
+                      set(
+                        Object.fromEntries(
+                          f.fields.map((item) => [item.name, item.type === "checkbox" ? "false" : ""]),
+                        ),
+                      );
+                      agree(false);
+                    }}
+                  >
+                    {f.title[lang]}
+                  </button>
+                ))}
+                {!!data && !data.forms.length && !data.requests.length && (
+                  <p>{t("Доступных форм нет", "No forms available")}</p>
+                )}
+                {data?.requests.map((r) => (
+                  <article className="grid gap-2 border-t border-(--color-border-soft) pt-3" key={r.id}>
+                    <strong>
+                      {data.forms.find((f) => f.id === r.form)?.title[lang] ?? r.form} · {status[r.state]}
+                    </strong>
+                    <p className={hint}>
+                      {new Date(r.created).toLocaleString(lang)} · {r.id.slice(0, 8)}
+                    </p>
+                    {r.delivery !== "local" && (
+                      <p className={hint}>
+                        {r.delivery === "delivered"
+                          ? t("Сервис подтвердил получение", "Service confirmed receipt")
+                          : t(
+                              "Получение сервисом не подтверждено. Не отправляйте повторно.",
+                              "Delivery unconfirmed. Do not resubmit.",
+                            )}
+                      </p>
+                    )}
+                    {r.state === "pending" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={control}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              t(
+                                "Отозвать заявку? Уже переданные копии останутся у получателей.",
+                                "Withdraw? Copies already sent will remain with recipients.",
+                              ),
+                            )
+                          )
+                            void send({ type: "withdraw", requestId: r.id });
+                        }}
+                      >
+                        {t("Отозвать", "Withdraw")}
+                      </button>
+                    )}
+                  </article>
+                ))}
+                <button
+                  type="button"
+                  className={control}
+                  disabled={busy}
+                  onClick={() => void send({ type: "list" })}
+                >
+                  {t("Обновить", "Refresh")}
+                </button>
+              </>
+            )}
+            {draft && (
+              <>
+                <p className={hint}>
+                  {t(
+                    "Не вводите пароли, коды входа или платёжные данные. Обязательные поля отмечены звёздочкой.",
+                    "Never enter passwords, login codes or payment data. Required fields have an asterisk.",
+                  )}
+                </p>
+                {imageError && (
+                  <p role="alert">
+                    {t(
+                      "Выберите PNG до 2 МиБ и 2048 × 2048 пикселей.",
+                      "Select a PNG up to 2 MiB and 2048 × 2048 pixels.",
+                    )}
+                  </p>
+                )}
+                <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
+                  {draft.fields.map((f) => (
+                    <label key={f.name} className="grid min-w-0 gap-1 text-sm">
+                      <span>
+                        {f.label[lang]}
+                        {f.required ? " *" : ""}
+                      </span>
+                      {f.type === "image" ? (
+                        <>
+                          <span className={hint}>
+                            {t(
+                              "PNG до 2 МиБ. Проверьте уменьшенную копию.",
+                              "PNG up to 2 MiB. Check the resized copy.",
+                            )}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/png"
+                            className={control}
+                            onChange={async (ev) => {
+                              const file = ev.target.files?.[0];
+                              setImageError(false);
+                              change(f.name, "");
+                              if (!file) return;
+                              working(true);
+                              warn(false);
+                              try {
+                                change(f.name, await image80(file));
+                              } catch {
+                                ev.target.value = "";
+                                setImageError(true);
+                              } finally {
+                                working(false);
+                              }
+                            }}
+                          />
+                          {values[f.name] && (
+                            <img alt={f.label[lang]} src={"data:image/png;base64," + values[f.name]} />
+                          )}
+                        </>
+                      ) : f.type === "checkbox" ? (
+                        <input
+                          type="checkbox"
+                          className="size-6"
+                          checked={values[f.name] === "true"}
+                          onChange={(ev) => change(f.name, String(ev.target.checked))}
+                        />
+                      ) : f.type === "select" ? (
+                        <select
+                          className={control}
+                          value={values[f.name]}
+                          onChange={(ev) => change(f.name, ev.target.value)}
+                        >
+                          <option value="">—</option>
+                          {f.options?.map((opt) => (
+                            <option key={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          inputMode={f.type === "integer" ? "numeric" : "text"}
+                          maxLength={f.type === "integer" ? 10 : 256}
+                          className={control}
+                          value={values[f.name]}
+                          onChange={(ev) => change(f.name, ev.target.value)}
+                        />
+                      )}
+                    </label>
+                  ))}
+                  <p className={hint}>
+                    {t(
+                      "Получатель — оператор сервиса. Срок хранения до 30 дней.",
+                      "Recipient — service operator. Kept for up to 30 days.",
+                    )}
+                    {draft.host && (
+                      <>
+                        {" "}
+                        {t("Также отправим на ", "Also sent to ")}
+                        <bdi className="font-bold">{draft.host}</bdi>
+                      </>
+                    )}
+                  </p>
+                  {draft.host && <p className="text-sm">{draft.fields.map((f) => f.label[lang]).join(" · ")}</p>}
+                  <label className="flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      className="size-5 shrink-0 accent-(--brand-primary)"
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(ev) => agree(ev.target.checked)}
+                    />
+                    {t("Согласен передать эти поля для заявки", "I agree to share these fields for the request")}
+                  </label>
+                  <button
+                    type="button"
+                    className={action}
+                    disabled={!valid || !consent}
+                    onClick={() =>
+                      void send({
+                        type: "submit",
+                        form: draft.id,
+                        values,
+                        host: draft.host,
+                        confirm: true,
+                        requestId: crypto.randomUUID(),
+                      })
+                    }
+                  >
+                    {t("Отправить заявку", "Submit request")}
+                  </button>
+                  <button
+                    type="button"
+                    className={control}
+                    onClick={() => {
+                      edit(undefined);
+                      set({});
+                      warn(false);
+                    }}
+                  >
+                    {t("Назад", "Back")}
+                  </button>
+                </fieldset>
+              </>
+            )}
+          </div>
+        </dialog>,
+        document.body,
+      )}
+    </>
+  );
+}
