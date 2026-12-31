@@ -42,9 +42,9 @@ export function useInventory(visibilityOnly = false) {
     enabled: read && !purchasesBlocked && !!session?.id && hub.plugins.some(item => item.game),
     gcTime: 0, staleTime: 0, retry: false, refetchInterval: 30_000,
     queryFn: async ({ signal }) => {
-      const { gameRequest } = await import('@/lib/api-client/extension-game')
+      const { loadGameList } = await import('../extensions/game-list')
       if (!session?.id) return []
-      return (await gameRequest(session.id, { action: 'list' }, signal))?.games ?? []
+      return loadGameList(session.id, signal)
     },
   })
   const tasks = isReadDenied(quests.error) ? [] : availableQuests(quests.data?.quests ?? [], emailEnabled)

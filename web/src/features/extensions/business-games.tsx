@@ -1,6 +1,8 @@
+import { reconcileDrafts } from "./round37";
+import { loadGameList } from "./game-list";
 import { MoveBoard } from "./move-board";
 import { Arcade } from "./arena";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Gamepad2, Gift, Trophy } from "lucide-react";
@@ -9,6 +11,8 @@ import { readFailureStatus } from "@/lib/read-failure";
 import { useAccessMode } from "@/lib/use-access-mode";
 import { subscriptionQueryKeys } from "@/lib/subscription-query-keys";
 import { gameRequest, gameRequestId, type Game, type GameCommand, type GameEvent, type GameReason } from "@/lib/api-client/extension-game";
+
+const GameStudio = lazy(() => import("./game-studio"));
 
 type Locale = "ru" | "en";
 const events: Record<GameEvent, Record<Locale, string>> = {
@@ -115,7 +119,7 @@ function LiveGames({ account, selectedId }: { account: string; selectedId?: stri
     queryKey: key, staleTime: 0, gcTime: 0, retry: false, refetchInterval: 30_000,
     queryFn: async ({ signal }) => {
       try {
-        return (await gameRequest(account, { action: "list" }, signal))?.games ?? [];
+        return await loadGameList(account, signal);
       } catch (error) {
         if (!signal.aborted && readFailureStatus(error) === 409) void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
         throw error;
@@ -123,11 +127,15 @@ function LiveGames({ account, selectedId }: { account: string; selectedId?: stri
     },
   });
   const games = query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined;
+  useEffect(() => {
+    if (games) reconcileDrafts(games);
+  }, [games]);
   // Drop the challenge as soon as the game is revoked or the snapshot no
   // longer matches. Re-enabling the same revision must not revive it.
   if (confirm && !games?.some(game => matchesCharge(confirm, game))) setConfirm(undefined);
   if (!games?.length) {
-    if (failure?.reason !== "network") return null;
+    const interrupted = query.isError && (selectedId || query.data?.some(game => game.studio?.round));
+    if (!interrupted && failure?.reason !== "network") return null;
     return <div className="mb-5 grid gap-2" lang={locale}>
       <p role="alert" className={muted}>{errors.network[locale]}</p>
       <button type="button" className={secondary} disabled={query.isFetching} onClick={() => void query.refetch()}>
@@ -232,7 +240,7 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
       <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
     </summary>
     <div className="mt-4 grid min-w-0 gap-4 motion-safe:animate-in motion-safe:fade-in" aria-busy={locked}>
-      {!game.arena?.round && <p dir="auto" className={muted}>{game.message[locale]}</p>}
+      {!game.arena?.round && !game.studio?.round && <p dir="auto" className={muted}>{game.message[locale]}</p>}
       {!game.joined ? <>
         {game.requiresSubscription && <label className="grid min-w-0 gap-2 text-sm font-medium">
           {ru ? "Подписка для игры" : "Subscription for this game"}
@@ -258,17 +266,25 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
           onClick={() => act("join")}>{ru ? "Присоединиться" : "Join game"}</button>
       </> : <>
         {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
-        {!game.arena?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
+        {!game.arena?.round && !game.studio?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
           {game.state.map((value, i) => <div key={i} className="min-w-0 rounded-[var(--radius-card)] bg-(--color-surface-high) px-2 py-3 text-center">
             <dt className="text-xs text-(--brand-muted-foreground)"><bdi>{game.labels[i][locale]}</bdi></dt>
             <dd className="mt-1 text-lg font-semibold tabular-nums text-(--brand-ink-text)">{value.toLocaleString(locale)}</dd>
           </div>)}
         </dl>}
         <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
-          <span>{game.arena ? (ru ? "Осталось серий" : "Rounds left") : (ru ? "Осталось ходов" : "Turns left")} · {game.remaining}</span>
+          <span>{game.arena || game.studio ? (ru ? "Осталось серий" : "Rounds left") : (ru ? "Осталось ходов" : "Turns left")} · {game.remaining}</span>
           {game.points !== null && <span>{ru ? "Баланс баллов" : "Point balance"} · {game.points.toLocaleString(locale)}</span>}
         </div>
-        {game.arena ? <Arcade arena={game.arena} ru={ru} remaining={game.remaining} pending={locked}
+        {game.studio ? <Suspense fallback={<p role="status" className={muted}>{ru ? "Подготовка поля…" : "Loading board…"}</p>}>
+          <GameStudio studio={game.studio} gameId={game.id} revision={game.revision} locale={locale}
+            remaining={game.remaining} pending={locked}
+            start={sceneId => onSend({ action: "start", sceneId, id: game.id, revision: game.revision,
+              subscriptionId: game.subscriptionId, sequence: game.sequence, requestId: gameRequestId() })}
+            finish={(roundId, samples) => onSend({ action: "finish", id: game.id, revision: game.revision,
+              subscriptionId: game.subscriptionId, sequence: game.sequence, requestId: gameRequestId(), roundId, samples })}
+            claim={() => act("podium")} />
+        </Suspense> : game.arena ? <Arcade arena={game.arena} ru={ru} remaining={game.remaining} pending={locked}
           start={() => act("start")} claim={() => act("podium")}
           finish={(roundId, samples) => onSend({ action: "finish", id: game.id, revision: game.revision,
             subscriptionId: game.subscriptionId, sequence: game.sequence, requestId: gameRequestId(), roundId, samples })} />
@@ -292,12 +308,16 @@ function GamePanel({ game, locale, locked, confirm, cancel, onSend, failure, exp
           <div className="min-w-0"><p className={muted}>{ru ? "Последняя награда" : "Last reward"}</p>
             <bdi>{game.last.label[locale]}</bdi>
             <p className="font-semibold tabular-nums">{awardDetail(game.last, locale)}</p>
-            {game.last.promoCode && <p><code className="select-all">{game.last.promoCode}</code></p>}
+            {game.last.promoCode && <>
+              <p><code className="select-all break-all">{game.last.promoCode}</code></p>
+              <p className={muted}>{ru ? "Код сохранён в уведомлениях. Срок действия — 30 дней." :
+                "Saved in your notifications. The code is valid for 30 days."}</p>
+            </>}
           </div>
         </div>}
         {!!game.leaders.length && <details>
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-            <Trophy aria-hidden className="size-4" />{ru ? "Рейтинг" : "Leaderboard"}
+            <Trophy aria-hidden className="size-4" />{game.studio?.config.tournament ? (ru ? "Общий рейтинг" : "All-time leaderboard") : (ru ? "Рейтинг" : "Leaderboard")}
           </summary>
           <ol className="space-y-2 text-sm">
             {game.leaders.map(({ rank, score, self }) => <li key={rank} className="flex justify-between gap-3 tabular-nums">

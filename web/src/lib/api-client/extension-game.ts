@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { studioView37, type Sample37 } from "./studio37";
 import { apiClient } from "./transport";
 
 const event = z.enum(["registration", "firstPurchase", "renewal", "addon", "referral", "login",
@@ -9,6 +10,7 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
+  studio: studioView37.optional(),
   board: z.strictObject({
     columns: z.int().min(1).max(5),
     actions: z.array(z.strictObject({
@@ -43,7 +45,9 @@ const game = z.object({
   remaining: number, points: number.nullable(),
   leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
   last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
-}).refine(g => !g.board || (!g.arena && g.board.actions.length === g.moves.length));
+}).refine(g => (!g.board || (!g.arena && g.board.actions.length === g.moves.length)) &&
+  (!g.studio || (!g.arena && !g.board && g.moves.length === 2 && g.moves.every(move => move.cost === 0) &&
+    (g.joined || (!g.studio.round && g.studio.rank === null)))));
 const reply = z.object({
   games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
   reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),
@@ -55,7 +59,8 @@ export type GameReason = z.infer<typeof reason>;
 export type GameCommand = {
   action: "join" | "leave" | "move" | "start" | "finish" | "podium";
   roundId?: string;
-  samples?: [number, number, number][];
+  samples?: [number, number, number][] | Sample37[];
+  sceneId?: string;
   id: string;
   revision: number;
   sequence: number;

@@ -151,6 +151,7 @@ it("confirms a paid turn separately, preserves the request ID, prevents double t
     expect(h.post.mock.calls[3][1]).toEqual({ ...fresh as object, confirmation: "opaque-second" });
     expect(h.element.textContent).toContain("Last reward");
     expect(h.element.textContent).toContain("Promo code for extra days · 1");
+    expect(h.element.textContent).toContain("Saved in your notifications");
     expect(h.element.textContent).toContain("LOCAL_DEMO");
     expect(h.element.textContent).not.toContain("Confirm charge");
   } finally { await h.close(); }

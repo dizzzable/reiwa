@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { sample37, studioView37 } from "./studio37.js";
 import { firstAnswer } from "../../infrastructure/config-versions/within-budget.js";
 
 const accountId = z.string().min(1).max(96);
@@ -6,10 +7,14 @@ const command = { accountId, id: z.uuid(), revision: z.int().positive(), sequenc
   subscriptionId: z.string().min(1).max(96).nullable(), requestId: z.uuid() };
 export const input35 = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('list'), accountId }),
-  z.strictObject({ action: z.literal('start'), ...command }),
+  z.strictObject({ action: z.literal('start'), ...command, sceneId: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/).optional() }),
   z.strictObject({ action: z.literal('podium'), ...command }),
   z.strictObject({ action: z.literal('finish'), ...command, roundId: z.uuid(),
-    samples: z.array(z.tuple([z.int().min(0).max(1000), z.int().min(0).max(1000), z.int().min(0).max(180000)])).min(1).max(240) }),
+    samples: z.union([
+      z.array(z.tuple([z.int().min(0).max(1000), z.int().min(0).max(1000), z.int().min(0).max(180000)])).min(1).max(240),
+      z.array(sample37).min(1).max(200).refine(rows =>
+        rows.every((row, i) => row[4] <= row[5] && (!i || (row[4] >= rows[i - 1]![5] && row[5] - rows[i - 1]![5] >= 100)))),
+    ]) }),
   z.strictObject({ action: z.literal('leave'), ...command }),
   z.strictObject({ action: z.literal('join'), ...command }),
   z.strictObject({ action: z.literal('move'), ...command, move: z.int().min(1).max(8),
@@ -29,6 +34,7 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
+  studio: studioView37.optional(),
   board: z.strictObject({
     columns: z.int().min(1).max(5),
     actions: z.array(z.strictObject({
@@ -63,7 +69,9 @@ const game = z.object({
   remaining: number, points: number.nullable(),
   leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
   last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
-}).refine(g => !g.board || (!g.arena && g.board.actions.length === g.moves.length));
+}).refine(g => (!g.board || (!g.arena && g.board.actions.length === g.moves.length)) &&
+  (!g.studio || (!g.arena && !g.board && g.moves.length === 2 && g.moves.every(move => move.cost === 0) &&
+    (g.joined || (!g.studio.round && g.studio.rank === null)))));
 const reply = z.object({
   games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
   reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),
