@@ -1,3 +1,4 @@
+import { ProfileCatalog } from "./catalog70";
 import { reconcileDrafts } from "./round37";
 import { loadGameList } from "./game-list";
 import { platformProvider } from "@/lib/api-client/platform50";
@@ -33,7 +34,7 @@ class RuntimeBoundary extends Component<{ locale: Locale; children: ReactNode },
 }
 type Placement = Exclude<NonNullable<Game["runtime"]>["placements"][number], "admin">;
 type GameSelection = {
-  selectedId?: string; selectedRevision?: number; placement?: Placement; preferred?: string;
+  selectedId?: string; selectedRevision?: number; catalog?: boolean; route?: string; placement?: Placement; preferred?: string;
   replacement?: {revision:number; onReadyChange:(ready:boolean) => void};
 };
 const events: Record<GameEvent, Record<Locale, string>> = {
@@ -50,6 +51,12 @@ const events: Record<GameEvent, Record<Locale, string>> = {
   schedule: { ru: "запуск по расписанию", en: "scheduled run" },
 };
 
+const sharedEvents = {
+  purchaseConfirmed:{ru:"подтверждение покупки",en:"purchase confirmation"},
+  paymentReversed:{ru:"отмена платежа",en:"payment reversal"},
+  planChanged:{ru:"смена тарифа",en:"plan change"},
+  supportReply:{ru:"ответ поддержки",en:"support reply"},
+};
 const errors: Record<Exclude<GameReason, "confirm"> | "network", Record<Locale, string>> = {
   age: { ru: "Пока не хватает стажа в сервисе.", en: "Your account is too new to play." },
   paid: { ru: "Нужна оплаченная подписка.", en: "A paid subscription is required." },
@@ -108,12 +115,19 @@ function visible() {
   return navigator.onLine && !document.hidden;
 }
 
-export default function BusinessGames({ selectedId, selectedRevision, preferred, replacement, placement = "profile" }: GameSelection = {}) {
+export default function BusinessGames({ selectedId, selectedRevision, preferred, replacement, catalog, route, placement = "profile" }: GameSelection = {}) {
   const { session } = useSession();
   const { known, restricted, purchasesBlocked } = useAccessMode();
   const show = useSyncExternalStore(subscribe, visible, () => false);
   if (!show || !known || restricted || purchasesBlocked || session?.isBlocked || !session?.id) return null;
-  return <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId} selectedRevision={selectedRevision} replacement={replacement} placement={placement} />;
+  const account = session.id;
+  return <>
+    {!selectedId && placement === "profile" && <ProfileCatalog key={session.id + (preferred ?? "")} preferred={preferred}
+      render={(item,linked) => <LiveGames key={item.id + ":" + item.revision} account={account}
+        selectedId={item.id} selectedRevision={item.revision} catalog route={linked ? route : undefined} />} />}
+    <LiveGames key={session.id} account={session.id} preferred={preferred} selectedId={selectedId}
+      selectedRevision={selectedRevision} catalog={catalog} replacement={replacement} placement={placement} />
+  </>;
 }
 
 type Confirmation = { command: GameCommand; cost: number; label: Game["title"] };
@@ -127,11 +141,13 @@ function matchesCharge({ command, cost, label }: Confirmation, game: Game) {
     move?.cost === cost && move.label.ru === label.ru && move.label.en === label.en;
 }
 
-function LiveGames({ account, selectedId, selectedRevision, preferred, replacement, placement = "profile" }: GameSelection & { account: string }) {
+function LiveGames({ account, selectedId, selectedRevision, preferred, replacement, catalog, route, placement = "profile" }: GameSelection & { account: string }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith("ru") ? "ru" : "en";
   const client = useQueryClient();
-  const key = ["extensions", "business-games", account] as const;
+  const app = catalog && selectedId && selectedRevision ? {id:selectedId, revision:selectedRevision} : undefined;
+  const key = app ? ["extensions", "catalog-app", account, app.id, app.revision] as const :
+    ["extensions", "business-games", account] as const;
   const [confirm, setConfirm] = useState<Confirmation>();
   const [failure, setFailure] = useState<Failure>();
   const [pending, setPending] = useState(false);
@@ -145,7 +161,7 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
       (!selectedId || selectedId === game.id) && (opened[game.id] ?? !!selectedId)) ? 8_000 : 30_000,
     queryFn: async ({ signal }) => {
       try {
-        return await loadGameList(account, signal, client.getQueryData<Game[]>(key));
+        return await loadGameList(account, signal, client.getQueryData<Game[]>(key), app);
       } catch (error) {
         if (!signal.aborted && readFailureStatus(error) === 409) void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
         throw error;
@@ -158,12 +174,13 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
     (selectedRevision === undefined || game.revision === selectedRevision) &&
     (game.runtime ? game.runtime.placements.includes(placement) : placement === "profile" || placement === "bonuses"));
   useEffect(() => {
-    if (games) reconcileDrafts(games);
-  }, [games]);
+    if (games && !catalog) reconcileDrafts(games);
+  }, [games,catalog]);
   // Drop the challenge as soon as the game is revoked or the snapshot no
   // longer matches. Re-enabling the same revision must not revive it.
   if (confirm && !placed?.some(game => matchesCharge(confirm, game))) setConfirm(undefined);
   if (!placed?.length) {
+    if (catalog && query.isLoading) return <p role="status" className={muted}>{locale === "ru" ? "Загрузка…" : "Loading…"}</p>;
     const interrupted = query.isError && (selectedId || query.data?.some(game => game.studio?.round));
     if (selectedId && selectedRevision && games) return <p role="status" className={muted}>
       {locale === "ru" ? "Плагин изменён или отключён. Откройте раздел ещё раз."
@@ -171,9 +188,10 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
     </p>;
     if (!interrupted && failure?.reason !== "network") return null;
     return <div className="mb-5 grid gap-2" lang={locale}>
-      <p role="alert" className={muted}>{errors.network[locale]}</p>
+      <p role="alert" className={muted}>{catalog ? (locale === "ru" ? "Не удалось получить приложение." : "Could not load the app.") : errors.network[locale]}</p>
       <button type="button" className={secondary} disabled={query.isFetching} onClick={() => void query.refetch()}>
-        {locale === "ru" ? "Проверить состояние игры" : "Check game status"}
+        {catalog ? (locale === "ru" ? "Попробовать снова" : "Try again") :
+          (locale === "ru" ? "Проверить состояние игры" : "Check game status")}
       </button>
     </div>;
   }
@@ -240,11 +258,11 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
   const focus = placement === "profile" && preferred && placed.find(item =>
     item.runtime?.platform?.fullstack && preferred === item.id + "." + item.revision);
   if (focus) placed.unshift(...placed.splice(placed.indexOf(focus), 1));
-  const apps = placed.some(item => item.runtime?.platform?.ui === "dom");
+  const apps = placed.some(item => item.sdk70 ? item.app : item.runtime?.platform?.ui === "dom");
   return <section className="mb-5 grid gap-3" lang={locale}
     aria-label={apps ? (locale === "ru" ? "Приложения и игры" : "Apps and games") : (locale === "ru" ? "Игры" : "Games")}>
     {placed.map(game => {
-      return <GamePanel embedded={!!selectedId}
+      return <GamePanel embedded={!!selectedId} route={catalog && game.sdk70 ? route : undefined}
         onReadyChange={selectedId === game.id && game.joined && game.runtime?.platform?.replace &&
           game.runtime.platform.fullstack && replacement?.revision === game.revision ? replacement.onReadyChange : undefined}
         expanded={opened[game.id] ?? (!!selectedId || focus === game)} key={game.id + ":" + game.revision} game={game} locale={locale}
@@ -259,7 +277,8 @@ function LiveGames({ account, selectedId, selectedRevision, preferred, replaceme
   </section>;
 }
 
-function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform, onReadyChange }: {
+function GamePanel({ embedded, route, game, locale, locked, confirm, cancel, onSend, failure, expanded, onOpen, receivedAt, onPlatform, onReadyChange }: {
+  route?:string;
   onReadyChange?: (ready:boolean) => void;
   onPlatform?: PlatformProvider;
   embedded: boolean; expanded: boolean; onOpen: (open: boolean) => void; receivedAt: number;
@@ -267,7 +286,7 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
   onSend: (command: GameCommand) => void; failure?: keyof typeof errors;
 }) {
   const ru = locale === "ru";
-  const app = game.runtime?.platform?.ui === "dom";
+  const app = game.sdk70 ? game.app === true : game.runtime?.platform?.ui === "dom";
   const compact = embedded && app;
   const Icon = app ? AppWindow : Gamepad2;
   const [selected, setSelected] = useState("");
@@ -329,7 +348,12 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
             : "Other participants can see shared plugin data."}</p>}
           {game.runtime?.platform?.checkout && <p>{ru ? "Плагин может реагировать на начало покупки или продления ещё до оплаты."
             : "This plugin can respond when you start a purchase or renewal, before payment."}</p>}
-          {game.runtime?.platform?.webhook && <p>{ru ? "О выбранных событиях оператор может отправлять уведомления во внешнюю систему."
+          {!!game.runtime?.platform?.integrations?.length && <p>{ru
+            ? "Отправленные поля формы будут переданы внешнему сервису."
+            : "Submitted form fields will be sent to an external service."} <bdi>{game.runtime.platform.integrations.join(", ")}</bdi></p>}
+          {!!game.runtime?.platform?.webhookEvents?.length && <p>{ru ? "События для внешнего сервиса — " : "Events sent to the external service — "}
+            {game.runtime.platform.webhookEvents.map(event => sharedEvents[event][locale]).join(", ")}.</p>}
+          {game.runtime?.platform?.webhook && !game.runtime.platform.webhookEvents?.length && <p>{ru ? "О выбранных событиях оператор может отправлять уведомления во внешнюю систему."
             : "The operator can notify an external service of selected events."}</p>}
           {!!reads.length && <p>{app ? (ru ? "Приложение получит " : "The app will receive ") :
             (ru ? "Игра получит " : "The game will receive ")}{reads.join(", ")}.</p>}
@@ -356,7 +380,7 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
           <div className="min-w-0" hidden={!!confirm && !!game.runtime.platform}>
           <Runtime40 key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
             remaining={game.remaining} onPlatform={onPlatform}
-            onReadyChange={onReadyChange}
+            application={game.sdk70 ? !!game.app : undefined} initialRoute={route} onReadyChange={onReadyChange}
             paidMoves={game.moves.flatMap((move, i) => move.cost ? [i + 1] : [])}
             sequence={game.sequence} locked={locked || !!confirm} moveCount={game.moves.length} receivedAt={receivedAt}
             onMove={(move, values) => onSend({
@@ -431,7 +455,9 @@ function GamePanel({ embedded, game, locale, locked, confirm, cancel, onSend, fa
           {app ? (ru ? "Отозвать доступ" : "Revoke access") : (ru ? "Выйти из игры" : "Leave game")}
         </button>
       </>}
-      {failure && <p role="alert" className={muted}>{errors[failure][locale]}</p>}
+      {failure && <p role="alert" className={muted}>{app && game.sdk70 && !["subscription","paid"].includes(failure)
+          ? (ru ? "Действие недоступно. Проверьте условия и обновите приложение." : "Action unavailable. Check your eligibility and reload the app.")
+          : errors[failure][locale]}</p>}
     </div>
   </details>;
 }

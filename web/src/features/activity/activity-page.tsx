@@ -31,7 +31,7 @@ function Shortcuts() {
       <Badge className="size-5 shrink-0 text-(--brand-ink-text)" aria-hidden />
     </header>
     {game && typeof game !== 'string' ? <Suspense fallback={<p>{t('activity.loading')}</p>}>
-      <BusinessGames selectedId={game.id} placement="bonuses" />
+      <BusinessGames selectedId={game.id} selectedRevision={game.catalogRevision} catalog={!!game.catalogRevision} placement="bonuses" />
     </Suspense> : <div className="rewards-grid" data-layout={hub.layout}>
       {items.map(item => typeof item !== 'string' ? <PluginLink key={item.id} tab={item} labeled /> :
         item === 'promo' ? <Link key={item} to="/promo" className={cn(activityTile, promo.effectClass)} style={promo.wrapperStyle} data-motion-action="">

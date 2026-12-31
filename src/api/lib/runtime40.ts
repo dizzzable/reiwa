@@ -32,9 +32,13 @@ export function reply50(value: unknown) {
 }
 export const runtimeView40 = z.strictObject({
   platform: z.strictObject({
+    webhookEvents:z.array(z.enum(["purchaseConfirmed","paymentReversed","planChanged","supportReply"]))
+      .min(1).max(4).refine(items=>new Set(items).size===items.length).optional(),
+    integrations:z.array(z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/))
+      .min(1).max(16).refine(hosts => new Set(hosts).size === hosts.length).optional(),
     checkout: z.literal(true).optional(), fullstack: z.literal(true).optional(), replace: z.literal(true).optional(),
     ui: z.enum(["dom", "canvas", "hybrid"]), routes, readonly: routes, shared:z.boolean(), webhook:z.boolean(),
-  }).refine(view => (view.fullstack || (!view.replace && view.routes.length <= 24)) && view.readonly.every(name => view.routes.includes(name))).optional(),
+  }).refine(view => (view.fullstack || (!view.replace && !view.integrations && !view.webhookEvents && view.routes.length <= 24)) && view.readonly.every(name => view.routes.includes(name))).optional(),
   tournament: z.strictObject({
     days: z.int().min(1).max(90), scoring: z.enum(["best", "sum"]),
     startsOn: z.iso.date().refine(day => day >= "1970-01-01").optional(),

@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { directory70 } from '@/lib/api-client/catalog70'
+import { apiClient } from '@/lib/api-client/transport'
+import { ProfileCatalog } from '@/features/extensions/catalog70'
+import { acquireRuntime, releaseRuntime, platformBridge, safeRoute70, snapshot, type RuntimeProps } from '@/features/extensions/runtime40/bridge'
+
+vi.mock('react-i18next',()=>({useTranslation:()=>({i18n:{language:'en'}})}))
+afterEach(()=>{ vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
+const item=(index:number)=>({
+  id:'54cd745f-499c-49dd-a4e7-'+String(index).padStart(12,'0'),
+  revision:2,title:{ru:'Путеводитель '+index,en:'Guide '+index},kind:'app',places:['profile','support'],
+  sections:[{place:'support',position:'before',order:15,replace:false}],
+})
+const items=Array.from({length:24},(_,i)=>item(i))
+it('projects only bounded metadata, screens and local routes',()=>{
+  expect(directory70.parse({version:1,items}).items).toHaveLength(24)
+  for(const invalid of [[...items,item(24)],[items[0],items[0]],[{...item(0),js:'unapproved'}],
+    [{...item(0),places:['login']}],[{...item(0),sections:[]}]])
+    expect(directory70.safeParse({version:1,items:invalid}).success).toBe(false)
+  expect(safeRoute70('/help/android')).toBe('/help/android')
+  for(const invalid of ['//host','/a//b','/../auth','/a?token','https://invalid.test','/x#hash','/'+'x'.repeat(96)])
+    expect(safeRoute70(invalid)).toBe('/')
+})
+
+it('loads one selected item, paginates without loading programs and ignores a stale deep link', async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true)
+  vi.useFakeTimers()
+  const directory=vi.spyOn(apiClient,'request').mockResolvedValue({data:{version:1,items}})
+  const render=vi.fn((row:{id:string},linked:boolean)=><b>{linked?'linked':row.id}</b>)
+  const client=new QueryClient()
+  const el=document.createElement('main')
+  const root=createRoot(el)
+  const show=async(preferred:string)=>{
+    await act(async()=>root.render(<QueryClientProvider client={client}>
+      <ProfileCatalog preferred={preferred} render={render}/></QueryClientProvider>))
+    await act(async()=>vi.advanceTimersByTimeAsync(50).then(()=>undefined))
+  }
+  const hit=async(label:string)=>act(async()=>{
+    const button=[...el.querySelectorAll('button')].find(e=>e.textContent?.includes(label))
+    expect(button).toBeTruthy()
+    button!.click()
+  })
+  try{
+    await show(items[23].id+'.1')
+    expect(el.textContent).not.toContain('Guide 23')
+    await hit('Next')
+    expect(el.textContent).toContain('2 / 6')
+    expect(render).not.toHaveBeenCalled()
+    await show(items[23].id+'.2')
+    expect(render).not.toHaveBeenCalled()
+    await hit('Guide 23')
+    expect(el.textContent).toContain('linked')
+    directory.mockResolvedValue({data:{version:1,items:items.slice(0,23)}})
+    await act(async()=>{ await client.invalidateQueries() })
+    await act(async()=>vi.advanceTimersByTimeAsync(50).then(()=>undefined))
+    expect(el.textContent).not.toContain('linked')
+  }finally{ await act(async()=>root.unmount());client.clear() }
+})
+
+it('reserves two workers and three combined watch streams, releasing every slot once',()=>{
+  const keys=[Symbol(),Symbol(),Symbol()]
+  try {
+    expect(keys.map(acquireRuntime)).toEqual([true,true,false])
+    releaseRuntime(keys[0]); expect(acquireRuntime(keys[2])).toBe(true)
+  } finally {keys.forEach(releaseRuntime)}
+  const app={js:'',html:'',css:'',width:320,height:200,audio:false,surface:'2d' as const,inputs:[],
+    platform:{fullstack:true as const,ui:'dom' as const,routes:['list'],readonly:['list'],shared:false,webhook:false}}
+  const api=vi.fn(async (_call,signal:AbortSignal)=>new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve())))
+  const props:RuntimeProps={app,locale:'en',state:[],remaining:1,locked:false,onPlatform:api}
+  const create=()=>platformBridge({postMessage:vi.fn()} as unknown as MessagePort,()=>props)
+  const a=create(), b=create()
+  const cmd={type:'api',route:'list',args:[],intervalMs:8000,stamp:snapshot(props).stamp}
+  try {
+    a.request({...cmd,ticket:1});a.request({...cmd,ticket:2})
+    b.request({...cmd,ticket:1});b.request({...cmd,ticket:2})
+    expect(api).toHaveBeenCalledTimes(3)
+    a.close();a.close();b.request({...cmd,ticket:3});expect(api).toHaveBeenCalledTimes(4)
+  } finally {a.close();b.close()}
+})

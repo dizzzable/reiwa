@@ -143,7 +143,7 @@ const runtimeSlots = {
   support: 'cabinet.support', referrals: 'cabinet.referrals', transactions: 'cabinet.settings.transactions',
   notifications: 'cabinet.settings.notifications', faq: 'cabinet.settings.faq', promo: 'cabinet.promo', events: 'cabinet.events',
 } as const
-export type PlacementNotice = ProfileNotice & { replace?: true; runtime?: keyof typeof runtimeSlots; app?: StudioApp; revision?: number; home?: { cabinet?: HomeActions }; placement?: { position: 'before' | 'after'; order: number } };
+export type PlacementNotice = ProfileNotice & { catalog?: true; replace?: true; runtime?: keyof typeof runtimeSlots; app?: StudioApp; revision?: number; home?: { cabinet?: HomeActions }; placement?: { position: 'before' | 'after'; order: number } };
 
 // Suppress route-change bursts on older panels, not the next regular poll.
 // An obsolete or cancelled request must never switch off a newer dashboard.
@@ -162,6 +162,7 @@ export async function getPlacementNotices(slot: string, signal: AbortSignal): Pr
   if (!Array.isArray(data) || data.length > 4) return [];
   return data.filter((card): card is PlacementNotice => card?.component === 'notice' && typeof card.id === 'string' &&
     localized(card.title) && localized(card.message) && ['info', 'success', 'warning'].includes(card.tone) &&
+    card.catalog === undefined &&
     (card.placement === undefined || (Number.isSafeInteger(card.placement?.order) && card.placement.order >= 0 &&
       card.placement.order <= 99 && ["before","after"].includes(card.placement.position))) &&
     (card.replace === undefined || (card.runtime !== undefined && card.replace === true)) &&

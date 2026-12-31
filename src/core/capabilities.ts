@@ -206,6 +206,11 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     implementedBy: 'web/src/features/extensions/arena.tsx',
   },
   {
+    id: 'web.extension-catalog-v70',
+    since: '0.9.7.77',
+    implementedBy: 'web/src/features/extensions/catalog70.tsx',
+  },
+  {
     id: 'web.extension-fullstack-v60',
     since: '0.9.7.77',
     implementedBy: 'web/src/features/extensions/runtime40/index.tsx',

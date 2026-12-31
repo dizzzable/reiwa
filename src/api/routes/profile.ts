@@ -5,6 +5,7 @@ import type { SessionStore } from "../../lib/session-store.js";
 import type { ReiwaConfig } from "../../config.js";
 import { resolveClientIp } from "../lib/client-ip.js";
 import { readGame35, input35, legacyGameAccount } from '../lib/game35.js';
+import { directory70 } from "../lib/catalog70.js";
 import { platform50, pluginSessionValid } from "../lib/platform50.js";
 import { readTabs, tabAnswer, entrySlots, sectionSlots, placementReader, extensionComputeInput, readExtensionCompute, extensionFlowInput, readExtensionFlow, profileNoticeReader, readExtensionPoints } from "../lib/profile-notices.js";
 import { createFlexibleSessionMiddleware, createOptionalSessionMiddleware } from "../middleware/session.js";
@@ -125,6 +126,22 @@ export function createProfileRouter(deps: {
   router.post("/me/extension-platform/live", requireSession, requireFreshSession,
     platform50(adminClient, sessionStore, pluginEnabled, true));
 
+  // Only short, common display metadata. No program, private account data
+  // or acceptance is loaded here. Older panels return an empty directory.
+  router.get("/me/extension-catalog", requireSession, async (req:AuthRequest,res) => {
+    res.set("Cache-Control", "private, no-store");
+    const empty = {version:1,items:[]};
+    try {
+      if (!adminClient || !await panelCapabilities.can(PANEL_CAPABILITY.extensionCatalog)) return res.json(empty);
+      const identity = resolveUserIdentity(req);
+      if (!hasUserIdentity(req)) return res.status(401).json(null);
+      const response = await adminClient.user.getExtensionGame(
+        identity.userId ? {userId:identity.userId} : {telegramId:identity.telegramId!}, {action:"catalog"});
+      const result = directory70.safeParse((response as {catalog?:unknown}|null)?.catalog);
+      return res.json(result.success ? result.data : empty);
+    } catch { return res.status(503).json(null); }
+  });
+
   router.post("/me/extension-game", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
     res.set("Cache-Control", "private, no-store");
     const input = input35.safeParse(req.body);
@@ -135,11 +152,14 @@ export function createProfileRouter(deps: {
       // Another tab can switch the cookie while this screen still shows the
       // previous player. Pin both reads and commands to the authenticated ID.
       const { accountId, ...command } = input.data;
+      if (command.action === "open" && !await panelCapabilities.can(PANEL_CAPABILITY.extensionCatalog)) return res.json(null);
       const userId = identity.userId ?? (identity.telegramId
         ? await legacyGameAccount(adminClient.user.getSession({ telegramId: identity.telegramId }))
         : undefined);
       if (!userId || accountId !== userId) return res.status(409).json(null);
       const result = await readGame35(adminClient.user.getExtensionGame({ userId }, command));
+      if (command.action === "open" && result?.games.some(game =>
+        !game.sdk70 || game.id !== command.id || game.revision !== command.revision)) return res.json(null);
       // A list or move response can include an approved program, private
       // progress or a charge challenge. Drop it if the account changed.
       if (result && (!await pluginEnabled() || !await pluginSessionValid(req, userId, adminClient, sessionStore))) {

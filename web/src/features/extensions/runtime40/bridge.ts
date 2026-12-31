@@ -38,12 +38,30 @@ export type RuntimeProps = {
   locked: boolean;
   moveCount?: number;
   paidMoves?: readonly number[];
+  initialRoute?: string;
+  application?: boolean;
   onReadyChange?: (ready: boolean) => void;
   sequence?: number;
   receivedAt?: number;
   onMove?: (move: number, values: number[]) => void;
   onPlatform?: PlatformProvider;
 };
+
+// Shared across every mounted guest in this document. The BFF also enforces
+// a per-account quota across browser tabs and a server-wide stream budget.
+let liveWatches = 0;
+const workers = new Set<symbol>();
+export function acquireRuntime(id: symbol) {
+  if (workers.has(id)) return true;
+  if (workers.size >= 2) return false;
+  workers.add(id);
+  return true;
+}
+export function releaseRuntime(id: symbol) { workers.delete(id); }
+
+export function safeRoute70(value?: string) {
+  return typeof value === "string" && /^\/[A-Za-z0-9_/-]{0,95}$/.test(value) && !value.includes("//") ? value : "/";
+}
 
 // Keep host authority (account, installation and revision) in a closure. The
 // frame may choose only a declared route and up to eight scalar arguments.
@@ -54,7 +72,7 @@ export function platformBridge(port: MessagePort, props: () => RuntimeProps) {
   function stop(ticket: number) {
     pending.get(ticket)?.abort();
     pending.delete(ticket);
-    watches.delete(ticket);
+    if (watches.delete(ticket)) liveWatches--;
   }
   function request(data: Record<string, unknown>) {
     const {type,ticket,route,args,intervalMs,stamp} = data;
@@ -71,7 +89,7 @@ export function platformBridge(port: MessagePort, props: () => RuntimeProps) {
     if (!app || !p.onPlatform || document.hidden || !navigator.onLine || times.length >= 10 ||
       typeof route !== "string" || !app.routes.includes(route) || stamp !== snapshot(p).stamp ||
       typeof intervalMs !== "number" || !Number.isInteger(intervalMs) ||
-      (intervalMs !== 0 && (!reading || intervalMs < 8_000 || intervalMs > 60_000 || watches.size >= 3)) ||
+      (intervalMs !== 0 && (!reading || intervalMs < 8_000 || intervalMs > 60_000 || liveWatches >= 3)) ||
       pending.size >= 6 || (!reading && p.locked) ||
       !Array.isArray(args) || args.length > 8 || !args.every(v =>
         typeof v === "boolean" || (typeof v === "string" && v.length <= 256 && !v.includes("\0") &&
@@ -80,7 +98,7 @@ export function platformBridge(port: MessagePort, props: () => RuntimeProps) {
     times.push(now);
     const controller = new AbortController();
     pending.set(ticket,controller);
-    if (intervalMs) watches.add(ticket);
+    if (intervalMs) { watches.add(ticket); liveWatches++; }
     const deliver = (result: PlatformRows | null) => {
       if (pending.get(ticket) !== controller || controller.signal.aborted) return;
       const current = props().app.platform;

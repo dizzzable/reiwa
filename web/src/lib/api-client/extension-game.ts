@@ -11,6 +11,7 @@ const number = z.int().nonnegative();
 const text = z.string().min(1).max(1000);
 const localized = z.object({ ru: text, en: text });
 const game = z.object({
+  sdk70:z.literal(true).optional(), app:z.literal(true).optional(),
   runtime: runtimeView40.optional(),
   studio: studioView37.optional(),
   board: z.strictObject({
@@ -39,22 +40,27 @@ const game = z.object({
   }).refine(a => !a.round || (a.round.targets.length === a.shots && a.round.targets.every(i => i < a.targets.length) &&
     a.round.deadline === a.round.start + a.seconds * 1000)).optional(),
   id: z.uuid(), revision: z.int().positive(), sequence: number, title: localized, message: localized,
-  moves: z.array(z.object({ label: localized, cost: number.max(1_000_000) })).min(1).max(8),
+  moves: z.array(z.object({ label: localized, cost: number.max(1_000_000) })).max(8),
   events: z.array(event).max(11), readUser: z.boolean(), readSubscription: z.boolean(),
   joined: z.boolean(), requiresSubscription: z.boolean(), subscriptionId: text.nullable(),
   subscriptions: z.array(z.object({ id: text, name: text })).max(500),
-  state: z.tuple([number, number, number]), labels: z.tuple([localized, localized, localized]),
+  state: z.tuple([number, number, number]), labels: z.array(localized).max(3),
   remaining: number, points: number.nullable(),
   leaders: z.array(z.object({ rank: number, score: number, self: z.boolean() })).max(100),
   last: z.object({ kind: text, amount: number, label: localized, promoCode: text.optional() }).nullable(),
-}).refine(g => (!g.runtime || (!g.studio && !g.arena && !g.board &&
+}).refine(g => (!g.sdk70 || !!g.runtime?.platform?.fullstack) &&
+  (g.sdk70 || (!g.runtime?.platform?.integrations && !g.runtime?.platform?.webhookEvents)) &&
+  (g.app ? g.sdk70 && !g.moves.length && !g.labels.length && !g.points && !g.last && !g.leaders.length &&
+    !g.runtime?.rooms && !g.runtime?.tournament : g.moves.length > 0 && g.labels.length === 3) &&
+  (!g.runtime || (!g.studio && !g.arena && !g.board &&
     (!g.runtime.tournament || (!g.events.length && g.moves.every(move => move.cost === 0))) &&
     (g.joined || (!g.runtime.js && !g.runtime.unchanged)) && (!g.runtime.rooms || (!g.events.length && !g.readUser && !g.readSubscription)))) &&
   (!g.board || (!g.arena && g.board.actions.length === g.moves.length)) &&
   (!g.studio || (!g.arena && !g.board && g.moves.length === 2 && g.moves.every(move => move.cost === 0) &&
     (g.joined || (!g.studio.round && g.studio.rank === null)))));
 const reply = z.object({
-  games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length),
+  games: z.array(game).max(50).refine(rows => new Set(rows.map(g => g.id)).size === rows.length &&
+    (!rows.some(g => g.sdk70) || rows.length === 1)),
   reason: reason.nullable(), confirmation: z.string().min(1).max(4096).optional(),
 });
 
@@ -102,15 +108,17 @@ export function hydrateRuntimes(games: Game[], previous: readonly Game[]) {
   return games;
 }
 
-export async function gameRequest(accountId: string, command: GameCommand | { action: "list" }, signal: AbortSignal,
+export async function gameRequest(accountId: string, command: GameCommand | { action: "list" } | {action:"open"; id:string; revision:number}, signal: AbortSignal,
   previous: readonly Game[] = []) {
-  const hints = command.action === "list" || command.action === "move"
+  const hints = command.action === "list" || command.action === "move" || command.action === "open"
     ? previous.filter(g => g.joined && g.runtime?.js).slice(0, 4) : [];
   const knownRuntimes = hints.map(({ id, revision }) => ({ id, revision }));
   const { data } = await apiClient.post<unknown>("/me/extension-game", { ...command, accountId, ...(knownRuntimes.length && { knownRuntimes }) }, { signal, timeout: 12_000 });
   if (data === null) return null;
   const parsed = reply.safeParse(data);
   if (!parsed.success) throw new Error("Invalid game response");
+  if (command.action === "open" && parsed.data.games.some(g => !g.sdk70 || g.id !== command.id || g.revision !== command.revision))
+    throw new Error("Stale app");
   hydrateRuntimes(parsed.data.games, hints);
   return parsed.data;
 }

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { CatalogPages } from './catalog70'
+import { useCatalog70 } from './catalog-query'
 import { HomeActionLayout } from './home-actions'
 import { useSession } from '@/hooks/use-session'
 import { useAccessMode } from '@/lib/use-access-mode'
@@ -59,7 +61,7 @@ function Launch({ notice, replaceKey, replacing, setReplacement }: {
         {replacing ? (lang === 'ru' ? 'Вернуть стандартный вид' : 'Restore standard view')
           : (lang === 'ru' ? 'Показать вместо раздела' : 'Replace section content')}
       </button>}
-      <Games selectedId={notice.id} selectedRevision={notice.revision} placement={notice.runtime}
+      <Games selectedId={notice.id} selectedRevision={notice.revision} catalog={notice.catalog} placement={notice.runtime}
         replacement={replaceKey && notice.revision ? {revision:notice.revision,onReadyChange} : undefined} />
     </Suspense></div>}
   </section>
@@ -116,7 +118,19 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     enabled: !!slot && live,
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, retry: false, refetchInterval: 30_000,
   })
-  const cards = live && slot && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined
+  const legacy = live && slot && query.isFetchedAfterMount && !query.isError && !query.isPaused ? query.data : undefined
+  const catalog = useCatalog70(!!legacy && !!slot)
+  const cards = legacy && [...legacy]
+  for (const app of catalog ?? []) {
+    const section = app.sections.find(s => slot === (s.place === 'home' ? 'cabinet.dashboard' :
+      s.place === 'subscriptions' ? 'cabinet.subscription' :
+      ['notifications','transactions','faq'].includes(s.place) ? 'cabinet.settings.' + s.place : 'cabinet.' + s.place))
+    if (section) cards?.push({
+      id:app.id, revision:app.revision, catalog:true, component:'notice', runtime:section.place, title:app.title,
+      message:app.title, tone:'info', ...(section.replace && {replace:true as const}),
+      placement:{position:section.position,order:section.order},
+    })
+  }
   // Only a matching live, opted-in worker can offer a temporary switch.
   // Leave native content mounted, preserving forms and navigation on exit.
   const [replacement, setReplacement] = useState<string>()
@@ -130,10 +144,10 @@ export function Placements({ path, children }: { path: string; children: ReactNo
     return rows?.length ? (
       <Suspense fallback={null}>
         <div className="mx-auto w-full max-w-[46rem] px-4 pt-4">
-          {rows.map(card => card.runtime ? <Launch key={slot + ':' + card.id + ':' + card.revision} notice={card}
+          <CatalogPages key={slot + ':' + position} items={rows} render={card => card.runtime ? <Launch key={slot + ':' + card.id + ':' + card.revision} notice={card}
             replaceKey={card === candidate ? replaceKey : undefined} replacing={replacing} setReplacement={setReplacement} /> : card.app ? <StudioView key={card.id + ':' + card.revision} side="cabinet"
             scope={{ id: card.id, revision: card.revision, slot }} app={card.app} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} /> :
-            <NoticeList key={card.id} notices={[card]} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} inline />)}
+            <NoticeList key={card.id} notices={[card]} locale={i18n.language.startsWith('ru') ? 'ru' : 'en'} inline />} />
         </div>
       </Suspense>
     ) : null

@@ -6,11 +6,12 @@ import { useBranding } from '@/lib/branding-provider'
 import { useAccessMode } from '@/lib/use-access-mode'
 import { DEFAULT_HUB } from '@/types/branding'
 import { useSession } from '@/hooks/use-session'
+import { useCatalog70 } from '../extensions/catalog-query'
 import { useTabQuery, type Tab } from '../extensions/tab-query'
 import { availableQuests } from './available-quests'
 import { DEFAULT_HEADER_ACTIONS, type Action } from './hub'
 
-export type ActivityTab = Pick<Tab, 'id' | 'icon' | 'title' | 'total' | 'step'> & { game?: true }
+export type ActivityTab = Pick<Tab, 'id' | 'icon' | 'title' | 'total' | 'step'> & { game?: true; catalogRevision?: number }
 export type Entry = Action | ActivityTab
 
 /** Use the existing per-session queries. Never trust a configured tab id as an access grant. */
@@ -38,6 +39,7 @@ export function useInventory(visibilityOnly = false) {
   const { tabs, query } = useTabQuery(session?.id, read && !!session?.id && hub.plugins.some(item => !item.game), {
     queryKey: ['extensions', 'tabs', session?.id, 'menu'],
   })
+  const catalog = useCatalog70(read && !purchasesBlocked && !!session?.id && hub.plugins.some(item => item.game))
   const games = useQuery({
     queryKey: ['extensions', 'business-games', session?.id],
     enabled: read && !purchasesBlocked && !!session?.id && hub.plugins.some(item => item.game),
@@ -58,7 +60,9 @@ export function useInventory(visibilityOnly = false) {
   for (const { id, position, game } of hub.plugins) {
     const row = game && games.isEnabled && games.isFetchedAfterMount && !games.isError && !games.isPaused
       ? games.data?.find(candidate => candidate.id === id && (!candidate.runtime || candidate.runtime.placements.includes('bonuses'))) : undefined
-    slots.splice(position, 0, game ? row && { game: true, id, title: row.title, icon: 'game', step: 0, total: 0 }
+    const app = game && catalog?.find(candidate => candidate.id === id && candidate.places.includes('bonuses'))
+    slots.splice(position, 0, game ? app ? { game:true, catalogRevision:app.revision, id, title:app.title,
+      icon:app.kind === 'game' ? 'game' : 'book', step:0, total:0 } : row && { game: true, id, title: row.title, icon: 'game', step: 0, total: 0 }
       : tabs?.find(tab => tab.id === id))
   }
   const items = allowed ? slots.filter((item): item is Entry =>

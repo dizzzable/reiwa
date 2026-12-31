@@ -57,6 +57,7 @@ function fixture(signedIn = true, capabilities = ['panel.extension-cards']) {
     }) } as never,
   }));
   return {
+    catalog: () => sendSocketless(app, { method:'GET', url:'/me/extension-catalog' }),
     getExtensionPlacement,
     placement: (url: string) => sendSocketless(app, { method: 'GET', url }),
     getExtensionTabs,
@@ -127,6 +128,26 @@ describe('subscriber notice projection', () => {
     expect(result.status).toBe(409);
     expect(result.body).toBeNull();
     expect(getExtensionGame).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps code out of the SDK 7 directory and opens only the requested current revision', async () => {
+    const current = fixture(true, ['panel.extension-cards','panel.extension-catalog-v70']);
+    const old = fixture();
+    const item = {id:card.id,kind:'app',revision:4,title:card.title,places:['profile'],sections:[]};
+    const catalog = {version:1,items:[item]};
+    const action = {action:'open',id:card.id,revision:4,accountId:'user-a'};
+    current.getExtensionGame.mockResolvedValueOnce({catalog});
+    expect((await current.catalog()).body).toEqual(catalog);
+    expect(current.getExtensionGame).toHaveBeenLastCalledWith({userId:'user-a'},{action:'catalog'});
+    current.getExtensionGame.mockResolvedValueOnce({catalog:{version:1,items:[{...item,js:'secret'}]}});
+    expect((await current.catalog()).body).toEqual({version:1,items:[]});
+    expect((await old.catalog()).body).toEqual({version:1,items:[]});
+    expect((await old.game(action)).body).toBeNull();
+    expect(old.getExtensionGame).not.toHaveBeenCalled();
+    current.getExtensionGame.mockResolvedValueOnce({games:[],reason:null});
+    expect((await current.game(action)).body).toEqual({games:[],reason:null});
+    expect((await current.game({...action,accountId:'other'})).status).toBe(409);
+    expect((await current.game({...action,revision:0})).status).toBe(400);
   });
 
   it('pins answers to the session, projects one step and never relays the solution', async () => {

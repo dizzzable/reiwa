@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JaODlwHSq8xIEHd3LIO6loNNtiOdFBd4amZgmAK7x5I='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vg1fqgRBL1H2o9FsKDWpQiSBX0xseJlKN1v3QEK9IQU='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin SDK 4.0</title>
@@ -138,7 +138,8 @@
       const treeLimit = fullstack ? 131072 : 32768;
       if (fullstack) {
         // Local history only: never navigate the frame, parent or network.
-        const stack = ["/"];
+        const route = event.data.route;
+        const stack = [typeof route === "string" && /^\/[A-Za-z0-9_/-]{0,95}$/.test(route) && !route.includes("//") ? route : "/"];
         const observers = new Set();
         function navigate(path, replace) {
           if (typeof path !== "string" || !/^\/[A-Za-z0-9_/-]{0,95}$/.test(path) || path.includes("//")) fail();
@@ -857,7 +858,7 @@
         send("state", state);
       };
       worker.postMessage({initial, canvas:board, surface:canvas.hidden ? "none" : app.surface,
-        width:app.width, height:app.height, platform, nodes:dynamic ? app.nodes : []},
+        width:app.width, height:app.height, platform, route:app.route, nodes:dynamic ? app.nodes : []},
         board ? [bridge.port2,board] : [bridge.port2]);
       observer = new ResizeObserver(() => {
         if (!closed) host.postMessage({type:"height",height:Math.ceil(document.body.getBoundingClientRect().height)});

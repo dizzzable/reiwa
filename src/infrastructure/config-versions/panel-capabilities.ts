@@ -56,6 +56,7 @@ export const PANEL_CAPABILITY = {
   loginRecovery: 'panel.login-recovery',
   extensionPlacements: 'panel.extension-placements',
   extensionCards: 'panel.extension-cards',
+  extensionCatalog: 'panel.extension-catalog-v70',
 } as const;
 
 /** What one poll heard the panel say about itself. */
