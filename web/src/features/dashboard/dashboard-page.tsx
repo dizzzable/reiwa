@@ -155,14 +155,6 @@ export default function DashboardPage() {
   // shared cache so the connect screen opens with its catalog already in hand.
   const door = useConnectDoor();
 
-  // Capacity for multi-sub Buy gating (effective max folds per-user + global).
-  const { data: actionPolicy } = useQuery({
-    queryKey: subscriptionQueryKeys.actionPolicy(),
-    queryFn: () => getActionPolicy(),
-    enabled: !purchasesBlocked && trialToConvert(allSubsData?.subscriptions) === null,
-    staleTime: 30_000,
-  });
-
   const subscriptions = allSubsData?.subscriptions ?? noSubscriptions;
   const {
     runtimes: provisioningRuntimes,
@@ -236,12 +228,18 @@ export default function DashboardPage() {
       : canonicalActiveSubscription;
   const activeSubscriptionId: string | null =
     activeSubscription?.id ?? null;
-  const { data: activeSubscriptionPolicy } = useQuery({
+  // Every policy includes the account capacity. Wait for the list before
+  // selecting a key so a cold visit never requests both policies. Only the
+  // displayed subscription's reply can drive its renewal and lifetime UI.
+  const { data: actionPolicy } = useQuery({
     queryKey: subscriptionQueryKeys.actionPolicy(activeSubscriptionId),
-    queryFn: () => getActionPolicy(activeSubscriptionId as string),
-    enabled: activeSubscriptionId !== null,
+    queryFn: () => getActionPolicy(activeSubscriptionId ?? undefined),
+    enabled: !denied && (activeSubscriptionId !== null || (
+      !!allSubsData && !purchasesBlocked && trialToConvert(allSubsData.subscriptions) === null
+    )),
     staleTime: 30_000,
   });
+  const activeSubscriptionPolicy = activeSubscriptionId === null ? undefined : actionPolicy;
   const hasCarouselItems = carouselItems.length > 0;
   // A list read never creates a subscription. Cached data (including an empty
   // list) stays usable while refreshing. Only a provisioning receipt animates.

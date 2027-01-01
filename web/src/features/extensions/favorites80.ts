@@ -1,17 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { z } from 'zod/v4'
 import { isAxiosError } from 'axios'
 import { apiClient } from '@/lib/api-client/transport'
 import type { CatalogItem } from '@/lib/api-client/catalog70'
 
 type Target = Pick<CatalogItem,'id'|'revision'>
 export const targetKey = (item:Target) => item.id + '.' + item.revision
-const answer = z.strictObject({
-  accountId:z.string().min(1).max(96),
-  items:z.array(z.strictObject({id:z.uuid(),revision:z.int().positive()})).max(24)
-    .refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length),
-})
 
 async function request(accountId:string,signal:AbortSignal,command?:Target & {enabled:boolean}) {
   const {data}=await apiClient.request<unknown>({
@@ -22,7 +16,8 @@ async function request(accountId:string,signal:AbortSignal,command?:Target & {en
     throw error
   })
   if (data===null && !command) return null // Previous host with no preferences.
-  const result=answer.safeParse(data)
+  const { favoritesReply80 } = await import('@/lib/api-client/catalog70')
+  const result=favoritesReply80.safeParse(data)
   if (!result.success || result.data.accountId!==accountId) throw new Error('Unavailable')
   return result.data.items.map(targetKey)
 }

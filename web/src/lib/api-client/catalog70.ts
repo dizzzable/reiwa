@@ -13,5 +13,11 @@ const item = z.strictObject({
 export const directory70 = z.strictObject({
   version:z.literal(1), items:z.array(item).max(24).refine(rows=>new Set(rows.map(r=>r.id)).size === rows.length),
 });
+export const favoritesReply80 = z.strictObject({
+  accountId:z.string().min(1).max(96),
+  items:z.array(z.strictObject({id:z.uuid(),revision:z.int().positive()})).max(24)
+    .refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length),
+})
+
 export type CatalogItem = z.infer<typeof item>;
 export type CatalogSlot = z.infer<typeof slot>;

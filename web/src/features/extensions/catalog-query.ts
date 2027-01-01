@@ -1,6 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client/transport'
-import { directory70 } from '@/lib/api-client/catalog70'
+import type { CatalogItem } from '@/lib/api-client/catalog70'
+
+// A disabled catalog is still polled by ordinary dashboards. Keep the schema
+// chunk off that path. Never expose a row without the full strict validator.
+export async function catalogItems(data: unknown): Promise<CatalogItem[]> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid catalog')
+  const keys = Object.keys(data)
+  if (
+    keys.length !== 2 || !keys.includes('version') || !keys.includes('items') ||
+    !('version' in data) || data.version !== 1 ||
+    !('items' in data) || !Array.isArray(data.items)
+  ) throw new Error('Invalid catalog')
+  if (data.items.length === 0) return []
+  const { directory70 } = await import('@/lib/api-client/catalog70')
+  return directory70.parse(data).items
+}
 
 class CatalogWarming extends Error {}
 
@@ -18,7 +33,7 @@ export function useCatalog70(enabled: boolean) {
     queryFn: async ({signal}) => {
       const result = await apiClient.request<unknown>({method:'GET', url:'/me/extension-catalog', signal, timeout:12_000})
       if (result.headers?.['x-reiwa-catalog-warming'] === '1') throw new CatalogWarming()
-      return directory70.parse(result.data).items
+      return catalogItems(result.data)
     },
   })
   return enabled && query.isFetchedAfterMount && !query.isError && !query.failureCount && !query.isPaused ? query.data : undefined

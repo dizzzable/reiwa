@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { directory70 } from '@/lib/api-client/catalog70'
 import { apiClient } from '@/lib/api-client/transport'
+import { catalogItems } from '@/features/extensions/catalog-query'
 import { ProfileCatalog } from '@/features/extensions/catalog70'
 import { acquireRuntime, releaseRuntime, platformBridge, safeRoute70, snapshot, type RuntimeProps } from '@/features/extensions/runtime40/bridge'
 
@@ -16,6 +17,15 @@ const item=(index:number)=>({
   sections:[{place:'support',position:'before',order:15,replace:false}],
 })
 const items=Array.from({length:24},(_,i)=>item(i))
+it('accepts only a strict empty envelope without the catalog schema and validates all populated rows',async()=>{
+  await expect(catalogItems({version:1,items:[]})).resolves.toEqual([])
+  await expect(catalogItems({version:1,items})).resolves.toEqual(items)
+  for(const payload of [null,{},[],{version:2,items:[]},{version:1,items:null},
+    {version:1,items:[],extra:true},{version:1,items:[{...item(0),js:'unapproved'}]}]) {
+    await expect(catalogItems(payload)).rejects.toThrow()
+  }
+})
+
 it('projects only bounded metadata, screens and local routes',()=>{
   expect(directory70.parse({version:1,items}).items).toHaveLength(24)
   for(const invalid of [[...items,item(24)],[items[0],items[0]],[{...item(0),js:'unapproved'}],

@@ -141,7 +141,7 @@ function render(): void {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
-  api.getActionPolicy.mockResolvedValue(FULL);
+  api.getActionPolicy.mockClear().mockResolvedValue(FULL);
   api.getSubscriptionDevices.mockResolvedValue({ devices: [], total: 0 });
 });
 
@@ -168,6 +168,20 @@ describe("DashboardPage «Купить» at the limit", () => {
 
     expect(toast.warning).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith("/plans");
+  });
+
+  it("uses the displayed card policy for both capacity and renewal without a second request", async () => {
+    api.getAllSubscriptions.mockResolvedValue({ subscriptions: [subscription("paid", false)] });
+    render();
+    await settle();
+    expect(api.getActionPolicy.mock.calls).toEqual([["paid"]]);
+  });
+
+  it("uses only the account policy when there is no card", async () => {
+    api.getAllSubscriptions.mockResolvedValue({ subscriptions: [] });
+    render();
+    await settle();
+    expect(api.getActionPolicy.mock.calls).toEqual([[undefined]]);
   });
 
   // Owner, 15.10.2026: at the limit the plans can be looked at, not bought —
