@@ -33,6 +33,7 @@ export interface NavTab {
   readonly matchPrefix: readonly string[];
   /** Optional unread-count badge (e.g. support replies on the Support tab). */
   readonly badge?: number;
+  readonly showInvite?: boolean;
 }
 
 /**
@@ -53,7 +54,7 @@ export function useNavTabs(): readonly NavTab[] {
     () => normalizeNavItems(branding.navItems?.length ? branding.navItems : DEFAULT_NAV),
     [branding.navItems],
   );
-  const { status: partner } = usePartnerStatus(items.some((item) => item.visible && item.id === "referrals"));
+  const { status: partner, canShowInvite } = usePartnerStatus(items.some((item) => item.visible && item.id === "referrals"));
   const supportUnread = useSupportUnread(items.some((item) => item.visible && item.id === "support"));
 
   return useMemo<readonly NavTab[]>(() => {
@@ -123,6 +124,7 @@ export function useNavTabs(): readonly NavTab[] {
             icon: UserPlus,
             label: t("bottomNav.referral"),
             testId: "tab-referral",
+            showInvite: canShowInvite,
             matchPrefix: ["/referrals"],
           },
       devices: {
@@ -182,7 +184,7 @@ export function useNavTabs(): readonly NavTab[] {
     if (!seen.has("subscriptions")) tabs.unshift(registry.subscriptions);
     if (!seen.has("settings")) tabs.push(registry.settings);
     return tabs;
-  }, [partner.isActive, t, items, supportUnread, canShowActivity, hub, i18n?.language]);
+  }, [partner.isActive, canShowInvite, t, items, supportUnread, canShowActivity, hub, i18n?.language]);
 }
 
 /**

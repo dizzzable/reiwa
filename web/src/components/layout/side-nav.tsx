@@ -60,7 +60,7 @@ export function SideNav() {
   // Present only when the operator surfaced the referral destination AND the
   // user is not an active partner — `useNavTabs` swaps this slot for
   // `/partner` in that case, so one lookup answers both questions.
-  const referralsInNav = tabs.some((tab) => tab.to === "/referrals");
+  const referralsInNav = tabs.some((tab) => tab.to === "/referrals" && tab.showInvite);
 
   return (
     <LazyMotion features={domMax} strict>

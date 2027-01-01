@@ -30,6 +30,9 @@ export function usePartnerStatus(enabled: boolean) {
   });
   return {
     status: query.data ?? FALLBACK,
+    // Keep navigation available while loading, but do not prefetch personal
+    // referral data for a partner on the strength of the placeholder.
+    canShowInvite: enabled && !query.isPlaceholderData && query.isSuccess && query.data?.isActive === false,
     isLoading: query.isLoading,
   };
 }

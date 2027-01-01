@@ -37,6 +37,7 @@ import { DEVICE_NAV_ROUTE } from "@/components/layout/nav-config";
 const state = vi.hoisted(() => ({
   navItems: [] as NavItemSetting[],
   partnerActive: false,
+  confirmed: true,
   readPartner: vi.fn(),
   readSupport: vi.fn(),
 }));
@@ -47,7 +48,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/hooks/use-partner-status", () => ({
   usePartnerStatus: (enabled: boolean) => {
     state.readPartner(enabled);
-    return { status: { isActive: state.partnerActive }, isLoading: false };
+    return { status: { isActive: state.partnerActive }, canShowInvite: state.confirmed && !state.partnerActive, isLoading: !state.confirmed };
   },
 }));
 vi.mock("@/hooks/use-support-unread", () => ({ useSupportUnread: (visible: boolean) => state.readSupport(visible) ?? 0 }));
@@ -85,6 +86,7 @@ afterEach(() => {
   for (const root of mounted.splice(0)) act(() => root.unmount());
   state.navItems = [];
   state.partnerActive = false;
+  state.confirmed = true;
 });
 
 function tabsFor(navItems: NavItemSetting[], partnerActive: boolean): readonly NavTab[] {
@@ -172,4 +174,14 @@ describe("nav route ownership", () => {
     expect(resolveActiveTabTo(tabs, "/settings/faq")).toBe("/settings/faq");
     expect(resolveActiveTabTo(tabs, "/settings")).toBe("/settings");
   });
+});
+
+it("keeps the referral destination but gates the sidebar query on a confirmed non-partner", () => {
+  const links: NavItemSetting[] = [{ id: "referrals", visible: true }];
+  state.confirmed = false;
+  const pending = tabsFor(links, false).find((tab) => tab.to === "/referrals");
+  expect(pending?.showInvite).toBe(false);
+  state.confirmed = true;
+  expect(tabsFor(links, false).find((tab) => tab.to === "/referrals")?.showInvite).toBe(true);
+  expect(tabsFor(links, true).some((tab) => tab.showInvite)).toBe(false);
 });
