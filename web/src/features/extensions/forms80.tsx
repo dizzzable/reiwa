@@ -141,6 +141,9 @@ function RequestDialog({ scope, locale, receiptPortRef }: Props) {
   };
   async function send(command: Command, share?: RequestResult90) {
     if (pending.current || !dialog.current?.open) return;
+    // Consent belongs to the running instance the user chose, even if the
+    // app restarts while the server is checking the receipt.
+    const receiver = share ? receiptPortRef?.current : null;
     const request = new AbortController();
     pending.current = request;
     warn(false);
@@ -190,9 +193,11 @@ function RequestDialog({ scope, locale, receiptPortRef }: Props) {
             result.share &&
             current.form === share.form &&
             current.state === share.state &&
-            receiptPortRef?.current
+            !document.hidden &&
+            receiver &&
+            receiver === receiptPortRef?.current
           ) {
-            receiptPortRef.current({ form: current.form, state: share.state });
+            receiver({ form: current.form, state: share.state });
             explain(t("Статус передан приложению.", "Status shared with the app."));
           } else explain(t("Запустите приложение и проверьте доступ.", "Start the app and check access."));
         }

@@ -107,7 +107,8 @@ it('prevents prohibited text before sending and clears consent on edit', async (
 
 it('reconciles a lost SDK 9 reply by ID without resubmitting and shares only a freshly checked decision', async () => {
   const receive = vi.fn()
-  await act(async () => root.render(<Forms80 scope={scope} locale="en" receiptPortRef={{ current: receive }} />))
+  const port = { current: receive }
+  await act(async () => root.render(<Forms80 scope={scope} locale="en" receiptPortRef={port} />))
   const workflow = { ...response.data, workflow: true, share: true }
   const post = vi
     .spyOn(apiClient, 'post')
@@ -150,6 +151,18 @@ it('reconciles a lost SDK 9 reply by ID without resubmitting and shares only a f
   const share = 'Share only form type and status with app'
   await hit(share)
   expect(receive.mock.calls).toEqual([[{ form: 'contact', state: 'accepted' }]])
+  // A fresh worker must not inherit consent while the check is in flight.
+  const next = vi.fn()
+  await act(async () => {
+    get(share).click()
+    port.current = next
+  })
+  expect(next).not.toHaveBeenCalled()
+  expect(receive).toHaveBeenCalledTimes(1)
+  expect(document.body.textContent).toContain('Start the app and check access.')
+  await hit(share)
+  expect(next.mock.calls).toEqual([[{ form: 'contact', state: 'accepted' }]])
+  port.current = receive
   post.mockResolvedValueOnce({ data: { ...workflow, share: undefined, requests: [] } })
   await hit(share)
   expect(receive).toHaveBeenCalledTimes(1)
