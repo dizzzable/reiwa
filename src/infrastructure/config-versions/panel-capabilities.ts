@@ -56,6 +56,7 @@ export const PANEL_CAPABILITY = {
   loginRecovery: 'panel.login-recovery',
   extensionPlacements: 'panel.extension-placements',
   extensionCards: 'panel.extension-cards',
+  extensionSdk90: 'panel.extension-sdk-v90',
   extensionForms: 'panel.extension-forms-v80',
   extensionCatalog: 'panel.extension-catalog-v70',
   extensionFavorites: 'panel.extension-favorites-v80',

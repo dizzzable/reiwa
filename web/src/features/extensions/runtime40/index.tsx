@@ -58,7 +58,15 @@ function Guest({ props, audio, fail, elapsed, expanded, collapse }: {
     };
   }, []);
 
-  const { onReadyChange } = props;
+  const { onReadyChange, receiptPortRef } = props;
+  useLayoutEffect(() => {
+    if (!ready || !receiptPortRef) return;
+    receiptPortRef.current = ({form,state}) => {
+      if (!alive.current || !latest.current.props.app.platform || document.hidden) return;
+      channel.current?.postMessage({type:"receipt",value:{form,state}});
+    };
+    return () => { receiptPortRef.current = null; };
+  },[receiptPortRef,ready]);
   useLayoutEffect(() => {
     if (!ready || !onReadyChange) return;
     onReadyChange(true);

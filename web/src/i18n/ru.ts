@@ -2252,6 +2252,8 @@ export const ru = {
     setLoginRejected: 'Логин или пароль не подходят. Проверьте требования и попробуйте ещё раз.',
   },
   notifications: {
+    copyPrize: 'Скопировать промокод',
+    copyPrizeFailed: 'Выделите код и скопируйте вручную.',
     title: 'Уведомления',
     feedTitle: 'Лента уведомлений',
     recentTitle: 'Последние новости',

@@ -38,18 +38,19 @@ export async function copyText(value: string): Promise<boolean> {
  * anybody can follow against a one-line truncated address.
  */
 export function copyViaSelection(value: string): boolean {
+  let field: HTMLTextAreaElement | undefined;
   try {
-    const field = document.createElement('textarea');
+    field = document.createElement('textarea');
     field.value = value;
     field.setAttribute('readonly', '');
     field.style.position = 'fixed';
     field.style.opacity = '0';
     document.body.append(field);
     field.select();
-    const copied = document.execCommand('copy');
-    field.remove();
-    return copied;
+    return document.execCommand('copy');
   } catch {
     return false;
+  } finally {
+    field?.remove();
   }
 }

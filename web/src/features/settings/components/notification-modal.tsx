@@ -9,6 +9,9 @@
  * here too: they used to reach the Telegram chat only. The video never plays
  * on its own and starts muted — a feed is read in public places.
  */
+import { useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { copyText } from "@/features/connect/clipboard";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +24,27 @@ import {
 import { EmojiText } from "@/components/ui/emoji-text";
 import { formatDateTime, openExternalUrl } from "@/lib/utils";
 import type { NotificationLinkButton, NotificationMedia, PresentedNotification } from "@/types/api";
+
+function PrizeCopy({ code }: { readonly code: string }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "pending" | "copied" | "failed">("idle");
+  return (
+    <div className="space-y-1">
+      <button type="button" disabled={state === "pending"}
+        className="glass-card flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-item)] px-3 py-2 text-sm font-medium"
+        onClick={async () => {
+          setState("pending");
+          setState(await copyText(code) ? "copied" : "failed");
+        }}>
+        {state === "copied" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+        {t("notifications.copyPrize")}
+      </button>
+      <p role="status" className="theme-muted text-center text-xs">
+        {state === "copied" ? t("common.copied") : state === "failed" ? t("notifications.copyPrizeFailed") : null}
+      </p>
+    </div>
+  );
+}
 
 export function NotificationModal({
   notification,
@@ -36,6 +60,11 @@ export function NotificationModal({
   if (!notification) return null;
 
   const buttons = notification.buttons ?? [];
+  // Only an unambiguous code in a personal host award. Never copy a URL,
+  // the message body or a similar-looking token in an arbitrary broadcast.
+  const prizes = notification.type === "PLUGIN_PROMOCODE"
+    ? notification.body?.match(/(?:^|\s)GAME-[A-F0-9]{24}(?=\s|$)/g)
+    : null;
 
   function follow(button: NotificationLinkButton): void {
     if (button.url.startsWith("/")) {
@@ -62,11 +91,12 @@ export function NotificationModal({
         </p>
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
           {notification.media ? <NotificationMediaView media={notification.media} /> : null}
-          <div className="theme-title whitespace-pre-wrap break-words text-sm leading-relaxed">
+          <div className="theme-title select-text whitespace-pre-wrap break-words text-sm leading-relaxed">
             {notification.body
               ? <EmojiText text={notification.body} />
               : <span className="theme-muted">{t("notifications.emptyBody")}</span>}
           </div>
+          {prizes?.length === 1 && <PrizeCopy key={notification.id} code={prizes[0]!.trim()} />}
           {buttons.length > 0 ? (
             <div className="flex flex-col gap-2">
               {buttons.map((button) => (

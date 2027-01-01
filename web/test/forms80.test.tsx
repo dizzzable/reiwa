@@ -104,3 +104,53 @@ it('prevents prohibited text before sending and clears consent on edit', async (
     },
   })
 })
+
+it('reconciles a lost SDK 9 reply by ID without resubmitting and shares only a freshly checked decision', async () => {
+  const receive = vi.fn()
+  await act(async () => root.render(<Forms80 scope={scope} locale="en" receiptPortRef={{ current: receive }} />))
+  const workflow = { ...response.data, workflow: true, share: true }
+  const post = vi
+    .spyOn(apiClient, 'post')
+    .mockResolvedValueOnce({ data: workflow })
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockImplementation((_url, body) => {
+      const { command } = body as { command: { requestId: string } }
+      return Promise.resolve({
+        data: {
+          ...workflow,
+          requests: [
+            {
+              id: command.requestId,
+              form: form.id,
+              state: 'accepted',
+              created: '2027-01-01T10:00:00.000Z',
+              delivery: 'local',
+              receipt: 'a'.repeat(64),
+              expires: '2027-01-31T10:00:00.000Z',
+            },
+          ],
+        },
+      })
+    })
+  await hit('Requests and status')
+  await hit('Contact')
+  await enter('Private fields')
+  await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
+  await hit('Submit request')
+  expect(post).toHaveBeenCalledTimes(3)
+  const {
+    command: { requestId },
+  } = post.mock.calls[1][1] as { command: { requestId: string } }
+  expect(post.mock.calls[2][1]).toEqual({
+    ...scope,
+    action: 'forms',
+    command: { type: 'receipt', requestId },
+  })
+  expect(receive).not.toHaveBeenCalled()
+  const share = 'Share only form type and status with app'
+  await hit(share)
+  expect(receive.mock.calls).toEqual([[{ form: 'contact', state: 'accepted' }]])
+  post.mockResolvedValueOnce({ data: { ...workflow, share: undefined, requests: [] } })
+  await hit(share)
+  expect(receive).toHaveBeenCalledTimes(1)
+})

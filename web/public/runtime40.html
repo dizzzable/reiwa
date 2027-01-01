@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vg1fqgRBL1H2o9FsKDWpQiSBX0xseJlKN1v3QEK9IQU='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-I/ubRegddyKEhsANneyVA8TtCtVE9TyXskGZyClJTb0='; style-src 'unsafe-inline'; worker-src blob:; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin SDK 4.0</title>
@@ -98,6 +98,7 @@
         }
         return board;
       }
+      const receipts = new Set();
       const sdk = {
         canvas: event.data.canvas ?? (event.data.surface === "2d" ? portableCanvas() : null),
         surface: event.data.surface,
@@ -191,6 +192,11 @@
             }
           },15_000);
         });
+        sdk.onRequest = handler => {
+          if (typeof handler !== "function" || receipts.size >= 8) fail();
+          receipts.add(handler);
+          return () => { receipts.delete(handler); };
+        };
         sdk.watch = (route,args,handler,ms = 15_000) => {
           if (typeof handler !== "function" || !isInt(ms)) fail();
           let ticket;
@@ -422,6 +428,16 @@
       }
       channel.onmessage = ({data}) => {
         if (data.type === "ping") { post({type:"pong"}); return; }
+        if (event.data.simulation90 && data.type === "lab-tick") {
+          listeners.frame?.(data.value);
+          render?.(clock());
+          return;
+        }
+        if (data.type === "receipt") {
+          const {form,state} = data.value;
+          for (const handler of [...receipts]) handler({form,state});
+          return;
+        }
         if (data.type === "delivery") {
           const {ticket,done,result} = data.value;
           const handler = pending.get(ticket);
@@ -445,7 +461,7 @@
       every(() => {
         const now = clock();
         if (now - last >= (state.reducedMotion ? 64 : event.data.canvas ? 15 : 31)) {
-          listeners.frame?.(now - start);
+          if (!event.data.simulation90) listeners.frame?.(now - start);
           render?.(now);
           last = now;
           if (queue.length && now - paintAt >= 30) {
@@ -497,8 +513,11 @@
   }
 
   function init(event) {
+    // Distinct, immutable test handshake. Ordinary runtime40 hosts cannot
+    // enter the laboratory via an app field, guest message or later command.
+    const simulation90 = event.data?.type === "lab90" && event.data.app?.simulation90 === true;
     if (event.source !== parent || event.origin !== location.origin ||
-        event.data?.type !== "runtime40" || event.ports.length !== 1) return;
+        (!simulation90 && event.data?.type !== "runtime40") || event.ports.length !== 1) return;
     removeEventListener("message", init);
     const host = event.ports[0];
     let worker, timer, url, observer, closed = false;
@@ -797,7 +816,7 @@
           return;
         }
         if (platform && type === "cancel" && Number.isSafeInteger(a)) {
-          host.postMessage({type,ticket:a});
+          host.postMessage({type:simulation90?"lab-cancel":type,ticket:a});
           return;
         }
         if (platform && type === "api" && Number.isSafeInteger(a)) {
@@ -814,7 +833,7 @@
               gesture = -Infinity;
               moved = now();
             }
-            host.postMessage({type,ticket:a,route,args,intervalMs,stamp:state.stamp});
+            host.postMessage({type:simulation90?"lab-api":type,ticket:a,route,args,intervalMs,stamp:state.stamp});
           } catch { deny(); }
           return;
         }
@@ -842,22 +861,79 @@
             !state.locked && now()-gesture < 2000 && now()-moved >= 400) {
           gesture = -Infinity;
           moved = now();
-          host.postMessage({type,index:a,values:b ? b.split(",").map(Number) : [], stamp:state.stamp});
+          host.postMessage({type:simulation90?"lab-move":type,index:a,values:b ? b.split(",").map(Number) : [], stamp:state.stamp});
         }
         if (type === "sound" && Number.isFinite(a) && Number.isFinite(b) && app.audio && now()-sounded >= 100) {
           sounded = now();
-          host.postMessage({type,hz:a,ms:b});
+          host.postMessage({type:simulation90?"lab-sound":type,hz:a,ms:b});
         }
       };
+      // Synthetic input stays in the isolated lab. No intent here is ever
+      // forwarded to a live provider, movement callback or payment endpoint.
+      let labBusy = false;
+      function exercise(data) {
+        if (closed || !ready || labBusy || !Number.isSafeInteger(data.id) || data.id<1 || data.id>256) return;
+        const buttons = () => [...nodes.entries()].filter(([,n]) =>
+          n.localName==="button" && !n.disabled && !n.closest("[hidden]") && n.getClientRects().length);
+        const point = n => Number.isInteger(n) && n>=0 && n<=1000;
+        let ok=true;
+        if (data.op==="button" && Number.isInteger(data.slot) && data.slot>=0 && data.slot<384) {
+          const ref=buttons()[data.slot]?.[0];
+          if (ref===undefined) ok=false;
+          else { gesture=now(); moved=-Infinity; send("click",ref); }
+        } else if (data.op==="tap" && point(data.x) && point(data.y)) {
+          if (canvas.hidden) ok=false;
+          else {
+            gesture=now(); moved=-Infinity;
+            const x=app.width*data.x/1000, y=app.height*data.y/1000;
+            send("pointer",{type:"down",x,y}); send("pointer",{type:"up",x,y});
+          }
+        } else if (data.op==="tick" && Number.isInteger(data.elapsed) && data.elapsed>=0 && data.elapsed<=3600000) {
+          send("lab-tick",data.elapsed);
+        } else if (data.op!=="sample") ok=false;
+        labBusy=true;
+        setTimeout(() => {
+          if (closed) return;
+          try {
+            if (queuedTree!==null) { redraw(queuedTree); queuedTree=null; }
+            // Small, in-memory change detector. This is diagnostic only,
+            // never a signature, score or proof of a user's action.
+            let mark=0, size=0;
+            const mix=value=>{
+              for(const c of value) mark=(Math.imul(mark,31)+(typeof c==="string"?c.charCodeAt(0):c))>>>0;
+            };
+            for(const node of panel.querySelectorAll("*")) {
+              if (node.localName==="style") continue;
+              size++;
+              mix([node.localName,node.id,node.className,node.hidden,node.disabled,node.childElementCount].join("|"));
+              if (!node.childElementCount) mix(node.textContent.slice(0,512));
+            }
+            if (!canvas.hidden) {
+              const probe=document.createElement("canvas");
+              probe.width=32;probe.height=32;
+              const ctx=probe.getContext("2d");
+              if (ctx) {
+                ctx.drawImage(canvas,0,0,32,32);
+                mix(ctx.getImageData(0,0,32,32).data);
+              }
+            }
+            gesture=-Infinity;
+            labBusy=false;
+            host.postMessage({type:"lab-state",id:data.id,ok,mark,size,buttons:buttons().length});
+          } catch {stop()}
+        },125);
+      }
       host.onmessage = ({data}) => {
+        if (simulation90 && data.type==="lab-command") return exercise(data);
         if (data.type === "stop") return stop(false);
+        if (platform && data.type === "receipt") return send("receipt",{form:data.value.form,state:data.value.state});
         if (platform && data.type === "delivery") return send("delivery",data.value);
         if (data.type !== "state") return;
         if (state.stamp !== data.value.stamp || data.value.locked) gesture = -Infinity;
         paint(data.value);
         send("state", state);
       };
-      worker.postMessage({initial, canvas:board, surface:canvas.hidden ? "none" : app.surface,
+      worker.postMessage({initial, simulation90, canvas:board, surface:canvas.hidden ? "none" : app.surface,
         width:app.width, height:app.height, platform, route:app.route, nodes:dynamic ? app.nodes : []},
         board ? [bridge.port2,board] : [bridge.port2]);
       observer = new ResizeObserver(() => {

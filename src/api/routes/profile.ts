@@ -160,7 +160,9 @@ export function createProfileRouter(deps: {
   });
 
   router.post("/me/extension-forms", requireSession, requireFreshSession,
-    formsHandler80(adminClient, sessionStore, async () => await pluginEnabled() && panelCapabilities.can(PANEL_CAPABILITY.extensionForms)));
+    formsHandler80(adminClient, sessionStore, async (workflow) => await pluginEnabled() &&
+      await panelCapabilities.can(PANEL_CAPABILITY.extensionForms) &&
+      (!workflow || await panelCapabilities.can(PANEL_CAPABILITY.extensionSdk90))));
 
   router.post("/me/extension-game", requireSession, requireFreshSession, async (req: AuthRequest, res) => {
     res.set("Cache-Control", "private, no-store");

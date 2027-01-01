@@ -12,7 +12,9 @@ export function useCatalog70(enabled: boolean) {
     queryKey: ['extensions', 'catalog', 1], enabled,
     gcTime: 0, staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 30_000,
     retry: (count, error) => error instanceof CatalogWarming && count < 3,
-    retryDelay: 2000,
+    // The first capabilities poll starts after 5 s plus up to 2 s of jitter.
+    // Probe at 2, 5 and 9 s. Never retry a write or an ordinary empty list.
+    retryDelay: (attempt) => 2000 + Math.min(attempt, 2) * 1000,
     queryFn: async ({signal}) => {
       const result = await apiClient.request<unknown>({method:'GET', url:'/me/extension-catalog', signal, timeout:12_000})
       if (result.headers?.['x-reiwa-catalog-warming'] === '1') throw new CatalogWarming()

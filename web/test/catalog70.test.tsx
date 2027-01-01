@@ -175,8 +175,17 @@ it('rechecks only a warming catalog, preserving deep links and stopping after th
     expect(el.textContent).toContain('linked')
     expect(directory).toHaveBeenCalledTimes(2)
     await act(async()=>{void client.invalidateQueries()})
-    await wait(8500)
+    await wait(7200)
+    // A six-second window could close before the first declaration at 6999 ms.
+    expect(directory).toHaveBeenCalledTimes(5)
+    expect(el.textContent).not.toContain('linked')
+    directory.mockResolvedValueOnce({data:{version:1,items}})
+    await wait(2000)
     expect(directory).toHaveBeenCalledTimes(6)
+    expect(el.textContent).toContain('Guide 0')
+    await act(async()=>{void client.invalidateQueries()})
+    await wait(12000)
+    expect(directory).toHaveBeenCalledTimes(10)
     expect(el.textContent).not.toContain('linked')
   } finally { await act(async()=>root.unmount());client.clear() }
 })

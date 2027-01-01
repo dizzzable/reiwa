@@ -2202,6 +2202,8 @@ export const en: RuDict = {
     setLoginRejected: 'The login or password is not acceptable. Check the requirements and try again.',
   },
   notifications: {
+    copyPrize: 'Copy promo code',
+    copyPrizeFailed: 'Select the code and copy it manually.',
     title: 'Notifications',
     feedTitle: 'Notifications feed',
     recentTitle: 'Latest news',

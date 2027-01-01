@@ -6,6 +6,8 @@ import { gameRequestId } from "@/lib/api-client/extension-game";
 import { apiClient } from "@/lib/api-client/transport";
 import { formsReply80, formAction80 } from "@/lib/api-client/forms80";
 
+import type { RequestResult90 } from "./runtime40/bridge";
+
 type Reply = z.infer<typeof formsReply80>;
 type Scope = Pick<Reply, "accountId" | "id" | "revision" | "sequence">;
 type Command = z.infer<typeof formAction80>["command"];
@@ -84,15 +86,24 @@ function invalidText(value: string) {
   return value.length > 256 || /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value);
 }
 
-export default function Forms80(props: { scope: Scope; locale: string }) {
+type Props = {
+  scope: Scope;
+  locale: string;
+  receiptPortRef?: { current: ((result: RequestResult90) => void) | null };
+};
+export default function Forms80(props: Props) {
   const { accountId, id, revision, sequence } = props.scope;
   return <RequestDialog key={JSON.stringify([accountId, id, revision, sequence])} {...props} />;
 }
 
-function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
+function RequestDialog({ scope, locale, receiptPortRef }: Props) {
   const lang = locale === "ru" ? "ru" : "en";
   const t = (ru: string, en: string) => (lang === "ru" ? ru : en);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [replaces, replace] = useState<string>();
+  const [checking, reconcile] = useState(false);
+  const [notice, explain] = useState("");
+  const [number, find] = useState("");
   const [data, setData] = useState<Reply>();
   const [busy, working] = useState(false);
   const [error, warn] = useState(false);
@@ -113,6 +124,10 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
     pending.current?.abort();
     pending.current = null;
     working(false);
+    replace(undefined);
+    reconcile(false);
+    explain("");
+    find("");
     edit(undefined);
     set({});
     setData(undefined);
@@ -124,29 +139,67 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
     agree(false);
     set((prev) => ({ ...prev, [name]: value }));
   };
-  async function send(command: Command) {
+  async function send(command: Command, share?: RequestResult90) {
     if (pending.current || !dialog.current?.open) return;
     const request = new AbortController();
     pending.current = request;
     warn(false);
+    explain("");
     working(true);
-    try {
+    async function read(cmd: Command) {
       const answer = await apiClient.post(
         "/me/extension-forms",
-        { ...scope, action: "forms", command },
+        { ...scope, action: "forms", command: cmd },
         { timeout: 15000, signal: request.signal },
       );
-      if (request.signal.aborted || !dialog.current?.open) return;
       const r = formsReply80.parse(answer.data);
       if (
+        request.signal.aborted ||
+        !dialog.current?.open ||
         r.accountId !== scope.accountId ||
         r.id !== scope.id ||
         r.sequence !== scope.sequence ||
         r.revision !== scope.revision
       )
         throw Error();
-      setData(r);
+      return r;
+    }
+    try {
+      let result: Reply;
+      try {
+        result = await read(command);
+      } catch (error) {
+        if (request.signal.aborted || command.type !== "submit" || !data?.workflow) throw error;
+        // A timeout may happen after COMMIT. Never repeat a write or an external POST.
+        reconcile(true);
+        find(command.requestId);
+        result = await read({ type: "receipt", requestId: command.requestId });
+        explain(
+          result.requests.some((x) => x.id === command.requestId)
+            ? t("Заявка найдена. Повторно не отправляли.", "Request found. No resubmission.")
+            : t("Квитанции пока нет. Проверьте номер ещё раз.", "No receipt yet. Check the ID again."),
+        );
+      }
+      if (request.signal.aborted || !dialog.current?.open) return;
+      if (command.type === "receipt") {
+        const current = result.requests.find((x) => x.id === command.requestId);
+        if (!current) explain(t("Заявка не найдена.", "Request not found."));
+        else if (!share) explain(t("Текущий статус", "Current status") + " · " + status[current.state]);
+        else {
+          if (
+            result.share &&
+            current.form === share.form &&
+            current.state === share.state &&
+            receiptPortRef?.current
+          ) {
+            receiptPortRef.current({ form: current.form, state: share.state });
+            explain(t("Статус передан приложению.", "Status shared with the app."));
+          } else explain(t("Запустите приложение и проверьте доступ.", "Start the app and check access."));
+        }
+      }
+      setData(result);
       edit(undefined);
+      replace(undefined);
       set({});
     } catch {
       if (request.signal.aborted) return;
@@ -158,8 +211,18 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
       if (pending.current === request) {
         pending.current = null;
         working(false);
+        reconcile(false);
       }
     }
+  }
+  function begin(f: Form, previous?: string) {
+    dialog.current?.scrollTo?.(0, 0);
+    replace(previous);
+    edit(f);
+    setImageError(false);
+    explain("");
+    set(Object.fromEntries(f.fields.map((item) => [item.name, item.type === "checkbox" ? "false" : ""])));
+    agree(false);
   }
   const status = {
     pending: t("На рассмотрении", "Pending"),
@@ -230,7 +293,16 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
                 <X aria-hidden className="size-5" />
               </button>
             </div>
-            {busy && <p role="status">{t("Подождите…", "Working…")}</p>}
+            {notice && (
+              <p role="status" className={hint}>
+                {notice}
+              </p>
+            )}
+            {busy && (
+              <p role="status">
+                {checking ? t("Проверяем квитанцию…", "Checking receipt…") : t("Подождите…", "Working…")}
+              </p>
+            )}
             {error && (
               <p role="alert">
                 {t(
@@ -247,23 +319,39 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
                     className={control}
                     key={f.id}
                     disabled={busy || data.requests.some((r) => r.form === f.id && r.state === "pending")}
-                    onClick={() => {
-                      dialog.current?.scrollTo?.(0, 0);
-                      edit(f);
-                      setImageError(false);
-                      set(
-                        Object.fromEntries(
-                          f.fields.map((item) => [item.name, item.type === "checkbox" ? "false" : ""]),
-                        ),
-                      );
-                      agree(false);
-                    }}
+                    onClick={() => begin(f)}
                   >
                     {f.title[lang]}
                   </button>
                 ))}
                 {!!data && !data.forms.length && !data.requests.length && (
                   <p>{t("Доступных форм нет", "No forms available")}</p>
+                )}
+                {(data?.workflow || number) && (
+                  <details className={hint}>
+                    <summary className="cursor-pointer py-3">
+                      {t("Найти заявку по номеру", "Find a request by ID")}
+                    </summary>
+                    <div className="grid gap-2">
+                      <input
+                        className={control}
+                        value={number}
+                        maxLength={36}
+                        autoComplete="off"
+                        disabled={busy}
+                        aria-label={t("Номер заявки", "Request ID")}
+                        onChange={(event) => find(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={control}
+                        disabled={busy || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(number)}
+                        onClick={() => void send({ type: "receipt", requestId: number.toLowerCase() })}
+                      >
+                        {t("Проверить квитанцию", "Check receipt")}
+                      </button>
+                    </div>
+                  </details>
                 )}
                 {data?.requests.map((r) => (
                   <article className="grid gap-2 border-t border-(--color-border-soft) pt-3" key={r.id}>
@@ -273,6 +361,55 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
                     <p className={hint}>
                       {new Date(r.created).toLocaleString(lang)} · {r.id.slice(0, 8)}
                     </p>
+                    {r.receipt && (
+                      <details className={hint}>
+                        <summary className="cursor-pointer py-2">{t("Квитанция", "Receipt")}</summary>
+                        <p className="select-all">{r.id}</p>
+                        <p>{t("Метка проверки (HMAC)", "Server authentication tag (HMAC)")}</p>
+                        <code className="select-all">{r.receipt}</code>
+                        {r.expires && (
+                          <p>
+                            {t("Удаление", "Deletion")} · {new Date(r.expires).toLocaleString(lang)}
+                          </p>
+                        )}
+                      </details>
+                    )}
+                    {r.clarify &&
+                      r.state === "pending" &&
+                      data.forms
+                        .filter((f) => f.id === r.form)
+                        .map((f) => (
+                          <div key={f.id}>
+                            <p>
+                              {t("Уточните поле", "Clarify field")} ·{" "}
+                              {f.fields.find((x) => x.name === r.clarify)?.label[lang]}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={control}
+                              onClick={() => begin(f, r.id)}
+                            >
+                              {t("Заполнить заново", "Revise request")}
+                            </button>
+                          </div>
+                        ))}
+                    {data.share && r.state !== "pending" && (
+                      <button
+                        type="button"
+                        className={control}
+                        disabled={busy}
+                        onClick={() => {
+                          if (r.state !== "pending")
+                            void send({ type: "receipt", requestId: r.id }, { form: r.form, state: r.state });
+                        }}
+                      >
+                        {t(
+                          "Передать приложению тип заявки и статус",
+                          "Share only form type and status with app",
+                        )}
+                      </button>
+                    )}
                     {r.delivery !== "local" && (
                       <p className={hint}>
                         {r.delivery === "delivered"
@@ -323,6 +460,14 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
                     "Never enter passwords, login codes or payment data. Required fields have an asterisk.",
                   )}
                 </p>
+                {replaces && (
+                  <p className={hint}>
+                    {t(
+                      "Заполните все поля заново. После отправки прежняя заявка будет отозвана. Внешний сервис может хранить старую копию.",
+                      "Re-enter all fields. Submitting withdraws the previous request. An external service may keep its old copy.",
+                    )}
+                  </p>
+                )}
                 {imageError && (
                   <p role="alert">
                     {t(
@@ -515,6 +660,7 @@ function RequestDialog({ scope, locale }: { scope: Scope; locale: string }) {
                       void send({
                         type: "submit",
                         form: draft.id,
+                        ...(replaces && { replaces }),
                         values,
                         host: draft.host,
                         confirm: true,

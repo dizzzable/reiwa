@@ -206,6 +206,11 @@ export const CABINET_CAPABILITIES: readonly CabinetCapability[] = Object.freeze(
     implementedBy: 'web/src/features/extensions/arena.tsx',
   },
   {
+    id: 'web.extension-sdk-v90',
+    since: '0.9.7.77',
+    implementedBy: 'web/src/features/extensions/runtime40/index.tsx',
+  },
+  {
     id: 'web.extension-forms-v80',
     since: '0.9.7.77',
     implementedBy: 'web/src/features/extensions/forms80.tsx',

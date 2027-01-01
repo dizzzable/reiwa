@@ -13,14 +13,16 @@ const request = formAction80.extend({ accountId });
 export function formsHandler80(
   admin: AdminClient | null,
   store: SessionStore | null,
-  enabled: () => Promise<boolean>,
+  enabled: (workflow: boolean) => Promise<boolean>,
 ) {
   return async (req: AuthRequest, res: Response) => {
     res.set("Cache-Control", "private, no-store");
     const parsed = request.safeParse(req.body);
     if (!parsed.success) return res.status(400).json(null);
     try {
-      if (!admin || !(await enabled())) return res.json(null);
+      const cmd = parsed.data.command;
+      const workflow = cmd.type === "receipt" || (cmd.type === "submit" && !!cmd.replaces);
+      if (!admin || !(await enabled(workflow))) return res.json(null);
       const identity = resolveUserIdentity(req);
       const { accountId: expected, ...input } = parsed.data;
       const userId =
@@ -38,7 +40,7 @@ export function formsHandler80(
         answer.data.revision !== input.revision ||
         answer.data.sequence !== input.sequence ||
         answer.data.accountId !== userId ||
-        !(await enabled()) ||
+        !(await enabled(workflow || !!answer.data.workflow)) ||
         !(await pluginSessionValid(req, userId, admin, store))
       )
         return res.status(409).json(null);

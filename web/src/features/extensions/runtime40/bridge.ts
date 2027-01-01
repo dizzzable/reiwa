@@ -30,7 +30,9 @@ export type RuntimeApp = {
   lastMoveAt?: number | null;
 };
 
+export type RequestResult90 = { form:string; state:"accepted"|"declined"|"withdrawn" };
 export type RuntimeProps = {
+  receiptPortRef?: {current: ((result: RequestResult90) => void) | null};
   app: RuntimeApp;
   locale: "ru" | "en";
   state: readonly number[];

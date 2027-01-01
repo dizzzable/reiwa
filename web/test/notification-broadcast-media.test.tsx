@@ -34,6 +34,7 @@ vi.mock("@/lib/utils", () => ({
 
 import { en } from "../src/i18n/en";
 import { ru } from "../src/i18n/ru";
+import { copyViaSelection } from "../src/features/connect/clipboard";
 import { NotificationModal } from "../src/features/settings/components/notification-modal";
 import {
   presentNotification,
@@ -186,5 +187,47 @@ describe("the dialog draws the broadcast's media and buttons", () => {
     expect(container?.querySelector("img")).toBeNull();
     expect(container?.querySelector("video")).toBeNull();
     expect(container?.querySelectorAll("a")).toHaveLength(0);
+  });
+});
+
+describe("personal tournament prizes", () => {
+  const code = "GAME-1234567890ABCDEF12345678";
+  it("copies only the personal code after a user action, with feedback", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(presentNotification({
+      type: "PLUGIN_PROMOCODE", id: "award", createdAt: BASE.createdAt,
+      payload: { title: "Место №1 · Сезон 17", text: "Ваш код " + code + " на продление подписки." },
+    }, t));
+    expect(writeText).not.toHaveBeenCalled();
+    const button = container?.querySelector("button");
+    expect(button?.textContent).toBe("notifications.copyPrize");
+    await act(async () => { button?.click(); });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(code);
+    expect(container?.querySelector('[role="status"]')?.textContent).toBe("common.copied");
+    expect(ru.notifications.copyPrize).toBeTruthy();
+    expect(en.notifications.copyPrize).toBeTruthy();
+  });
+
+  it.each([
+    ["broadcast", code],
+    ["PLUGIN_PROMOCODE", "https://example.test/" + code],
+    ["PLUGIN_PROMOCODE", code + " " + code],
+    ["PLUGIN_PROMOCODE", code + "0"],
+  ])("does not copy ambiguous or unrelated content for %s", (type, body) => {
+    render({ ...BASE, type, body });
+    expect(container?.querySelector("button")).toBeNull();
+  });
+
+  it("removes the temporary field when a WebView blocks the selection fallback", () => {
+    const previous = Object.getOwnPropertyDescriptor(document, "execCommand");
+    try {
+      Object.defineProperty(document, "execCommand", { configurable: true, value: () => { throw Error("blocked"); } });
+      expect(copyViaSelection(code)).toBe(false);
+      expect(document.querySelector("textarea")).toBeNull();
+    } finally {
+      if (previous) Object.defineProperty(document, "execCommand", previous);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 });

@@ -2,7 +2,7 @@ import { ProfileCatalog } from "./catalog70";
 import { reconcileDrafts } from "./round37";
 import { loadGameList } from "./game-list";
 import { platformProvider } from "@/lib/api-client/platform50";
-import type { PlatformProvider } from "./runtime40/bridge";
+import type { PlatformProvider, RequestResult90 } from "./runtime40/bridge";
 import { MoveBoard } from "./move-board";
 import { Arcade } from "./arena";
 import { Component, type ReactNode, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -291,6 +291,7 @@ function GamePanel({ accountId, embedded, route, game, locale, locked, confirm, 
   const app = game.sdk70 ? game.app === true : game.runtime?.platform?.ui === "dom";
   const compact = embedded && app;
   const Icon = app ? AppWindow : Gamepad2;
+  const receiptPortRef = useRef<((result: RequestResult90) => void) | null>(null);
   const [selected, setSelected] = useState("");
   const subscription = game.subscriptions.find(s => s.id === (game.joined ? game.subscriptionId : selected));
   const reads = [
@@ -367,7 +368,7 @@ function GamePanel({ accountId, embedded, route, game, locale, locked, confirm, 
           onClick={() => act("join")}>{app ? (ru ? "Разрешить доступ" : "Allow access") :
             (ru ? "Присоединиться" : "Join game")}</button>
       </> : <>
-        {game.forms80 && <Suspense fallback={null}><Forms80 key={accountId+":"+game.sequence}
+        {game.forms80 && <Suspense fallback={null}><Forms80 receiptPortRef={receiptPortRef} key={accountId+":"+game.sequence}
           scope={{accountId,id:game.id,revision:game.revision,sequence:game.sequence}} locale={locale} /></Suspense>}
         {game.subscriptionId && <p className="text-sm font-medium"><bdi>{subscription?.name ?? (ru ? "Проверьте подписку" : "Check subscription")}</bdi></p>}
         {!app && !game.arena?.round && !game.studio?.round && <dl key={game.sequence} className="grid grid-cols-3 gap-2 motion-safe:animate-in motion-safe:fade-in">
@@ -382,7 +383,7 @@ function GamePanel({ accountId, embedded, route, game, locale, locked, confirm, 
         </div>}
         {game.runtime && (game.runtime.js ? expanded && <RuntimeBoundary locale={locale}><Suspense fallback={null}>
           <div className="min-w-0" hidden={!!confirm && !!game.runtime.platform}>
-          <Runtime40 key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
+          <Runtime40 receiptPortRef={receiptPortRef} key={JSON.stringify(game.runtime.platform)} app={game.runtime} locale={locale} state={game.state}
             remaining={game.remaining} onPlatform={onPlatform}
             application={game.sdk70 ? !!game.app : undefined} initialRoute={route} onReadyChange={onReadyChange}
             paidMoves={game.moves.flatMap((move, i) => move.cost ? [i + 1] : [])}

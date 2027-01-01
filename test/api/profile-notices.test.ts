@@ -191,6 +191,25 @@ describe('subscriber notice projection', () => {
     expect(current.getExtensionGame).not.toHaveBeenCalled();
   });
 
+  it('rejects unconfirmed workflow capabilities, receipt payloads and private fields', async () => {
+    const caps=['panel.extension-cards','panel.extension-forms-v80'];
+    const scope={accountId:'user-a',id:card.id,revision:1,sequence:1};
+    const request={...scope,action:'forms',command:{type:'receipt',requestId:card.id}};
+    const old=fixture(true,caps);
+    expect((await old.forms(request)).body).toBeNull();
+    expect(old.getExtensionGame).not.toHaveBeenCalled();
+    const current=fixture(true,[...caps,'panel.extension-sdk-v90']);
+    const result={id:card.id,form:'help',state:'accepted',delivery:'local',receipt:'f'.repeat(64),
+      created:'2027-01-01T10:00:00.000Z',expires:'2027-01-31T10:00:00.000Z'};
+    const forms={...scope,workflow:true,share:true,forms:[],requests:[result]};
+    current.getExtensionGame.mockResolvedValueOnce({forms});
+    expect((await current.forms(request)).body).toEqual(forms);
+    for(const delta of [{values:{field:'hidden'}},{reviewer:'hidden'},{receipt:'bad'},{clarify:'field'}]){
+      current.getExtensionGame.mockResolvedValueOnce({forms:{...forms,requests:[{...result,...delta}]}});
+      expect((await current.forms(request)).status).toBe(409);
+    }
+  });
+
   it('binds favorites to the authenticated user and fails closed on stale or malformed responses', async () => {
     const current = fixture(true,['panel.extension-favorites-v80']);
     const command = { action:'favorite', id:card.id, revision:1, enabled:true };
