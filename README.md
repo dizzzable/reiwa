@@ -10,7 +10,7 @@
   <a href="docs/neix-connect.md">NEIX Connect · вход, уведомления и управление устройствами</a>
 </p>
 
-<p align="center"><a href="https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.76"><strong>v0.9.7.76</strong></a> · <a href="https://rezeiwa.rest/docs/modules/how-to/branding/">Motion Studio &amp; Shader Studio</a> · <a href="https://rezeiwa.rest/docs/modules/how-to/neix-connect/">NEIX Premium &amp; Connect</a> · <a href="https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.94">Плагины</a></p>
+<p align="center"><a href="https://github.com/dizzzable/reiwa/releases/tag/v0.9.7.77"><strong>v0.9.7.77</strong></a> · <a href="https://rezeiwa.rest/docs/modules/how-to/branding/">Motion Studio &amp; Shader Studio</a> · <a href="https://rezeiwa.rest/docs/modules/how-to/neix-connect/">NEIX Premium &amp; Connect</a> · <a href="https://github.com/dizzzable/rezeis/releases/tag/v0.9.7.95">Плагины</a></p>
 
 <p align="center">
   <a name="-quick-start"></a><a name="-возможности"></a><a name="-готовые-docker-образы"></a><a name="-контракт-брендинга-web-reiwa"></a>

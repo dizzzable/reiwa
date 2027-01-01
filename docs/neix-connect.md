@@ -2,11 +2,33 @@
 
 [Rezeis](https://github.com/dizzzable/rezeis)
 
-В штатных образах Rezeis 0.9.7.94 и Reiwa 0.9.7.76 есть совместимый адаптер. Обновите оба приложения, затем установите профиль 2.2.0 из официального каталога. Отдельная пересборка или замена контейнеров при установке профиля не требуется. [Инструкция](https://rezeiwa.rest/docs/modules/how-to/neix-connect/) · [Подписанный файл](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.94/neix-full-2.2.0.rzx).
+## NEIX Premium и Connect 2.3.1
+
+[Скачайте подписанный плагин](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.95/cc.neix.premium-2.3.1.rzx) и [контрольные суммы](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.95/SHA256SUMS.txt). Для него нужны официальные образы Rezeis 0.9.7.95 и Reiwa 0.9.7.77 или совместимые более новые версии. Файл содержит готовый код для API, фоновых задач, кабинета и обоих интерфейсов. Поддержка загрузчика устанавливается вместе с этой парой один раз.
+
+**Если вы переходите с 2.2.0, запланируйте паузу Connect.** Заранее проверьте обычный вход в кабинет. Сохраните резервную копию базы, ключ шифрования, настройки Compose и версии обоих образов. Дождитесь окончания операций, проверьте активные сеансы и задания. Отключение может прервать сеансы и отменить ожидающие отправки. Отменённые задания сами не возобновятся.
+
+1. Обновите API и worker Rezeis вместе. Проверьте применение миграций по `20270101070000_extension_revisions90`. Затем обновите Reiwa и бота.
+2. Войдите как владелец DEV с правом изменения настроек. Откройте **Расширения → Официальные расширения → NEIX Premium**. Если установлен старый профиль, отключите его, сохранив данные. Не удаляйте установку и не очищайте ключи.
+3. Нажмите **Установить из файла .rzx** или **Загрузить обновление**. Выберите скачанный файл, сверьте версию, обе подписи и разрешения. Подтвердите действие. Предпросмотр сторонних расширений для NEIX не требуется.
+4. При обновлении подтвердите возобновление сохранённого подключения. Проверьте проект, домен, вход и права. Для первого подключения нужны активный Premium и подтверждение владельца. Подпись пакета сама по себе не даёт платных прав.
+5. Если требуется откат с 2.3.1 на ранее установленную 2.3.0, отключите плагин, выберите сохранённую версию, подтвердите разрешения и возобновите подключение. Возврат на 2.2.0 через этот загрузчик невозможен. Для него нужен согласованный откат пары и резервной копии.
+
+### Маршруты приложений
+
+В разделе **Подключение и Авто** выберите подтверждённый домен, платформу и тарифы. В рекомендованном наборе подписчик может изменить любое правило. В смешанном закрепляются только отмеченные правила, в фиксированном — все перечисленные. Смешанный режим выбран по умолчанию для новых наборов. Пользователь сам включает набор и может его отключить. Для прямого маршрута нужно согласие. При прямом маршруте по умолчанию направьте хотя бы одно приложение через VPN. Компоненты NEIX и Android Auto нельзя добавлять в правила. Изменение других настроек не перезаписывает старые наборы.
+
+### Как сверить подписи
+
+SHA-256 · Ed25519 SPKI DER
+
+- Издатель `cedb946b842bcf282dfacebb3b0555e3a314bea9e7bc6d2d85fde7770e894965`
+- Проверяющий `988da73e7b6e046155cdccf76fba53fd12b224b16ae1b0a7312c0bbca72e1478`
+- .rzx `52e1614c9529a6ea7de0921614b467ec2100e83726bacf8725a7f8fbf5f4c9f9`
 
 ## Цепочки сообщений и продления
 
-В **NEIX Premium → Рассылки** выберите **Публикация → Цепочка**. Нужны активный Premium, право `campaigns` и обновлённый хост. Установленный профиль 2.2.0 сохраните.
+В **NEIX Premium → Рассылки** выберите **Публикация → Цепочка**. Нужны активный Premium, право `campaigns` и обновлённый хост.
 
 1. Задайте время старта и от двух до пяти сообщений. Первое получат устройства по выбранным фильтрам. Для следующего шага можно повторить выбор по фильтрам или обратиться к участникам предыдущего шага, открывшим push либо перешедшим по ссылке.
 2. Укажите задержку от предыдущего запуска. При паузе в 6 часов и времени показа 24 часа для зависимого шага подходят значения от 6 до 23 часов. Учитывайте тихие часы. Время первого запуска определяет фиксированное смещение UTC.
@@ -25,7 +47,7 @@
 
 ## Подключение и Авто по тарифам
 
-В штатных образах Rezeis 0.9.7.94 и Reiwa 0.9.7.76 откройте **NEIX Premium → Подключение и Авто**. Нужны активный Premium, подтверждённый домен подписки, сопряжение с правами `domains` и `profiles`. Для списков HWID понадобится `devices`. Когда сервер скрывает адресные правила, запись заблокирована.
+В штатных образах Rezeis 0.9.7.95 и Reiwa 0.9.7.77 откройте **NEIX Premium → Подключение и Авто**. Нужны активный Premium, подтверждённый домен подписки, сопряжение с правами `domains` и `profiles`. Для списков HWID понадобится `devices`. Когда сервер скрывает адресные правила, запись заблокирована.
 
 1. Добавьте до 16 профилей. Для повторного использования параметров поставьте выше выключенный шаблон без условий и своего родителя. Настройте задержку, таймаут проверки, число подтверждений и резервный DNS в рамках доступных прав. Основной и резервный DNS требуют согласия клиента и разных HTTPS-адресов на выбранном домене.
 2. Создайте до 32 групп Авто. В каждой укажите до 100 точных имён серверов и до 32 меток тарифов. Можно выбрать самый быстрый сервер или проверять их по списку. Предпочтительная группа сохраняет приоритет личного выбора пользователя.
@@ -38,7 +60,7 @@
 ## Перед обновлением
 
 - Сохраните базу PostgreSQL, ключ шифрования, образы и конфигурацию запуска. Проверьте восстановление копии отдельно. Остановите задания прежнего подключения и дождитесь завершения обмена ключами.
-- Обновите API и worker Rezeis вместе. Проверьте миграции по `20261227020000_branding_revisions` включительно, затем обновите Reiwa и бота. Сохраните параметры внутренней подписи и адрес HTTPS кабинета.
+- Обновите API и worker Rezeis вместе. Проверьте миграции по `20270101070000_extension_revisions90` включительно, затем обновите Reiwa и бота. Сохраните параметры внутренней подписи и адрес HTTPS кабинета.
 - При самостоятельной сборке из открытого кода без официального адаптера NEIX отключится. Таблицы данных сохранятся.
 
 ## Первое подключение
@@ -56,9 +78,31 @@
 
 ## English
 
-The official Rezeis 0.9.7.94 and Reiwa 0.9.7.76 images include the adapter. Install profile 2.2.0 in the official catalog. No additional image switch is required. [Setup](https://rezeiwa.rest/en/docs/modules/how-to/neix-connect/) · [Signed profile](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.94/neix-full-2.2.0.rzx).
+## NEIX Premium and Connect 2.3.1
 
-1. Back up PostgreSQL, the encryption key, images and deployment configuration. Test recovery separately. Finish pairing and pause legacy jobs. Update the Rezeis API and worker together. Verify migrations through `20261227020000_branding_revisions`, then update Reiwa and its bot. Retain the cabinet HTTPS origin and signed internal requests.
+[Download the signed plugin](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.95/cc.neix.premium-2.3.1.rzx) and [checksums](https://github.com/dizzzable/rezeis/releases/download/v0.9.7.95/SHA256SUMS.txt). Use the official Rezeis 0.9.7.95 and Reiwa 0.9.7.77 images or compatible later builds. The package contains compiled modules for the API, background jobs, cabinet and both interfaces. This pair adds the loader once.
+
+**Plan for a Connect pause when upgrading from 2.2.0.** Test ordinary sign-in first. Back up PostgreSQL, the encryption key, Compose settings and both image versions. Finish pending operations and check sessions and jobs. Disabling may interrupt sessions and cancel pending deliveries. Canceled jobs do not resume automatically.
+
+1. Upgrade the Rezeis API and worker together. Verify migrations through `20270101070000_extension_revisions90`. Then upgrade Reiwa and its bot.
+2. As the DEV owner with permission to edit settings, open **Extensions → Official extensions → NEIX Premium**. Disable an existing profile and retain its data. Do not remove the installation or clear its keys.
+3. Choose **Install from .rzx** or **Upload update**. Select the downloaded file, verify both signatures, version and permissions, then confirm. NEIX works with third-party preview disabled.
+4. On upgrade, approve resumption of the saved connection. Check project, domain, sign-in and permissions. First-time setup requires active Premium and owner approval. A signature alone grants no paid access.
+5. To return to a previously installed 2.3.0, disable 2.3.1, select the saved version, approve permissions and resume. The loader cannot roll back to 2.2.0. Restore the matching host pair and backup for that version.
+
+### App routing
+
+In **Connection and Auto**, select the verified domain, platform and plans. Subscribers can override all recommended rules. Mixed locks only the rules you pin. Fixed locks all listed rules. New sets default to mixed. The subscriber chooses and can disable a set. Direct routing requires consent. A direct default requires at least one app routed through the VPN. NEIX components and Android Auto are reserved. Editing unrelated settings preserves old presets.
+
+### Check the signatures
+
+SHA-256 · Ed25519 SPKI DER
+
+- Publisher `cedb946b842bcf282dfacebb3b0555e3a314bea9e7bc6d2d85fde7770e894965`
+- Reviewer `988da73e7b6e046155cdccf76fba53fd12b224b16ae1b0a7312c0bbca72e1478`
+- .rzx `52e1614c9529a6ea7de0921614b467ec2100e83726bacf8725a7f8fbf5f4c9f9`
+
+1. Back up PostgreSQL, the encryption key, images and deployment configuration. Test recovery separately. Finish pairing and pause legacy jobs. Update the Rezeis API and worker together. Verify migrations through `20270101070000_extension_revisions90`, then update Reiwa and its bot. Retain the cabinet HTTPS origin and signed internal requests.
 2. As the DEV owner with settings edit permission, open **Extensions → Official extensions → NEIX Premium**. Review the publisher, version and permissions, then confirm installation. The third-party preview switch is independent.
 3. For manual setup, generate an account challenge and approve it in NEIX Keys. Enter the provider ID and one-time code in Rezeis. The provider needs active Premium, the `connect` permission and support for `installations/connect`. The owner must explicitly approve the project.
 4. Choose **Connect cabinet**. Review the Reiwa address and the project. Approve this key, project and verified domain in NEIX with MFA, then confirm in Rezeis within 15 minutes. Project secrets travel between servers. Enable sign-in, reminders and one-time renewal separately. Preserve previous pilot bindings. Check account isolation and revoke one subscription out of two.
@@ -69,7 +113,7 @@ Compatible profile updates need no restart. Disable first, update or roll back, 
 
 ## Campaign sequences and renewals
 
-Open **NEIX Premium → Campaigns** and select **Delivery → Sequence**. This requires active Premium, the `campaigns` permission and an updated host. Keep your existing 2.2.0 profile.
+Open **NEIX Premium → Campaigns** and select **Delivery → Sequence**. This requires active Premium, the `campaigns` permission and an updated host.
 
 1. Set a start time and write two to five messages. The first step uses your filters. Later steps can select devices again, target the previous audience or reach people who opened a push or followed its link.
 2. Set each delay from the previous run. A 6-hour cooldown and a 24-hour lifetime allow a dependent step after 6 to 23 hours. Check quiet hours. The UTC offset stays fixed at the first run date.
@@ -88,7 +132,7 @@ Subscribers can sign in with any available method in their branded cabinet and r
 
 ## Connection and Auto by plan
 
-On the official Rezeis 0.9.7.94 and Reiwa 0.9.7.76 images open **NEIX Premium → Connection & Auto**. Active Premium, a verified subscription domain and a paired key with `domains` and `profiles` are required. HWID lists require `devices`. Hidden targeting rules block replacement.
+On the official Rezeis 0.9.7.95 and Reiwa 0.9.7.77 images open **NEIX Premium → Connection & Auto**. Active Premium, a verified subscription domain and a paired key with `domains` and `profiles` are required. HWID lists require `devices`. Hidden targeting rules block replacement.
 
 1. Create up to 16 profiles. Reuse an earlier disabled template with no conditions or parent. Set probe timeout, switch gain, confirmations and fallback DNS within granted limits. Primary and fallback DNS need client consent and distinct HTTPS paths on the selected domain.
 2. Create up to 32 Auto groups. Each supports 100 exact server names and 32 plan labels. Choose fastest or listed order. Personal choices take priority over suggestions.
