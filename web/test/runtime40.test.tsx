@@ -307,7 +307,12 @@ it("offers the current SDK 7 section when an unrelated legacy placement request 
     await act(async () => root.render(<QueryClientProvider client={client}>
       <Placements path="/support"><input defaultValue="draft" /></Placements>
     </QueryClientProvider>));
-    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    // The catalog schema is loaded only for a non-empty response. Advancing
+    // the query notification clock does not settle a dynamic import.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(50);
+    });
     expect(element.querySelector("input")?.value).toBe("draft");
     expect(element.textContent).toContain("Beacon");
     expect(app).not.toHaveBeenCalled();
